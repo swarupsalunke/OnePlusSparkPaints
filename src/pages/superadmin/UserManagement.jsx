@@ -14,13 +14,56 @@ import {
     ChevronLeft,
     ChevronRight,
     X,
+    Paperclip,
 } from "lucide-react";
 
 import "../../css/superadmin/usermanagement.css";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
+
+const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com/api";
+
+const QUICK_ACTIVITY_OPTIONS = [
+    "Interested",
+    "Customer is busy",
+    "Call back later",
+    "Not Interested",
+];
+
+const FOLLOW_UP_TRIGGER_OPTIONS = [
+    ["REWARDS_NOT_REDEEMED", "Rewards Not Redeemed"],
+    ["NO_RECENT_ORDERS", "No Recent Orders"],
+    ["LOW_QR_SCANNING", "Low QR Scanning"],
+    ["REGISTRATION_PENDING", "Registration Pending"],
+    ["PENDING_KYC", "Pending KYC"],
+    ["PENDING_PAYMENTS", "Pending Payments"],
+    ["INACTIVE_USERS", "Inactive Users"],
+];
+
+const formatActivityDate = (date) => {
+    const parsedDate = new Date(date);
+
+    return Number.isNaN(parsedDate.getTime())
+        ? "Date unavailable"
+        : parsedDate.toLocaleDateString("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+        });
+};
+
+const formatActivityTime = (date) => {
+    const parsedDate = new Date(date);
+
+    return Number.isNaN(parsedDate.getTime())
+        ? ""
+        : parsedDate.toLocaleTimeString("en-IN", {
+            hour: "2-digit",
+            minute: "2-digit",
+        });
+};
 
 const UserManagement = () => {
     const navigate = useNavigate();
@@ -53,6 +96,28 @@ const UserManagement = () => {
 
     const [selectedUsers, setSelectedUsers] = useState([]);
 
+    const [actionMenu, setActionMenu] = useState(null);
+    const [historyUser, setHistoryUser] = useState(null);
+    const [activities, setActivities] = useState([]);
+    const [activityLoading, setActivityLoading] = useState(false);
+    const [activityError, setActivityError] = useState("");
+    const [activityNote, setActivityNote] = useState("");
+    const [activityFile, setActivityFile] = useState(null);
+    const [activitySaving, setActivitySaving] = useState(false);
+    const [followUpUser, setFollowUpUser] = useState(null);
+    const [followUpForm, setFollowUpForm] = useState({
+        triggerType: "",
+        dueDate: "",
+        priority: "MEDIUM",
+        assignedTo: "",
+    });
+    const [followUpSaving, setFollowUpSaving] = useState(false);
+    const [followUpError, setFollowUpError] = useState("");
+
+    const activityFileInputRef = useRef(null);
+    const activitySavingRef = useRef(false);
+    const followUpSavingRef = useRef(false);
+
 
     const departmentOptions = [
         "Administration",
@@ -78,6 +143,25 @@ const UserManagement = () => {
     useEffect(() => {
         fetchUsers();
     }, []);
+
+    useEffect(() => {
+        if (!actionMenu) return undefined;
+
+        const closeActionMenu = (event) => {
+            if (
+                !event.target.closest(".user-actions-menu") &&
+                !event.target.closest(".user-action-menu-toggle")
+            ) {
+                setActionMenu(null);
+            }
+        };
+
+        document.addEventListener("mousedown", closeActionMenu);
+
+        return () => {
+            document.removeEventListener("mousedown", closeActionMenu);
+        };
+    }, [actionMenu]);
 
     const fetchUsers = async () => {
         try {
@@ -515,6 +599,217 @@ const UserManagement = () => {
             setShowViewUser(false);
         } finally {
             setViewLoading(false);
+        }
+    };
+
+    const toggleActionMenu = (event, user) => {
+        event.stopPropagation();
+
+        if (actionMenu?.userId === user._id) {
+            setActionMenu(null);
+            return;
+        }
+
+        const buttonRect = event.currentTarget.getBoundingClientRect();
+
+        setActionMenu({
+            userId: user._id,
+            top: Math.max(
+                8,
+                Math.min(buttonRect.bottom + 6, window.innerHeight - 100)
+            ),
+            right: window.innerWidth - buttonRect.right,
+        });
+    };
+
+    const fetchUserActivities = async (user) => {
+        if (!user?._id) return;
+
+        try {
+            setActivityLoading(true);
+            setActivityError("");
+
+            const token = localStorage.getItem("token");
+            const response = await axios.get(
+                `${API_BASE_URL}/users/${user._id}/activity`,
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                }
+            );
+
+            if (!response.data.success) {
+                throw new Error(
+                    response.data.message || "Failed to fetch activity history."
+                );
+            }
+
+            setActivities(response.data.activities || []);
+        } catch (error) {
+            console.error("User activity fetch error:", error);
+            const responseMessage = error.response?.data?.message;
+            const activityErrorMessage =
+                error.response?.status === 404 &&
+                    !responseMessage
+                    ? "The Activity History API is not available on the backend yet. Deploy the latest backend changes and retry."
+                    : responseMessage ||
+                error.message ||
+                    "Failed to load activity history.";
+
+            setActivityError(activityErrorMessage);
+        } finally {
+            setActivityLoading(false);
+        }
+    };
+
+    const openActivityHistory = (user) => {
+        setActionMenu(null);
+        setHistoryUser(user);
+        setActivities([]);
+        setActivityNote("");
+        setActivityFile(null);
+        fetchUserActivities(user);
+    };
+
+    const saveUserActivity = async (
+        activityType,
+        note = "",
+        attachment = null
+    ) => {
+        if (!historyUser?._id || activitySavingRef.current) return;
+
+        activitySavingRef.current = true;
+        setActivitySaving(true);
+        setActivityError("");
+
+        try {
+            const token = localStorage.getItem("token");
+            const formData = new FormData();
+            formData.append("activityType", activityType);
+
+            if (note.trim()) {
+                formData.append("note", note.trim());
+            }
+
+            if (attachment) {
+                formData.append("attachment", attachment);
+            }
+
+            const response = await axios.post(
+                `${API_BASE_URL}/users/${historyUser._id}/activity`,
+                formData,
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                }
+            );
+
+            if (!response.data.success || !response.data.activity) {
+                throw new Error(
+                    response.data.message || "Failed to save activity."
+                );
+            }
+
+            setActivities((currentActivities) => [
+                response.data.activity,
+                ...currentActivities,
+            ]);
+
+            if (activityType === "Notes Added") {
+                setActivityNote("");
+                setActivityFile(null);
+                if (activityFileInputRef.current) {
+                    activityFileInputRef.current.value = "";
+                }
+            }
+        } catch (error) {
+            console.error("Save user activity error:", error);
+            setActivityError(
+                error.response?.data?.message ||
+                error.message ||
+                "Failed to save activity."
+            );
+        } finally {
+            activitySavingRef.current = false;
+            setActivitySaving(false);
+        }
+    };
+
+    const openAssignFollowUp = (user) => {
+        setActionMenu(null);
+        setFollowUpUser(user);
+        setFollowUpError("");
+        setFollowUpForm({
+            triggerType: "",
+            dueDate: "",
+            priority: "MEDIUM",
+            assignedTo: "",
+        });
+    };
+
+    const handleAssignFollowUp = async (event) => {
+        event.preventDefault();
+
+        if (!followUpUser?._id || followUpSavingRef.current) return;
+
+        if (
+            !followUpForm.triggerType ||
+            !followUpForm.dueDate ||
+            !followUpForm.assignedTo.trim()
+        ) {
+            setFollowUpError(
+                "Choose a reason and due date, then enter an owner."
+            );
+            return;
+        }
+
+        followUpSavingRef.current = true;
+        setFollowUpSaving(true);
+        setFollowUpError("");
+
+        try {
+            const token = localStorage.getItem("token");
+            const response = await axios.post(
+                `${API_BASE_URL}/follow-ups`,
+                {
+                    customerName: followUpUser.name,
+                    customerMobile: followUpUser.mobile || "",
+                    customerId: followUpUser.userId || followUpUser._id,
+                    triggerType: followUpForm.triggerType,
+                    dueDate: new Date(
+                        `${followUpForm.dueDate}T00:00:00`
+                    ).toISOString(),
+                    priority: followUpForm.priority,
+                    assignedTo: followUpForm.assignedTo.trim(),
+                    status: "PENDING",
+                },
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                }
+            );
+
+            if (!response.data.success) {
+                throw new Error(
+                    response.data.message || "Failed to assign follow-up."
+                );
+            }
+
+            setFollowUpUser(null);
+            window.alert("Follow-up assigned successfully.");
+        } catch (error) {
+            console.error("Assign user follow-up error:", error);
+            setFollowUpError(
+                error.response?.data?.message ||
+                error.message ||
+                "Failed to assign follow-up."
+            );
+        } finally {
+            followUpSavingRef.current = false;
+            setFollowUpSaving(false);
         }
     };
 
@@ -1476,13 +1771,52 @@ const UserManagement = () => {
                                                 )}
 
 
-                                                {/* MORE */}
+                                                {!user.isRegistrationRequest && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="user-action-menu-toggle"
+                                                            title="More actions"
+                                                            aria-label={`More actions for ${user.name}`}
+                                                            aria-expanded={actionMenu?.userId === user._id}
+                                                            onClick={(event) =>
+                                                                toggleActionMenu(event, user)
+                                                            }
+                                                        >
+                                                            <MoreVertical size={17} />
+                                                        </button>
 
-                                                {/* <button title="More">
-                                                    <MoreVertical
-                                                        size={16}
-                                                    />
-                                                </button> */}
+                                                        {actionMenu?.userId === user._id && (
+                                                            <div
+                                                                className="user-actions-menu"
+                                                                role="menu"
+                                                                style={{
+                                                                    top: actionMenu.top,
+                                                                    right: actionMenu.right,
+                                                                }}
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    role="menuitem"
+                                                                    onClick={() =>
+                                                                        openActivityHistory(user)
+                                                                    }
+                                                                >
+                                                                    View History
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    role="menuitem"
+                                                                    onClick={() =>
+                                                                        openAssignFollowUp(user)
+                                                                    }
+                                                                >
+                                                                    Assign Follow-up
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </>
+                                                )}
 
                                             </div>
 
@@ -1554,6 +1888,385 @@ const UserManagement = () => {
                 </div>
 
             </div>
+
+            {historyUser && (
+                <div
+                    className="activity-history-overlay"
+                    onClick={() => setHistoryUser(null)}
+                >
+                    <section
+                        className="activity-history-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="activity-history-title"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <header className="activity-history-header">
+                            <div>
+                                <h2 id="activity-history-title">Activity History</h2>
+                                <p>{historyUser.name}</p>
+                            </div>
+                            <button
+                                type="button"
+                                className="activity-history-close"
+                                aria-label="Close activity history"
+                                onClick={() => setHistoryUser(null)}
+                            >
+                                <X size={19} />
+                            </button>
+                        </header>
+
+                        <div className="activity-history-content">
+                            <section className="activity-quick-actions">
+                                <h3>Quick Activity</h3>
+                                <div>
+                                    {QUICK_ACTIVITY_OPTIONS.map((activityType) => (
+                                        <button
+                                            type="button"
+                                            key={activityType}
+                                            disabled={activitySaving}
+                                            onClick={() =>
+                                                saveUserActivity(activityType)
+                                            }
+                                        >
+                                            {activityType}
+                                        </button>
+                                    ))}
+                                </div>
+                            </section>
+
+                            <section className="activity-note-composer">
+                                <textarea
+                                    value={activityNote}
+                                    disabled={activitySaving}
+                                    onChange={(event) =>
+                                        setActivityNote(event.target.value)
+                                    }
+                                    placeholder="Enter Note"
+                                    aria-label="Enter Note"
+                                    rows={3}
+                                />
+                                <div className="activity-note-actions">
+                                    <div className="activity-attachment-control">
+                                        <input
+                                            ref={activityFileInputRef}
+                                            type="file"
+                                            accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.mp3,.wav,.mp4,.mov,.avi"
+                                            onChange={(event) =>
+                                                setActivityFile(
+                                                    event.target.files?.[0] || null
+                                                )
+                                            }
+                                            hidden
+                                        />
+                                        <button
+                                            type="button"
+                                            className="activity-attach-button"
+                                            aria-label="Attach a file"
+                                            title="Attach a file"
+                                            disabled={activitySaving}
+                                            onClick={() =>
+                                                activityFileInputRef.current?.click()
+                                            }
+                                        >
+                                            <Paperclip size={17} />
+                                        </button>
+                                        {activityFile && (
+                                            <span className="activity-selected-file">
+                                                <span title={activityFile.name}>
+                                                    {activityFile.name}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    aria-label="Remove attached file"
+                                                    disabled={activitySaving}
+                                                    onClick={() => {
+                                                        setActivityFile(null);
+                                                        if (activityFileInputRef.current) {
+                                                            activityFileInputRef.current.value = "";
+                                                        }
+                                                    }}
+                                                >
+                                                    <X size={14} />
+                                                </button>
+                                            </span>
+                                        )}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="activity-add-button"
+                                        disabled={
+                                            activitySaving ||
+                                            (!activityNote.trim() && !activityFile)
+                                        }
+                                        onClick={() =>
+                                            saveUserActivity(
+                                                "Notes Added",
+                                                activityNote,
+                                                activityFile
+                                            )
+                                        }
+                                    >
+                                        {activitySaving ? "Saving..." : "Add"}
+                                    </button>
+                                </div>
+                            </section>
+
+                            {activityError && (
+                                <div className="activity-error" role="alert">
+                                    <span>{activityError}</span>
+                                    {!activityLoading && activities.length === 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                fetchUserActivities(historyUser)
+                                            }
+                                        >
+                                            Retry
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+
+                            <section className="activity-timeline-section">
+                                <h3>Activity Timeline</h3>
+                                {activityLoading ? (
+                                    <p className="activity-state">
+                                        Loading activity history...
+                                    </p>
+                                ) : activityError && activities.length === 0 ? null : activities.length === 0 ? (
+                                    <p className="activity-state">
+                                        No activity history yet.
+                                    </p>
+                                ) : (
+                                    <ol className="activity-timeline">
+                                        {[...activities]
+                                            .sort((first, second) =>
+                                                new Date(
+                                                    second.occurredAt || second.createdAt
+                                                ) -
+                                                new Date(
+                                                    first.occurredAt || first.createdAt
+                                                )
+                                            )
+                                            .map((activity) => {
+                                                const activityDate =
+                                                    activity.occurredAt ||
+                                                    activity.createdAt;
+                                                const metadata =
+                                                    activity.metadata || {};
+                                                const activityDescription =
+                                                    metadata.note ||
+                                                    metadata.description ||
+                                                    metadata.status ||
+                                                    activity.activityType?.replaceAll(
+                                                        "_",
+                                                        " "
+                                                    ) ||
+                                                    "Activity recorded";
+                                                const attachment =
+                                                    metadata.attachment;
+                                                const attachmentUrl =
+                                                    attachment?.url
+                                                        ? attachment.url.startsWith("http")
+                                                            ? attachment.url
+                                                            : `${API_BASE_URL.replace(
+                                                                /\/api$/,
+                                                                ""
+                                                            )}${attachment.url.startsWith("/")
+                                                                ? ""
+                                                                : "/"
+                                                            }${attachment.url}`
+                                                        : "";
+
+                                                return (
+                                                    <li
+                                                        className="activity-timeline-item"
+                                                        key={activity._id}
+                                                    >
+                                                        <div className="activity-timeline-marker" />
+                                                        <article>
+                                                            <div className="activity-timeline-meta">
+                                                                <time>
+                                                                    {formatActivityDate(
+                                                                        activityDate
+                                                                    )}
+                                                                    {formatActivityTime(
+                                                                        activityDate
+                                                                    ) && (
+                                                                        <span>
+                                                                            {formatActivityTime(
+                                                                                activityDate
+                                                                            )}
+                                                                        </span>
+                                                                    )}
+                                                                </time>
+                                                                <strong>
+                                                                    {activity.activityType}
+                                                                </strong>
+                                                            </div>
+                                                            <p>
+                                                                {activityDescription}
+                                                            </p>
+                                                            {attachmentUrl && (
+                                                                <a
+                                                                    className="activity-attachment-link"
+                                                                    href={attachmentUrl}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                >
+                                                                    {attachment.name ||
+                                                                        attachment.originalName ||
+                                                                        "View attachment"}
+                                                                </a>
+                                                            )}
+                                                        </article>
+                                                    </li>
+                                                );
+                                            })}
+                                    </ol>
+                                )}
+                            </section>
+                        </div>
+                    </section>
+                </div>
+            )}
+
+            {followUpUser && (
+                <div
+                    className="assign-user-followup-overlay"
+                    onClick={() => setFollowUpUser(null)}
+                >
+                    <section
+                        className="assign-user-followup-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="assign-user-followup-title"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <header className="activity-history-header">
+                            <div>
+                                <h2 id="assign-user-followup-title">
+                                    Assign Follow-up
+                                </h2>
+                                <p>{followUpUser.name}</p>
+                            </div>
+                            <button
+                                type="button"
+                                className="activity-history-close"
+                                aria-label="Close assign follow-up"
+                                onClick={() => setFollowUpUser(null)}
+                            >
+                                <X size={19} />
+                            </button>
+                        </header>
+
+                        <form
+                            className="assign-user-followup-form"
+                            onSubmit={handleAssignFollowUp}
+                        >
+                            <label>
+                                Follow-up Reason
+                                <select
+                                    name="triggerType"
+                                    value={followUpForm.triggerType}
+                                    onChange={(event) =>
+                                        setFollowUpForm((currentForm) => ({
+                                            ...currentForm,
+                                            triggerType: event.target.value,
+                                        }))
+                                    }
+                                    required
+                                >
+                                    <option value="">Select a reason</option>
+                                    {FOLLOW_UP_TRIGGER_OPTIONS.map(
+                                        ([value, label]) => (
+                                            <option key={value} value={value}>
+                                                {label}
+                                            </option>
+                                        )
+                                    )}
+                                </select>
+                            </label>
+
+                            <label>
+                                Due Date
+                                <input
+                                    type="date"
+                                    name="dueDate"
+                                    value={followUpForm.dueDate}
+                                    onChange={(event) =>
+                                        setFollowUpForm((currentForm) => ({
+                                            ...currentForm,
+                                            dueDate: event.target.value,
+                                        }))
+                                    }
+                                    required
+                                />
+                            </label>
+
+                            <label>
+                                Priority
+                                <select
+                                    name="priority"
+                                    value={followUpForm.priority}
+                                    onChange={(event) =>
+                                        setFollowUpForm((currentForm) => ({
+                                            ...currentForm,
+                                            priority: event.target.value,
+                                        }))
+                                    }
+                                >
+                                    <option value="LOW">Low</option>
+                                    <option value="MEDIUM">Medium</option>
+                                    <option value="HIGH">High</option>
+                                </select>
+                            </label>
+
+                            <label>
+                                Assigned To
+                                <input
+                                    type="text"
+                                    name="assignedTo"
+                                    value={followUpForm.assignedTo}
+                                    onChange={(event) =>
+                                        setFollowUpForm((currentForm) => ({
+                                            ...currentForm,
+                                            assignedTo: event.target.value,
+                                        }))
+                                    }
+                                    placeholder="Enter owner name"
+                                    required
+                                />
+                            </label>
+
+                            {followUpError && (
+                                <p className="activity-error" role="alert">
+                                    {followUpError}
+                                </p>
+                            )}
+
+                            <footer className="assign-user-followup-actions">
+                                <button
+                                    type="button"
+                                    onClick={() => setFollowUpUser(null)}
+                                    disabled={followUpSaving}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={followUpSaving}
+                                >
+                                    {followUpSaving
+                                        ? "Assigning..."
+                                        : "Assign Follow-up"}
+                                </button>
+                            </footer>
+                        </form>
+                    </section>
+                </div>
+            )}
 
             {/* ================= VIEW USER MODAL ================= */}
 
