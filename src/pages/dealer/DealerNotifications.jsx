@@ -1,17 +1,19 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import "../../css/dealer/DealerNotifications.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
-const DealerNotifications = () => {
+export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedNotification, setSelectedNotification] = useState(null);
+  const [error, setError] = useState("");
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
     try {
       setLoading(true);
+      setError("");
 
       const token = localStorage.getItem("token");
 
@@ -24,27 +26,35 @@ const DealerNotifications = () => {
         }
       );
 
-      if (response.data.success) {
-        const dealerNotifications = (
-          response.data.notifications || []
-        ).filter(
-          (notification) =>
-            notification.userType === "DEALERS" ||
-            notification.userType === "ALL_USERS"
+      if (!response.data?.success) {
+        throw new Error(
+          response.data?.message || "Failed to fetch notifications"
         );
-
-        setNotifications(dealerNotifications);
       }
+
+      setNotifications(
+        (response.data.notifications || []).filter(
+          (notification) =>
+            notification.status === "SENT" &&
+            (notification.userType === audienceType ||
+              notification.userType === "ALL_USERS")
+        )
+      );
     } catch (error) {
       console.error("Notification fetch error:", error);
+      setError(
+        error.response?.data?.message ||
+          error.message ||
+          "Failed to load notifications"
+      );
     } finally {
       setLoading(false);
     }
-  };
+  }, [audienceType]);
 
   useEffect(() => {
     fetchNotifications();
-  }, []);
+  }, [fetchNotifications]);
 
   const formatDate = (date) => {
     if (!date) return "-";
@@ -59,7 +69,13 @@ const DealerNotifications = () => {
   };
 
   return (
-    <div className="dealer-notifications">
+    <div
+      className={
+        audienceType === "DEALERS"
+          ? "dealer-notifications"
+          : "sales-executive-notifications"
+      }
+    >
 
       {/* ================= HEADER ================= */}
 
@@ -70,8 +86,10 @@ const DealerNotifications = () => {
         </div>
 
         <button
+          type="button"
           className="notification-refresh-btn"
           onClick={fetchNotifications}
+          disabled={loading}
         >
           Refresh
         </button>
@@ -95,6 +113,10 @@ const DealerNotifications = () => {
         {loading ? (
           <div className="notification-empty">
             Loading notifications...
+          </div>
+        ) : error ? (
+          <div className="notification-empty" role="alert">
+            {error}
           </div>
         ) : notifications.length === 0 ? (
           <div className="notification-empty">
@@ -140,6 +162,7 @@ const DealerNotifications = () => {
 
                     <td>
                       <button
+                        type="button"
                         className="notification-view-btn"
                         onClick={() =>
                           setSelectedNotification(notification)
@@ -174,6 +197,7 @@ const DealerNotifications = () => {
               </div>
 
               <button
+                type="button"
                 className="notification-modal-close"
                 onClick={() =>
                   setSelectedNotification(null)
@@ -272,5 +296,9 @@ const DealerNotifications = () => {
     </div>
   );
 };
+
+const DealerNotifications = () => (
+  <NotificationInbox audienceType="DEALERS" />
+);
 
 export default DealerNotifications;

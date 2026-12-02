@@ -2,6 +2,7 @@ import React from "react";
 import { NavLink } from "react-router-dom";
 import {
   LayoutDashboard,
+  Bell,
   ClipboardCheck,
   LogOut,
   X,
@@ -29,6 +30,7 @@ const SalesExecutiveSidebar = ({
 }) => {
   const menuItems = [
     { label: "Dashboard", path: "/sales-executive/dashboard", icon: LayoutDashboard },
+    { label: "Notifications", path: "/sales-executive/notifications", icon: Bell },
     { label: "Attendance", path: "/sales-executive/attendance", icon: ClipboardCheck },
     { label: "Beat Plan", path: "/sales-executive/beat-plan", icon: Map },
     { label: "Lead Management", path: "/sales-executive/leads", icon: Users },

@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { Menu, Bell, User } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import NavbarLogoutButton from "./NavbarLogoutButton.jsx";
 import "../css/salesExecutive/SalesExecutiveNavbar.css";
 
 const API_BASE_URL = (
@@ -87,6 +88,8 @@ const SalesExecutiveNavbar = ({ onMenuClick }) => {
           type="button"
           className="sales-executive-navbar-icon"
           aria-label="Notifications"
+          title="Notifications"
+          onClick={() => navigate("/sales-executive/notifications")}
         >
           <Bell size={20} />
         </button>
@@ -94,7 +97,7 @@ const SalesExecutiveNavbar = ({ onMenuClick }) => {
         <button
           type="button"
           className="sales-executive-navbar-profile"
-          onClick={() => navigate("/sales-executive/profile")}
+          onClick={() => navigate("/sales-executive/profile-management")}
           title="Open profile"
           aria-label="Open profile"
         >
@@ -118,6 +121,8 @@ const SalesExecutiveNavbar = ({ onMenuClick }) => {
         <span className="sales-executive-navbar-user-name">
           {profile.name || "Sales Executive"}
         </span>
+
+        <NavbarLogoutButton />
       </div>
     </header>
   );

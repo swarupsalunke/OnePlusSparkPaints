@@ -3,10 +3,13 @@ import {
   Award,
   Bell,
   Gift,
+  HelpCircle,
   QrCode,
   ShoppingBag,
   Star,
+  User,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import "../../css/painter/PainterDashboard.css";
 
 const PainterDashboard = () => {
@@ -135,7 +138,11 @@ const PainterDashboard = () => {
       <div className="painter-summary-grid">
 
         {/* Reward Points */}
-        <div className="painter-summary-card">
+        <Link
+          to="/painter/reward-history"
+          className="painter-summary-card painter-summary-card-link"
+          aria-label="View reward points history"
+        >
           <div className="painter-summary-top">
             <div className="painter-summary-icon reward-icon">
               <Star size={17} />
@@ -157,10 +164,14 @@ const PainterDashboard = () => {
               ? `+ ${currentMonthReward} this month`
               : "-"}
           </small>
-        </div>
+        </Link>
 
         {/* Cash Rewards */}
-        <div className="painter-summary-card">
+        <Link
+          to="/painter/reward-wallet"
+          className="painter-summary-card painter-summary-card-link"
+          aria-label="View cash rewards wallet"
+        >
           <div className="painter-summary-top">
             <div className="painter-summary-icon cash-icon">
               <Gift size={17} />
@@ -181,10 +192,14 @@ const PainterDashboard = () => {
           <small className="painter-summary-positive">
             -
           </small>
-        </div>
+        </Link>
 
         {/* Pending Rewards */}
-        <div className="painter-summary-card">
+        <Link
+          to="/painter/redemption-dashboard"
+          className="painter-summary-card painter-summary-card-link"
+          aria-label="View pending rewards"
+        >
           <div className="painter-summary-top">
             <div className="painter-summary-icon pending-icon">
               <Award size={17} />
@@ -206,10 +221,14 @@ const PainterDashboard = () => {
               ? "Under verification"
               : "-"}
           </small>
-        </div>
+        </Link>
 
         {/* Product Scans */}
-        <div className="painter-summary-card">
+        <Link
+          to="/painter/scan-history"
+          className="painter-summary-card painter-summary-card-link"
+          aria-label="View product scan history"
+        >
           <div className="painter-summary-top">
             <div className="painter-summary-icon scan-icon">
               <QrCode size={17} />
@@ -229,7 +248,7 @@ const PainterDashboard = () => {
           <small className="painter-summary-positive">
             -
           </small>
-        </div>
+        </Link>
 
       </div>
 
@@ -246,29 +265,53 @@ const PainterDashboard = () => {
 
           <div className="painter-quick-actions">
 
-            <button
-              type="button"
+            <Link
+              to="/painter/quick-scan"
               className="painter-quick-action active"
             >
               <QrCode size={16} />
               <span>Scan Product</span>
-            </button>
+            </Link>
 
-            <button
-              type="button"
+            <Link
+              to="/painter/quick-shop"
               className="painter-quick-action"
             >
               <ShoppingBag size={16} />
               <span>Shop Products</span>
-            </button>
+            </Link>
 
-            <button
-              type="button"
+            <Link
+              to="/painter/quick-rewards"
               className="painter-quick-action"
             >
               <Star size={16} />
               <span>My Rewards</span>
-            </button>
+            </Link>
+
+            <Link
+              to="/painter/profile"
+              className="painter-quick-action"
+            >
+              <User size={16} />
+              <span>My Profile</span>
+            </Link>
+
+            <Link
+              to="/painter/notifications"
+              className="painter-quick-action"
+            >
+              <Bell size={16} />
+              <span>Notifications</span>
+            </Link>
+
+            <Link
+              to="/painter/contact-us"
+              className="painter-quick-action"
+            >
+              <HelpCircle size={16} />
+              <span>Contact Support</span>
+            </Link>
 
           </div>
 
@@ -322,12 +365,12 @@ const PainterDashboard = () => {
                 </span>
               )}
 
-              <button
-                type="button"
+              <Link
+                to="/painter/reward-history"
                 className="painter-view-reward-btn"
               >
                 View Reward
-              </button>
+              </Link>
             </>
           ) : (
             <div className="painter-empty-state">

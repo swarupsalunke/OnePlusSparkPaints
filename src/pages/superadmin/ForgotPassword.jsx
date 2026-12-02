@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { ArrowLeft, Mail, Smartphone } from "lucide-react";
+import { ArrowLeft, Mail } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import axios from "axios";
+import { sendPasswordResetOtp } from "../../services/authService";
 import "../../css/superadmin/forgetpassword.css";
 
 const ForgotPassword = () => {
@@ -17,23 +17,15 @@ const ForgotPassword = () => {
     setError("");
 
     if (!identifier.trim()) {
-      setError("Please enter your mobile number or email address.");
+      setError("Please enter your email address.");
       return;
     }
 
     try {
       setLoading(true);
 
-      const response = await axios.post(
-        "https://oneplussparkpaintsserver.onrender.com/api/auth/forgot-password/send-otp",
-        {
-          identifier: identifier.trim(),
-        }
-      );
+      await sendPasswordResetOtp(identifier.trim());
 
-      console.log("OTP response:", response.data);
-
-      // OTP page par identifier bhejenge
       navigate("/verify-otp", {
         state: {
           identifier: identifier.trim(),
@@ -74,14 +66,13 @@ const ForgotPassword = () => {
 
           <p className="forgot-description">
             No worries! We'll help you reset your password securely.
-            Enter your registered mobile number or email address to
-            receive an OTP.
+            Enter your registered email address to receive an OTP.
           </p>
 
           <div className="recovery-features">
             <div>
               <span className="feature-icon">
-                <Smartphone size={22} />
+                <Mail size={22} />
               </span>
 
               <div>
@@ -96,8 +87,8 @@ const ForgotPassword = () => {
               </span>
 
               <div>
-                <strong>Email & Mobile</strong>
-                <p>Multiple recovery options</p>
+                <strong>Email Verification</strong>
+                <p>OTP sent to your registered email</p>
               </div>
             </div>
           </div>
@@ -123,26 +114,27 @@ const ForgotPassword = () => {
           <h2>Forgot Password?</h2>
 
           <p className="forgot-subtitle">
-            Enter your registered mobile number or email address
-            and we'll send you an OTP to verify your identity.
+            Enter your registered email address and we'll send you
+            an OTP to verify your identity.
           </p>
 
           <form onSubmit={handleSubmit}>
 
             <div className="forgot-form-group">
 
-              <label>Mobile Number or Email Address</label>
+              <label>Email Address</label>
 
               <div className="forgot-input-wrapper">
 
                 <Mail size={20} />
 
                 <input
-                  type="text"
-                  placeholder="Enter mobile number or email"
+                  type="email"
+                  placeholder="Enter your registered email"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  autoComplete="username"
+                  autoComplete="email"
+                  required
                 />
 
               </div>

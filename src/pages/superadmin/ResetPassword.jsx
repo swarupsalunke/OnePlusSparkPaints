@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Eye, EyeOff, Lock, ShieldCheck } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import axios from "axios";
+import { toast } from "sonner";
+import { resetPassword } from "../../services/authService";
 import "../../css/superadmin/resetpassword.css";
 
 const ResetPassword = () => {
@@ -61,7 +62,7 @@ const ResetPassword = () => {
 
     if (!passwordRegex.test(formData.newPassword)) {
       setError(
-        "Password must contain at least 8 characters, one uppercase letter, one number and one special character."
+        "Password must contain at least 8 characters, one lowercase letter, one uppercase letter, one number and one special character."
       );
       return;
     }
@@ -69,24 +70,14 @@ const ResetPassword = () => {
     try {
       setLoading(true);
 
-      const response = await axios.post(
-        "https://oneplussparkpaintsserver.onrender.com/api/auth/forgot-password/reset",
-        {
-          resetToken,
-          newPassword: formData.newPassword,
-          confirmPassword: formData.confirmPassword,
-        }
-      );
-
-      console.log("Reset password response:", response.data);
-
-      // Password reset successful
-      navigate("/", {
-        state: {
-          message:
-            "Password reset successfully. Please login with your new password.",
-        },
+      await resetPassword({
+        resetToken,
+        newPassword: formData.newPassword,
+        confirmPassword: formData.confirmPassword,
       });
+
+      toast.success("Password reset successfully. Please login with your new password.");
+      navigate("/");
     } catch (error) {
       console.error("Reset password error:", error);
 
@@ -289,6 +280,10 @@ const ResetPassword = () => {
 
               <span>
                 ✓ At least one uppercase letter
+              </span>
+
+              <span>
+                ✓ At least one lowercase letter
               </span>
 
               <span>

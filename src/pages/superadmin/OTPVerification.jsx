@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import axios from "axios";
+import {
+  sendPasswordResetOtp,
+  verifyPasswordResetOtp,
+} from "../../services/authService";
 import "../../css/superadmin/otpverification.css";
 
 const OTPVerification = () => {
@@ -34,6 +37,19 @@ const OTPVerification = () => {
     if (!/^\d*$/.test(value)) return;
 
     const newOtp = [...otp];
+
+    if (value.length > 1) {
+      const digits = value.slice(0, 6 - index).split("");
+      digits.forEach((digit, offset) => {
+        newOtp[index + offset] = digit;
+      });
+
+      setOtp(newOtp);
+      setError("");
+      inputRefs.current[Math.min(index + digits.length, 5)]?.focus();
+      return;
+    }
+
     newOtp[index] = value.slice(-1);
 
     setOtp(newOtp);
@@ -99,15 +115,7 @@ const OTPVerification = () => {
       setLoading(true);
       setError("");
 
-      const response = await axios.post(
-        "https://oneplussparkpaintsserver.onrender.com/api/auth/forgot-password/verify-otp",
-        {
-          identifier,
-          otp: otpValue,
-        }
-      );
-
-      console.log("OTP verification:", response.data);
+      const response = await verifyPasswordResetOtp(identifier, otpValue);
 
       navigate("/reset-password", {
         state: {
@@ -134,12 +142,7 @@ const OTPVerification = () => {
       setResending(true);
       setError("");
 
-      await axios.post(
-        "https://oneplussparkpaintsserver.onrender.com/api/auth/forgot-password/send-otp",
-        {
-          identifier,
-        }
-      );
+      await sendPasswordResetOtp(identifier);
 
       setOtp(["", "", "", "", "", ""]);
       setTimer(45);
@@ -203,7 +206,7 @@ const OTPVerification = () => {
 
           <p>
             We've sent a 6-digit verification code to your
-            registered mobile number or email address.
+            registered email address.
           </p>
 
           <div className="otp-security-card">
@@ -340,8 +343,8 @@ const OTPVerification = () => {
             <strong>Didn't receive the code?</strong>
 
             <p>
-              Check your spam folder or make sure your
-              registered mobile number/email is correct.
+              Check your spam folder and make sure your
+              registered email address is correct.
             </p>
           </div>
 

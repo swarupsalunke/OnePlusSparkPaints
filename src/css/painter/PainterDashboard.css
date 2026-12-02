@@ -84,6 +84,25 @@
   justify-content: space-between;
 }
 
+.painter-summary-card-link {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.painter-summary-card-link:hover {
+  border-color: #ff7a00;
+  box-shadow: 0 5px 16px rgba(249, 115, 22, 0.1);
+  transform: translateY(-2px);
+}
+
+.painter-summary-card-link:focus-visible,
+.painter-quick-action:focus-visible,
+.painter-view-reward-btn:focus-visible {
+  outline: 2px solid #ff7a00;
+  outline-offset: 3px;
+}
+
 .painter-summary-top {
   display: flex;
   align-items: center;
@@ -197,6 +216,7 @@
 .painter-quick-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 13px;
 }
@@ -217,6 +237,8 @@
   font-weight: 600;
   cursor: pointer;
   transition: 0.2s ease;
+  color: inherit;
+  text-decoration: none;
 }
 
 .painter-quick-action:hover {
@@ -304,6 +326,10 @@
   font-weight: 600;
   cursor: pointer;
   transition: 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }
 
 .painter-view-reward-btn:hover {

@@ -1,4 +1,5 @@
-.dealer-notifications {
+.dealer-notifications,
+.sales-executive-notifications {
   min-height: calc(100vh - 70px);
   padding: 24px;
   background: #f8fafc;
@@ -345,7 +346,8 @@
 /* ================= RESPONSIVE ================= */
 
 @media (max-width: 800px) {
-  .dealer-notifications {
+  .dealer-notifications,
+  .sales-executive-notifications {
     padding: 18px;
   }
 
@@ -355,7 +357,8 @@
 }
 
 @media (max-width: 600px) {
-  .dealer-notifications {
+  .dealer-notifications,
+  .sales-executive-notifications {
     padding: 14px;
   }
 

@@ -155,6 +155,10 @@ const Login = () => {
             <div>₹ Finance &amp; Accounts</div>
             <div>♙ Lead Management</div>
           </div>
+
+          <p className="mobile-hero-note">
+            Made for painters, dealers and sales teams.
+          </p>
         </div>
 
         <div className="product-preview">
@@ -192,13 +196,16 @@ const Login = () => {
             </div>
           </div>
 
-          <div className="paint-can">
-            <span>Oneplus</span>
-            <strong>Spark</strong>
-            <small>PAINTS</small>
-            <b>PREMIUM</b>
-            <p>EXTERIOR EMULSION</p>
-          </div>
+          <img
+            className="paint-can"
+            src="/paint-bucket.png"
+            alt="Oneplus Spark decorative finish paint bucket"
+          />
+          <img
+            className="paint-can-secondary"
+            src="/paint-bucket-secondary.png"
+            alt="Oneplus Spark extra shine paint bucket"
+          />
         </div>
 
         <div className="auth-left-footer">Version 1.0.0</div>

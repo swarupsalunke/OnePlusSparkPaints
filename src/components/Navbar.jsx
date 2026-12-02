@@ -10,11 +10,12 @@ import {
   Grid3X3,
   ChevronDown,
 } from "lucide-react";
-
-
+import { useNavigate } from "react-router-dom";
+import NavbarLogoutButton from "./NavbarLogoutButton.jsx";
 
 
 const Navbar = () => {
+  const navigate = useNavigate();
   const [showCalendar, setShowCalendar] = useState(false);
 const [selectedDate, setSelectedDate] = useState("");
   return (
@@ -49,7 +50,13 @@ const [selectedDate, setSelectedDate] = useState("");
 
 
         {/* Notification */}
-        <button className="navbar-icon-btn notification-btn">
+        <button
+          type="button"
+          className="navbar-icon-btn notification-btn"
+          onClick={() => navigate("/notification-management")}
+          aria-label="Notifications"
+          title="Notifications"
+        >
 
           <Bell size={19} />
 
@@ -130,6 +137,8 @@ const [selectedDate, setSelectedDate] = useState("");
           /> */}
 
         </div>
+
+        <NavbarLogoutButton />
 
       </div>
 

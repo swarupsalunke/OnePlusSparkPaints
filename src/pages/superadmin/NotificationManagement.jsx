@@ -57,6 +57,7 @@ const userTypeLabel = (value) => {
         ALL_USERS: "All Users",
         DEALERS: "Dealers",
         PAINTERS: "Painters",
+        SALES_EXECUTIVES: "Sales Executives",
         REFERRERS: "Referrers",
         STORE_STAFF: "Store Staff",
         SUBSCRIBERS: "Subscribers",
@@ -653,6 +654,7 @@ const NotificationManagement = () => {
                             <option value="ALL_USERS">All User Types</option>
                             <option value="DEALERS">Dealers</option>
                             <option value="PAINTERS">Painters</option>
+                            <option value="SALES_EXECUTIVES">Sales Executives</option>
                             <option value="REFERRERS">Referrers</option>
                             <option value="STORE_STAFF">Store Staff</option>
                             <option value="SUBSCRIBERS">Subscribers</option>
@@ -2060,6 +2062,9 @@ const NotificationManagement = () => {
                                         </option>
                                         <option value="DEALERS">Dealers</option>
                                         <option value="PAINTERS">Painters</option>
+                                        <option value="SALES_EXECUTIVES">
+                                            Sales Executives
+                                        </option>
                                         <option value="REFERRERS">
                                             Referrers
                                         </option>

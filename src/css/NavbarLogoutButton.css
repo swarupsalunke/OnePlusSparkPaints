@@ -1,0 +1,37 @@
+.navbar-logout-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid #f07824;
+  border-radius: 8px;
+  background: #f07824;
+  color: #ffffff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.navbar-logout-button:hover {
+  background: #d96312;
+  border-color: #d96312;
+}
+
+.navbar-logout-button:focus-visible {
+  outline: 2px solid #f07824;
+  outline-offset: 3px;
+}
+
+@media (max-width: 420px) {
+  .navbar-logout-button {
+    min-height: 34px;
+    padding: 0 9px;
+    gap: 5px;
+    font-size: 11px;
+  }
+}

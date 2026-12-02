@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Bell, Menu, UserCircle } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import NavbarLogoutButton from "./NavbarLogoutButton.jsx";
 import "../css/painter/PainterNavbar.css";
 
 const PainterNavbar = ({ onMenuClick }) => {
+  const navigate = useNavigate();
   const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
   const [profile, setProfile] = useState(null);
@@ -73,6 +76,7 @@ const PainterNavbar = ({ onMenuClick }) => {
           className="painter-navbar-icon-btn"
           title="Notifications"
           aria-label="Notifications"
+          onClick={() => navigate("/painter/notification-listing")}
         >
           <Bell size={20} />
         </button>
@@ -97,6 +101,8 @@ const PainterNavbar = ({ onMenuClick }) => {
 
           <span>{profile?.name || "Painter"}</span>
         </button>
+
+        <NavbarLogoutButton />
       </div>
     </header>
   );
