@@ -7,7 +7,6 @@ import {
   BarChart3,
   RefreshCw,
   MoreHorizontal,
-  CalendarDays,
   Activity,
   Database,
   Server,
@@ -26,7 +25,7 @@ import {
   Pie,
   Cell,
 } from "recharts";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import "../../css/superadmin/admindashboard.css";
@@ -62,6 +61,39 @@ const DASHBOARD_VIEW_OPTIONS = [
 const API_BASE_URL =
   "https://oneplussparkpaintsserver.onrender.com/api";
 
+const formatDateInput = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const getDateRangeForPeriod = (period, referenceDate = new Date()) => {
+  const endDate = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+  const startDate = new Date(endDate);
+
+  if (period === "This Week") {
+    startDate.setDate(startDate.getDate() - 6);
+  } else if (period === "This Month") {
+    startDate.setDate(1);
+  } else if (period === "This Quarter") {
+    startDate.setMonth(Math.floor(startDate.getMonth() / 3) * 3, 1);
+  } else if (period === "This Year") {
+    startDate.setMonth(0, 1);
+  }
+
+  return {
+    fromDate: formatDateInput(startDate),
+    toDate: formatDateInput(endDate),
+  };
+};
+
+const INITIAL_DATE_RANGE = getDateRangeForPeriod("This Week");
 
 const Dashboard = () => {
   const [stats, setStats] = useState({
@@ -142,13 +174,23 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [period, setPeriod] = useState("This Week");
+  const [selectedDateRange, setSelectedDateRange] = useState(INITIAL_DATE_RANGE);
+  const [customFromDate, setCustomFromDate] = useState(INITIAL_DATE_RANGE.fromDate);
+  const [customToDate, setCustomToDate] = useState(INITIAL_DATE_RANGE.toDate);
+  const [dateRangeError, setDateRangeError] = useState("");
   const [visibleViews, setVisibleViews] = useState(DEFAULT_VIEWS);
   const [draftViews, setDraftViews] = useState(DEFAULT_VIEWS);
   const [showCustomizeModal, setShowCustomizeModal] = useState(false);
   const [savingPreferences, setSavingPreferences] = useState(false);
   const navigate = useNavigate();
+  const statsRequestId = useRef(0);
 
-  const fetchDashboardStats = async (isRefresh = false) => {
+  const fetchDashboardStats = useCallback(async (
+    isRefresh = false,
+    dateRange = INITIAL_DATE_RANGE
+  ) => {
+    const requestId = ++statsRequestId.current;
+
     try {
       isRefresh ? setRefreshing(true) : setLoading(true);
 
@@ -160,16 +202,16 @@ const Dashboard = () => {
       }
 
       const res = await axios.get(
-        // "https://oneplussparkpaintsserver.onrender.com/api/users/stats",
-        "https://oneplussparkpaintsserver.onrender.com/api/users/stats",
+        `${API_BASE_URL}/users/stats`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
           },
+          params: dateRange,
         }
       );
 
-      if (res.data.success) {
+      if (res.data.success && requestId === statsRequestId.current) {
         const s = res.data.stats || {};
 
         setStats((prev) => ({
@@ -190,15 +232,17 @@ const Dashboard = () => {
         err?.response?.data || err
       );
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (requestId === statsRequestId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchDashboardStats();
+    fetchDashboardStats(false, INITIAL_DATE_RANGE);
     fetchDashboardPreferences();
-  }, []);
+  }, [fetchDashboardStats]);
 
   const isNumber = (v) => typeof v === "number" && Number.isFinite(v);
   const formatNumber = (v) => (isNumber(v) ? new Intl.NumberFormat("en-IN").format(v) : "—");
@@ -232,7 +276,7 @@ const Dashboard = () => {
   ];
 
   const orderStatusColors = ["#f59e0b", "#3b82f6", "#10b981", "#8b5cf6", "#ef4444"];
-  const periodOptions = ["Today", "This Week", "This Month", "This Quarter", "This Year"];
+  const periodOptions = ["Today", "This Week", "This Month", "This Quarter", "This Year", "Custom Range"];
 
   const hasSalesData = stats.salesOverview.length > 0;
   const hasOrderData = stats.orderStatus.length > 0;
@@ -250,12 +294,77 @@ const Dashboard = () => {
     </div>
   );
 
-  const renderPeriodSelect = (className) => (
-    <select className={className} value={period} onChange={(e) => setPeriod(e.target.value)}>
-      {periodOptions.map((opt) => (
-        <option key={opt}>{opt}</option>
-      ))}
-    </select>
+  const handlePeriodChange = (nextPeriod) => {
+    setPeriod(nextPeriod);
+    setDateRangeError("");
+
+    if (nextPeriod === "Custom Range") {
+      return;
+    }
+
+    const nextRange = getDateRangeForPeriod(nextPeriod);
+    setSelectedDateRange(nextRange);
+    setCustomFromDate(nextRange.fromDate);
+    setCustomToDate(nextRange.toDate);
+    fetchDashboardStats(true, nextRange);
+  };
+
+  const applyCustomDateRange = () => {
+    if (!customFromDate || !customToDate || customFromDate > customToDate) {
+      setDateRangeError("Please select a valid date range.");
+      return;
+    }
+
+    const nextRange = {
+      fromDate: customFromDate,
+      toDate: customToDate,
+    };
+
+    setDateRangeError("");
+    setSelectedDateRange(nextRange);
+    fetchDashboardStats(true, nextRange);
+  };
+
+  const renderDateRangeControls = () => (
+    <div className="dashboard-date-filter">
+      <select
+        className="panel-period-select"
+        value={period}
+        onChange={(event) => handlePeriodChange(event.target.value)}
+        aria-label="Select dashboard date range"
+      >
+        {periodOptions.map((option) => (
+          <option key={option} value={option}>{option}</option>
+        ))}
+      </select>
+
+      {period === "Custom Range" && (
+        <div className="dashboard-custom-date-range">
+          <label>
+            <span>From</span>
+            <input
+              type="date"
+              value={customFromDate}
+              onChange={(event) => setCustomFromDate(event.target.value)}
+              aria-label="From date"
+            />
+          </label>
+          <label>
+            <span>To</span>
+            <input
+              type="date"
+              value={customToDate}
+              onChange={(event) => setCustomToDate(event.target.value)}
+              aria-label="To date"
+            />
+          </label>
+          <button type="button" onClick={applyCustomDateRange} disabled={refreshing}>
+            Apply
+          </button>
+          {dateRangeError && <span className="dashboard-date-error" role="alert">{dateRangeError}</span>}
+        </div>
+      )}
+    </div>
   );
 
   return (
@@ -282,15 +391,11 @@ const Dashboard = () => {
           >
             Customize Dashboard
           </button>
-          <button className="dashboard-refresh-btn" onClick={() => fetchDashboardStats(true)} disabled={refreshing}>
+          <button className="dashboard-refresh-btn" onClick={() => fetchDashboardStats(true, selectedDateRange)} disabled={refreshing}>
             <RefreshCw size={15} className={refreshing ? "refresh-spin" : ""} />
             {refreshing ? "Refreshing..." : "Refresh"}
           </button>
 
-          <div className="dashboard-period-wrap">
-            <CalendarDays size={16} />
-            {renderPeriodSelect("dashboard-period")}
-          </div>
         </div>
       </div>
 
@@ -332,10 +437,10 @@ const Dashboard = () => {
             <div className="dashboard-panel-header">
               <div>
                 <h3>Sales Overview</h3>
-                <p>Sales performance for {period.toLowerCase()}</p>
+                <p>Sales from {selectedDateRange.fromDate} to {selectedDateRange.toDate}</p>
               </div>
-              {renderPeriodSelect("panel-period-select")}
             </div>
+            {renderDateRangeControls()}
 
             <div className="sales-chart-container">
               {hasSalesData ? (
@@ -360,10 +465,10 @@ const Dashboard = () => {
             <div className="dashboard-panel-header">
               <div>
                 <h3>Order Status</h3>
-                <p>Current order distribution</p>
+                <p>Orders from {selectedDateRange.fromDate} to {selectedDateRange.toDate}</p>
               </div>
-              {renderPeriodSelect("panel-period-select")}
             </div>
+            {renderDateRangeControls()}
 
             <div className="order-status-content">
               {hasOrderData ? (
