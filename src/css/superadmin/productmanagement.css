@@ -391,8 +391,7 @@
 }
 
 
-.product-table td:nth-child(10),
-.product-table td:nth-child(11) {
+.product-table td:nth-child(10) {
     font-weight: 600;
     color: #35415f;
 }

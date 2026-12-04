@@ -873,7 +873,6 @@ const ProductManagement = () => {
                                     <th>Group</th>
                                     <th>Packing Size</th>
                                     <th>Price</th>
-                                    <th>Stock</th>
                                     <th>Status</th>
                                     <th>Action</th>
                                 </tr>
@@ -883,7 +882,7 @@ const ProductManagement = () => {
                                 {filteredProducts.length === 0 ?
                                     (
                                         <tr>
-                                            <td colSpan="13">
+                                            <td colSpan="12">
                                                 No products found
                                             </td>
                                         </tr>
@@ -957,10 +956,6 @@ const ProductManagement = () => {
 
                                                 <td>
                                                     ₹{product.mrp}
-                                                </td>
-
-                                                <td>
-                                                    {product.stockQuantity}
                                                 </td>
 
                                                 <td className={`product-status-cell ${String(product.status || "").toLowerCase()}`}>
@@ -1146,16 +1141,6 @@ const ProductManagement = () => {
                             <div>
                                 <label>MRP</label>
                                 <strong>₹{selectedProduct.mrp || 0}</strong>
-                            </div>
-
-                            <div>
-                                <label>Discount Price</label>
-                                <strong>₹{selectedProduct.discountPrice || 0}</strong>
-                            </div>
-
-                            <div>
-                                <label>Stock Quantity</label>
-                                <strong>{selectedProduct.stockQuantity || 0}</strong>
                             </div>
 
                             <div>
