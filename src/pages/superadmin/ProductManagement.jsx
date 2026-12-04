@@ -19,6 +19,43 @@ import {
 } from "lucide-react";
 import "../../css/superadmin/productmanagement.css";
 
+const DEFAULT_PRODUCT_CATEGORIES = [
+    "Raw Material",
+    "Packing Material",
+    "Emulsion",
+    "Primer",
+    "Putty",
+    "Enamel",
+    "Texture",
+    "Wood Finish",
+    "Waterproofing",
+    "Accessories",
+    "Work in Progress",
+];
+
+const DEFAULT_PRODUCT_GROUPS = [
+    "Paints",
+    "Primers",
+    "Putty & Fillers",
+    "Thinners",
+    "Others",
+];
+
+const PRODUCT_ATTRIBUTE_LABELS = {
+    category: "Category",
+    subcategory: "Subcategory",
+    company: "Company",
+    group: "Group",
+    packingSize: "Packing Size",
+};
+
+const getUniqueValues = (values) =>
+    [...new Set(values.map((value) => String(value || "").trim()).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right));
+
+const getProductCompany = (product) =>
+    String(product.company || product.brand || "").trim();
+
 const ProductManagement = () => {
     const [products, setProducts] = useState([]);
     const [stats, setStats] = useState({
@@ -32,6 +69,18 @@ const ProductManagement = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [topConsumedItems, setTopConsumedItems] = useState([]);
+    const [productAttributes, setProductAttributes] = useState({
+        categories: [],
+        subCategories: [],
+        companies: [],
+        groups: [],
+        packingSizes: [],
+    });
+    const [attributeDialog, setAttributeDialog] = useState(null);
+    const [attributeValue, setAttributeValue] = useState("");
+    const [attributeError, setAttributeError] = useState("");
+    const [attributeLoadError, setAttributeLoadError] = useState("");
+    const [attributeLoading, setAttributeLoading] = useState(false);
 
     const [selectedProduct, setSelectedProduct] = useState(null);
     const [showViewModal, setShowViewModal] = useState(false);
@@ -46,7 +95,7 @@ const ProductManagement = () => {
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("");
     const [selectedSubCategory, setSelectedSubCategory] = useState("");
-    const [selectedBrand, setSelectedBrand] = useState("");
+    const [selectedCompany, setSelectedCompany] = useState("");
     const [selectedStatus, setSelectedStatus] = useState("");
     const [selectedProducts, setSelectedProducts] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
@@ -57,12 +106,12 @@ const ProductManagement = () => {
         sku: "",
         barcode: "",
         category: "",
+        subCategory: "",
         group: "",
+        company: "",
         brand: "",
         packingSize: "",
         mrp: "",
-        discountPrice: "",
-        stockQuantity: "",
         status: "ACTIVE",
     });
     const [newProductImage, setNewProductImage] = useState(null);
@@ -73,6 +122,38 @@ const ProductManagement = () => {
 
     const API_URL = "https://oneplussparkpaintsserver.onrender.com/api/products";
     const SERVER_URL = "https://oneplussparkpaintsserver.onrender.com";
+    const companyOptions = getUniqueValues([
+        ...productAttributes.companies,
+        ...products.map(getProductCompany),
+    ]);
+    const categoryOptions = getUniqueValues([
+        ...DEFAULT_PRODUCT_CATEGORIES,
+        ...productAttributes.categories,
+        ...products.map((product) => product.category),
+    ]);
+    const getSubCategoryOptions = (category) =>
+        getUniqueValues(
+            [
+                ...productAttributes.subCategories
+                    .filter((item) => !category || item.parentCategory === category)
+                    .map((item) => item.value),
+                ...products
+                    .filter((product) => !category || product.category === category)
+                    .map((product) => product.subCategory),
+            ]
+        );
+    const subCategoryOptions = getSubCategoryOptions(selectedCategory);
+    const addSubCategoryOptions = getSubCategoryOptions(newProduct.category);
+    const editSubCategoryOptions = getSubCategoryOptions(editingProduct?.category);
+    const groupOptions = getUniqueValues([
+        ...DEFAULT_PRODUCT_GROUPS,
+        ...productAttributes.groups,
+        ...products.map((product) => product.group),
+    ]);
+    const packingSizeOptions = getUniqueValues([
+        ...productAttributes.packingSizes,
+        ...products.map((product) => product.packingSize),
+    ]);
 
     //     =
     // FETCH PRODUCTS
@@ -92,6 +173,34 @@ const ProductManagement = () => {
         } catch (error) {
             console.error("Fetch products error:", error);
             setError("Failed to load products");
+        }
+    };
+
+    const fetchProductAttributes = async () => {
+        try {
+            const token = localStorage.getItem("token");
+            const response = await axios.get(`${API_URL}/attributes`, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+
+            if (!response.data.success) {
+                throw new Error("Product options request was unsuccessful");
+            }
+
+            const attributes = response.data.attributes || {};
+            setAttributeLoadError("");
+            setProductAttributes({
+                categories: Array.isArray(attributes.categories) ? attributes.categories : [],
+                subCategories: Array.isArray(attributes.subCategories) ? attributes.subCategories : [],
+                companies: Array.isArray(attributes.companies) ? attributes.companies : [],
+                groups: Array.isArray(attributes.groups) ? attributes.groups : [],
+                packingSizes: Array.isArray(attributes.packingSizes) ? attributes.packingSizes : [],
+            });
+        } catch (requestError) {
+            console.error("Fetch product options error:", requestError);
+            setAttributeLoadError("Unable to load saved product options. Check the backend connection and reload.");
         }
     };
 
@@ -197,13 +306,110 @@ const ProductManagement = () => {
             setEditProductImage(null);
             setEditProductImagePreview(null);
 
-            await fetchProducts();
-            await fetchProductStats();
+            await Promise.all([
+                fetchProducts(),
+                fetchProductStats(),
+                fetchProductAttributes(),
+            ]);
 
         } catch (error) {
             console.error("Update product error:", error);
         } finally {
             setEditLoading(false);
+        }
+    };
+
+    const openAttributeDialog = (type, form, parentCategory = "") => {
+        if (type === "subcategory" && !parentCategory.trim()) {
+            setAttributeError("Select a category before creating a subcategory.");
+            return;
+        }
+
+        setAttributeValue("");
+        setAttributeError("");
+        setAttributeDialog({ type, form, parentCategory });
+    };
+
+    const handleCreateProductAttribute = async (e) => {
+        e.preventDefault();
+
+        if (!attributeDialog || !attributeValue.trim()) {
+            setAttributeError("Enter a value to create.");
+            return;
+        }
+
+        try {
+            setAttributeLoading(true);
+            const token = localStorage.getItem("token");
+            const requestBody = {
+                type: attributeDialog.type,
+                value: attributeValue.trim(),
+            };
+
+            if (attributeDialog.type === "subcategory") {
+                requestBody.parentCategory = attributeDialog.parentCategory;
+            }
+
+            const response = await axios.post(`${API_URL}/attributes`, requestBody, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+            const createdAttribute = response.data.attribute;
+            setAttributeLoadError("");
+            const attributeCollection = {
+                category: "categories",
+                subcategory: "subCategories",
+                company: "companies",
+                group: "groups",
+                packingSize: "packingSizes",
+            }[createdAttribute.type];
+
+            setProductAttributes((previous) => ({
+                ...previous,
+                [attributeCollection]:
+                    createdAttribute.type === "subcategory"
+                        ? [...previous.subCategories, createdAttribute]
+                        : [...previous[attributeCollection], createdAttribute.value],
+            }));
+
+            const productField = {
+                category: "category",
+                subcategory: "subCategory",
+                company: "company",
+                group: "group",
+                packingSize: "packingSize",
+            }[createdAttribute.type];
+
+            if (attributeDialog.form === "newProduct") {
+                setNewProduct((previous) => ({
+                    ...previous,
+                    [productField]: createdAttribute.value,
+                    ...(createdAttribute.type === "company"
+                        ? { brand: createdAttribute.value }
+                        : {}),
+                }));
+            } else {
+                setEditingProduct((previous) => ({
+                    ...previous,
+                    [productField]: createdAttribute.value,
+                    ...(createdAttribute.type === "company"
+                        ? { brand: createdAttribute.value }
+                        : {}),
+                }));
+            }
+
+            setAttributeDialog(null);
+            setAttributeValue("");
+            setAttributeError("");
+        } catch (requestError) {
+            console.error("Create product option error:", requestError);
+            setAttributeError(
+                requestError.response?.data?.message ||
+                    "Could not create this product option."
+            );
+        } finally {
+            setAttributeLoading(false);
         }
     };
 
@@ -275,20 +481,23 @@ const ProductManagement = () => {
                 sku: "",
                 barcode: "",
                 category: "",
+                subCategory: "",
                 group: "",
+                company: "",
                 brand: "",
                 packingSize: "",
                 mrp: "",
-                discountPrice: "",
-                stockQuantity: "",
                 status: "ACTIVE",
             });
 
             setNewProductImage(null);
             setNewProductImagePreview(null);
 
-            await fetchProducts();
-            await fetchProductStats();
+            await Promise.all([
+                fetchProducts(),
+                fetchProductStats(),
+                fetchProductAttributes(),
+            ]);
 
         } catch (error) {
             console.error(
@@ -331,7 +540,8 @@ const ProductManagement = () => {
             !search ||
             product.productName?.toLowerCase().includes(search) ||
             product.sku?.toLowerCase().includes(search) ||
-            product.barcode?.toLowerCase().includes(search);
+            product.barcode?.toLowerCase().includes(search) ||
+            getProductCompany(product).toLowerCase().includes(search);
 
         const matchesCategory =
             !selectedCategory ||
@@ -341,9 +551,9 @@ const ProductManagement = () => {
             !selectedSubCategory ||
             product.subCategory === selectedSubCategory;
 
-        const matchesBrand =
-            !selectedBrand ||
-            product.brand === selectedBrand;
+        const matchesCompany =
+            !selectedCompany ||
+            getProductCompany(product) === selectedCompany;
 
         const matchesStatus =
             !selectedStatus ||
@@ -353,7 +563,7 @@ const ProductManagement = () => {
             matchesSearch &&
             matchesCategory &&
             matchesSubCategory &&
-            matchesBrand &&
+            matchesCompany &&
             matchesStatus
         );
     });
@@ -377,7 +587,7 @@ const ProductManagement = () => {
         searchTerm,
         selectedCategory,
         selectedSubCategory,
-        selectedBrand,
+        selectedCompany,
         selectedStatus
     ]);
     //     =
@@ -391,6 +601,7 @@ const ProductManagement = () => {
             await Promise.all([
                 fetchProducts(),
                 fetchProductStats(),
+                fetchProductAttributes(),
             ]);
 
             setLoading(false);
@@ -399,8 +610,57 @@ const ProductManagement = () => {
         loadData();
     }, []);
 
+    const renderAttributeLabel = (label, type, form, parentCategory = "") => (
+        <div className="product-attribute-label-row">
+            <label>{label}</label>
+            <button
+                type="button"
+                className="product-attribute-create-btn"
+                onClick={() => openAttributeDialog(type, form, parentCategory)}
+                disabled={type === "subcategory" && !parentCategory.trim()}
+            >
+                + Create
+            </button>
+        </div>
+    );
+
     return (
         <div className="product-management-page">
+            <datalist id="product-category-options">
+                {categoryOptions.map((category) => (
+                    <option key={category} value={category} />
+                ))}
+            </datalist>
+            <datalist id="product-subcategory-options">
+                {subCategoryOptions.map((subCategory) => (
+                    <option key={subCategory} value={subCategory} />
+                ))}
+            </datalist>
+            <datalist id="product-add-subcategory-options">
+                {addSubCategoryOptions.map((subCategory) => (
+                    <option key={subCategory} value={subCategory} />
+                ))}
+            </datalist>
+            <datalist id="product-edit-subcategory-options">
+                {editSubCategoryOptions.map((subCategory) => (
+                    <option key={subCategory} value={subCategory} />
+                ))}
+            </datalist>
+            <datalist id="product-company-options">
+                {companyOptions.map((company) => (
+                    <option key={company} value={company} />
+                ))}
+            </datalist>
+            <datalist id="product-group-options">
+                {groupOptions.map((group) => (
+                    <option key={group} value={group} />
+                ))}
+            </datalist>
+            <datalist id="product-packing-size-options">
+                {packingSizeOptions.map((packingSize) => (
+                    <option key={packingSize} value={packingSize} />
+                ))}
+            </datalist>
 
             {/* PAGE HEADER */}
             <div className="product-page-header">
@@ -537,20 +797,15 @@ const ProductManagement = () => {
                         {/* Category */}
                         <select
                             value={selectedCategory}
-                            onChange={(e) => setSelectedCategory(e.target.value)}
+                            onChange={(e) => {
+                                setSelectedCategory(e.target.value);
+                                setSelectedSubCategory("");
+                            }}
                         >
                             <option value="">All Categories</option>
-                            <option value="Raw Material">Raw Material</option>
-                            <option value="Packing Material">Packing Material</option>
-                            <option value="Emulsion">Emulsion</option>
-                            <option value="Primer">Primer</option>
-                            <option value="Putty">Putty</option>
-                            <option value="Enamel">Enamel</option>
-                            <option value="Texture">Texture</option>
-                            <option value="Wood Finish">Wood Finish</option>
-                            <option value="Waterproofing">Waterproofing</option>
-                            <option value="Accessories">Accessories</option>
-                            <option value="Work in Progress">Work in Progress</option>
+                            {categoryOptions.map((category) => (
+                                <option key={category} value={category}>{category}</option>
+                            ))}
                         </select>
 
                         {/* Sub Category */}
@@ -559,15 +814,20 @@ const ProductManagement = () => {
                             onChange={(e) => setSelectedSubCategory(e.target.value)}
                         >
                             <option value="">All Sub Categories</option>
+                            {subCategoryOptions.map((subCategory) => (
+                                <option key={subCategory} value={subCategory}>{subCategory}</option>
+                            ))}
                         </select>
 
-                        {/* Brand */}
+                        {/* Company */}
                         <select
-                            value={selectedBrand}
-                            onChange={(e) => setSelectedBrand(e.target.value)}
+                            value={selectedCompany}
+                            onChange={(e) => setSelectedCompany(e.target.value)}
                         >
-                            <option value="">All Brands</option>
-                            <option value="Oneplus Spark">Oneplus Spark</option>
+                            <option value="">All Companies</option>
+                            {companyOptions.map((company) => (
+                                <option key={company} value={company}>{company}</option>
+                            ))}
                         </select>
 
                         {/* Status */}
@@ -597,7 +857,7 @@ const ProductManagement = () => {
                                 setSearchTerm("");
                                 setSelectedCategory("");
                                 setSelectedSubCategory("");
-                                setSelectedBrand("");
+                                setSelectedCompany("");
                                 setSelectedStatus("");
                             }}
                         >
@@ -644,7 +904,7 @@ const ProductManagement = () => {
                                     <th>Product Details</th>
                                     <th>SKU / Barcode</th>
                                     <th>Category</th>
-                                    <th>Brand</th>
+                                    <th>Company</th>
                                     <th>Packing Size</th>
                                     <th>Price</th>
                                     <th>Stock</th>
@@ -714,7 +974,7 @@ const ProductManagement = () => {
                                                 </td>
 
                                                 <td>
-                                                    {product.brand}
+                                                    {getProductCompany(product) || "-"}
                                                 </td>
 
                                                 <td>
@@ -890,8 +1150,13 @@ const ProductManagement = () => {
                             </div>
 
                             <div>
-                                <label>Brand</label>
-                                <strong>{selectedProduct.brand || "-"}</strong>
+                                <label>Subcategory</label>
+                                <strong>{selectedProduct.subCategory || "-"}</strong>
+                            </div>
+
+                            <div>
+                                <label>Company</label>
+                                <strong>{getProductCompany(selectedProduct) || "-"}</strong>
                             </div>
 
                             <div>
@@ -965,6 +1230,12 @@ const ProductManagement = () => {
                         </div>
 
                         <form onSubmit={handleUpdateProduct}>
+
+                            {attributeLoadError && (
+                                <p className="product-attribute-error" role="alert">
+                                    {attributeLoadError}
+                                </p>
+                            )}
 
                             <div className="product-edit-grid">
 
@@ -1055,35 +1326,54 @@ const ProductManagement = () => {
                                 </div>
 
                                 <div>
-                                    <label>Category</label>
-                                    <select
+                                    {renderAttributeLabel(
+                                        "Category",
+                                        "category",
+                                        "editingProduct"
+                                    )}
+                                    <input
+                                        list="product-category-options"
+                                        placeholder="Select or create category"
                                         value={editingProduct.category || ""}
                                         onChange={(e) =>
                                             setEditingProduct({
                                                 ...editingProduct,
                                                 category: e.target.value,
+                                                subCategory: "",
                                             })
                                         }
-                                    >
-                                        <option value="">Select Category</option>
-                                        <option value="Raw Material">Raw Material</option>
-                                        <option value="Packing Material">Packing Material</option>
-                                        <option value="Emulsion">Emulsion</option>
-                                        <option value="Primer">Primer</option>
-                                        <option value="Putty">Putty</option>
-                                        <option value="Enamel">Enamel</option>
-                                        <option value="Texture">Texture</option>
-                                        <option value="Wood Finish">Wood Finish</option>
-                                        <option value="Waterproofing">Waterproofing</option>
-                                        <option value="Accessories">Accessories</option>
-                                        <option value="Work in Progress">Work in Progress</option>
-                                    </select>
+                                    />
                                 </div>
 
                                 <div>
-                                    <label>Group</label>
+                                    {renderAttributeLabel(
+                                        "Subcategory",
+                                        "subcategory",
+                                        "editingProduct",
+                                        editingProduct.category || ""
+                                    )}
+                                    <input
+                                        list="product-edit-subcategory-options"
+                                        placeholder="Select or create subcategory"
+                                        value={editingProduct.subCategory || ""}
+                                        onChange={(e) =>
+                                            setEditingProduct({
+                                                ...editingProduct,
+                                                subCategory: e.target.value,
+                                            })
+                                        }
+                                    />
+                                </div>
 
-                                    <select
+                                <div>
+                                    {renderAttributeLabel(
+                                        "Group",
+                                        "group",
+                                        "editingProduct"
+                                    )}
+                                    <input
+                                        list="product-group-options"
+                                        placeholder="Select or create group"
                                         value={editingProduct.group || ""}
                                         onChange={(e) =>
                                             setEditingProduct({
@@ -1091,49 +1381,41 @@ const ProductManagement = () => {
                                                 group: e.target.value,
                                             })
                                         }
-                                    >
-                                        <option value="">Select Group</option>
-
-                                        <option value="Paints">
-                                            Paints
-                                        </option>
-
-                                        <option value="Primers">
-                                            Primers
-                                        </option>
-
-                                        <option value="Putty & Fillers">
-                                            Putty & Fillers
-                                        </option>
-
-                                        <option value="Thinners">
-                                            Thinners
-                                        </option>
-
-                                        <option value="Others">
-                                            Others
-                                        </option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label>Brand</label>
-                                    <input
-                                        type="text"
-                                        value={editingProduct.brand || ""}
-                                        onChange={(e) =>
-                                            setEditingProduct({
-                                                ...editingProduct,
-                                                brand: e.target.value,
-                                            })
-                                        }
                                     />
                                 </div>
 
                                 <div>
-                                    <label>Packing Size</label>
+                                    {renderAttributeLabel(
+                                        "Company",
+                                        "company",
+                                        "editingProduct"
+                                    )}
                                     <input
                                         type="text"
+                                        list="product-company-options"
+                                        placeholder="Select or enter company"
+                                        value={editingProduct.company || editingProduct.brand || ""}
+                                        onChange={(e) => {
+                                            const company = e.target.value;
+                                            setEditingProduct({
+                                                ...editingProduct,
+                                                company,
+                                                brand: company,
+                                            });
+                                        }}
+                                    />
+                                </div>
+
+                                <div>
+                                    {renderAttributeLabel(
+                                        "Packing Size",
+                                        "packingSize",
+                                        "editingProduct"
+                                    )}
+                                    <input
+                                        type="text"
+                                        list="product-packing-size-options"
+                                        placeholder="Select or enter packing size"
                                         value={editingProduct.packingSize || ""}
                                         onChange={(e) =>
                                             setEditingProduct({
@@ -1269,6 +1551,12 @@ const ProductManagement = () => {
 
                         <form onSubmit={handleAddProduct}>
 
+                            {attributeLoadError && (
+                                <p className="product-attribute-error" role="alert">
+                                    {attributeLoadError}
+                                </p>
+                            )}
+
                             <div className="product-edit-grid">
 
                                 <div className="product-image-upload-section">
@@ -1343,52 +1631,81 @@ const ProductManagement = () => {
                                 </div>
 
                                 <div>
-                                    <label>Category</label>
-                                    <select
+                                    {renderAttributeLabel(
+                                        "Category",
+                                        "category",
+                                        "newProduct"
+                                    )}
+                                    <input
+                                        list="product-category-options"
                                         required
+                                        placeholder="Select or create category"
                                         value={newProduct.category}
                                         onChange={(e) =>
                                             setNewProduct({
                                                 ...newProduct,
                                                 category: e.target.value,
-                                            })
-                                        }
-                                    >
-                                        <option value="">Select Category</option>
-                                        <option value="Raw Material">Raw Material</option>
-                                        <option value="Packing Material">Packing Material</option>
-                                        <option value="Emulsion">Emulsion</option>
-                                        <option value="Primer">Primer</option>
-                                        <option value="Putty">Putty</option>
-                                        <option value="Enamel">Enamel</option>
-                                        <option value="Texture">Texture</option>
-                                        <option value="Wood Finish">Wood Finish</option>
-                                        <option value="Waterproofing">Waterproofing</option>
-                                        <option value="Accessories">Accessories</option>
-                                        <option value="Work in Progress">Work in Progress</option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label>Brand</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={newProduct.brand}
-                                        onChange={(e) =>
-                                            setNewProduct({
-                                                ...newProduct,
-                                                brand: e.target.value,
+                                                subCategory: "",
                                             })
                                         }
                                     />
                                 </div>
 
                                 <div>
-                                    <label>Group</label>
+                                    {renderAttributeLabel(
+                                        "Subcategory",
+                                        "subcategory",
+                                        "newProduct",
+                                        newProduct.category
+                                    )}
+                                    <input
+                                        type="text"
+                                        list="product-add-subcategory-options"
+                                        placeholder="Select or create subcategory"
+                                        value={newProduct.subCategory}
+                                        onChange={(e) =>
+                                            setNewProduct({
+                                                ...newProduct,
+                                                subCategory: e.target.value,
+                                            })
+                                        }
+                                    />
+                                </div>
 
-                                    <select
+                                <div>
+                                    {renderAttributeLabel(
+                                        "Company",
+                                        "company",
+                                        "newProduct"
+                                    )}
+                                    <input
+                                        type="text"
+                                        list="product-company-options"
                                         required
+                                        placeholder="Select or enter company"
+                                        value={newProduct.company}
+                                        onChange={(e) => {
+                                            const company = e.target.value;
+                                            setNewProduct({
+                                                ...newProduct,
+                                                company,
+                                                brand: company,
+                                            });
+                                        }}
+                                    />
+                                </div>
+
+                                <div>
+                                    {renderAttributeLabel(
+                                        "Group",
+                                        "group",
+                                        "newProduct"
+                                    )}
+                                    <input
+                                        type="text"
+                                        list="product-group-options"
+                                        required
+                                        placeholder="Select or create group"
                                         value={newProduct.group}
                                         onChange={(e) =>
                                             setNewProduct({
@@ -1396,37 +1713,20 @@ const ProductManagement = () => {
                                                 group: e.target.value,
                                             })
                                         }
-                                    >
-                                        <option value="">
-                                            Select Group
-                                        </option>
-
-                                        <option value="Paints">
-                                            Paints
-                                        </option>
-
-                                        <option value="Primers">
-                                            Primers
-                                        </option>
-
-                                        <option value="Putty & Fillers">
-                                            Putty & Fillers
-                                        </option>
-
-                                        <option value="Thinners">
-                                            Thinners
-                                        </option>
-
-                                        <option value="Others">
-                                            Others
-                                        </option>
-                                    </select>
+                                    />
                                 </div>
 
                                 <div>
-                                    <label>Packing Size</label>
+                                    {renderAttributeLabel(
+                                        "Packing Size",
+                                        "packingSize",
+                                        "newProduct"
+                                    )}
                                     <input
                                         type="text"
+                                        list="product-packing-size-options"
+                                        required
+                                        placeholder="Select or enter packing size"
                                         value={newProduct.packingSize}
                                         onChange={(e) =>
                                             setNewProduct({
@@ -1450,49 +1750,6 @@ const ProductManagement = () => {
                                                 mrp: e.target.value,
                                             })
                                         }
-                                    />
-                                </div>
-
-                                <div>
-                                    <label>Discount Price</label>
-
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={newProduct.discountPrice}
-                                        onChange={(e) => {
-                                            const value = e.target.value;
-
-                                            if (/^\d*(\.\d{0,2})?$/.test(value)) {
-                                                setNewProduct({
-                                                    ...newProduct,
-                                                    discountPrice: value,
-                                                });
-                                            }
-                                        }}
-                                    />
-                                </div>
-
-                                <div>
-                                    <label>Stock Quantity</label>
-
-                                    <input
-                                        type="number"
-                                        required
-                                        min="0"
-                                        step="1"
-                                        value={newProduct.stockQuantity}
-                                        onChange={(e) => {
-                                            const value = e.target.value;
-
-                                            if (/^\d*$/.test(value)) {
-                                                setNewProduct({
-                                                    ...newProduct,
-                                                    stockQuantity: value,
-                                                });
-                                            }
-                                        }}
                                     />
                                 </div>
 
@@ -1539,6 +1796,84 @@ const ProductManagement = () => {
 
                         </form>
 
+                    </div>
+                </div>
+            )}
+
+            {attributeDialog && (
+                <div className="product-modal-overlay">
+                    <div
+                        className="product-attribute-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="product-attribute-dialog-title"
+                    >
+                        <div className="product-modal-header">
+                            <h2 id="product-attribute-dialog-title">
+                                Create {PRODUCT_ATTRIBUTE_LABELS[attributeDialog.type]}
+                            </h2>
+                            <button
+                                type="button"
+                                aria-label="Close create option dialog"
+                                onClick={() => {
+                                    setAttributeDialog(null);
+                                    setAttributeError("");
+                                }}
+                            >
+                                ×
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleCreateProductAttribute}>
+                            <div className="product-attribute-modal-body">
+                                {attributeDialog.type === "subcategory" && (
+                                    <label>
+                                        Parent Category
+                                        <input
+                                            type="text"
+                                            value={attributeDialog.parentCategory}
+                                            readOnly
+                                        />
+                                    </label>
+                                )}
+                                <label>
+                                    {PRODUCT_ATTRIBUTE_LABELS[attributeDialog.type]} Name
+                                    <input
+                                        type="text"
+                                        autoFocus
+                                        required
+                                        value={attributeValue}
+                                        onChange={(event) => setAttributeValue(event.target.value)}
+                                        placeholder={`Enter ${PRODUCT_ATTRIBUTE_LABELS[attributeDialog.type].toLowerCase()} name`}
+                                    />
+                                </label>
+                                {attributeError && (
+                                    <p className="product-attribute-error" role="alert">
+                                        {attributeError}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="product-modal-footer">
+                                <button
+                                    type="button"
+                                    disabled={attributeLoading}
+                                    onClick={() => {
+                                        setAttributeDialog(null);
+                                        setAttributeError("");
+                                    }}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="save-product-btn"
+                                    disabled={attributeLoading}
+                                >
+                                    {attributeLoading ? "Creating..." : "Create"}
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             )}
