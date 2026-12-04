@@ -311,7 +311,7 @@
 
 .product-table {
     width: 100%;
-    min-width: 1060px;
+    min-width: 1260px;
     border-collapse: collapse;
     table-layout: auto;
 }
@@ -384,55 +384,27 @@
     font-weight: 500;
 }
 
-.product-table td:nth-child(6),
 .product-table td:nth-child(7),
-.product-table td:nth-child(8) {
+.product-table td:nth-child(8),
+.product-table td:nth-child(9) {
     color: #35415f;
 }
 
 
-/* Stock */
-
-.product-table td:nth-child(8) {
+.product-table td:nth-child(10),
+.product-table td:nth-child(11) {
     font-weight: 600;
-}
-
-.product-table td:nth-child(8) {
     color: #35415f;
 }
 
 
 /* Status */
 
-.product-table td:nth-child(9) {
+.product-table td.product-status-cell {
     font-weight: 600;
 }
 
-
-/* Active */
-
-.product-table td:nth-child(9).active,
-.product-table td:nth-child(9) .active,
-.product-table td:nth-child(9) span.active {
-    color: #15985b;
-    background: #e8f8ee;
-}
-
-
-/* Inactive */
-
-.product-table td:nth-child(9).inactive,
-.product-table td:nth-child(9) .inactive,
-.product-table td:nth-child(9) span.inactive {
-    color: #dc3f3f;
-    background: #fff0f0;
-}
-
-
-/* Status badge */
-
-.product-table td:nth-child(9) .active,
-.product-table td:nth-child(9) .inactive {
+.product-table td.product-status-cell span {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -444,11 +416,15 @@
     font-weight: 600;
 }
 
-
-/* If status is plain text in TD */
-
-.product-table td:nth-child(9) {
+.product-table td.product-status-cell.active span {
     color: #15985b;
+    background: #e8f8ee;
+}
+
+
+.product-table td.product-status-cell.inactive span {
+    color: #dc3f3f;
+    background: #fff0f0;
 }
 
 

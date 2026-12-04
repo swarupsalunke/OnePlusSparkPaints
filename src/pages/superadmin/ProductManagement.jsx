@@ -626,42 +626,6 @@ const ProductManagement = () => {
 
     return (
         <div className="product-management-page">
-            <datalist id="product-category-options">
-                {categoryOptions.map((category) => (
-                    <option key={category} value={category} />
-                ))}
-            </datalist>
-            <datalist id="product-subcategory-options">
-                {subCategoryOptions.map((subCategory) => (
-                    <option key={subCategory} value={subCategory} />
-                ))}
-            </datalist>
-            <datalist id="product-add-subcategory-options">
-                {addSubCategoryOptions.map((subCategory) => (
-                    <option key={subCategory} value={subCategory} />
-                ))}
-            </datalist>
-            <datalist id="product-edit-subcategory-options">
-                {editSubCategoryOptions.map((subCategory) => (
-                    <option key={subCategory} value={subCategory} />
-                ))}
-            </datalist>
-            <datalist id="product-company-options">
-                {companyOptions.map((company) => (
-                    <option key={company} value={company} />
-                ))}
-            </datalist>
-            <datalist id="product-group-options">
-                {groupOptions.map((group) => (
-                    <option key={group} value={group} />
-                ))}
-            </datalist>
-            <datalist id="product-packing-size-options">
-                {packingSizeOptions.map((packingSize) => (
-                    <option key={packingSize} value={packingSize} />
-                ))}
-            </datalist>
-
             {/* PAGE HEADER */}
             <div className="product-page-header">
                 <div>
@@ -904,7 +868,9 @@ const ProductManagement = () => {
                                     <th>Product Details</th>
                                     <th>SKU / Barcode</th>
                                     <th>Category</th>
+                                    <th>Subcategory</th>
                                     <th>Company</th>
+                                    <th>Group</th>
                                     <th>Packing Size</th>
                                     <th>Price</th>
                                     <th>Stock</th>
@@ -917,7 +883,7 @@ const ProductManagement = () => {
                                 {filteredProducts.length === 0 ?
                                     (
                                         <tr>
-                                            <td colSpan="11">
+                                            <td colSpan="13">
                                                 No products found
                                             </td>
                                         </tr>
@@ -974,7 +940,15 @@ const ProductManagement = () => {
                                                 </td>
 
                                                 <td>
+                                                    {product.subCategory || "-"}
+                                                </td>
+
+                                                <td>
                                                     {getProductCompany(product) || "-"}
+                                                </td>
+
+                                                <td>
+                                                    {product.group || "-"}
                                                 </td>
 
                                                 <td>
@@ -989,8 +963,8 @@ const ProductManagement = () => {
                                                     {product.stockQuantity}
                                                 </td>
 
-                                                <td>
-                                                    {product.status}
+                                                <td className={`product-status-cell ${String(product.status || "").toLowerCase()}`}>
+                                                    <span>{product.status}</span>
                                                 </td>
 
                                                 <td className="product-action-cell">
@@ -1331,9 +1305,8 @@ const ProductManagement = () => {
                                         "category",
                                         "editingProduct"
                                     )}
-                                    <input
-                                        list="product-category-options"
-                                        placeholder="Select or create category"
+                                    <select
+                                        required
                                         value={editingProduct.category || ""}
                                         onChange={(e) =>
                                             setEditingProduct({
@@ -1342,7 +1315,12 @@ const ProductManagement = () => {
                                                 subCategory: "",
                                             })
                                         }
-                                    />
+                                    >
+                                        <option value="">Select Category</option>
+                                        {categoryOptions.map((category) => (
+                                            <option key={category} value={category}>{category}</option>
+                                        ))}
+                                    </select>
                                 </div>
 
                                 <div>
@@ -1352,9 +1330,7 @@ const ProductManagement = () => {
                                         "editingProduct",
                                         editingProduct.category || ""
                                     )}
-                                    <input
-                                        list="product-edit-subcategory-options"
-                                        placeholder="Select or create subcategory"
+                                    <select
                                         value={editingProduct.subCategory || ""}
                                         onChange={(e) =>
                                             setEditingProduct({
@@ -1362,7 +1338,12 @@ const ProductManagement = () => {
                                                 subCategory: e.target.value,
                                             })
                                         }
-                                    />
+                                    >
+                                        <option value="">Select Subcategory</option>
+                                        {editSubCategoryOptions.map((subCategory) => (
+                                            <option key={subCategory} value={subCategory}>{subCategory}</option>
+                                        ))}
+                                    </select>
                                 </div>
 
                                 <div>
@@ -1371,9 +1352,8 @@ const ProductManagement = () => {
                                         "group",
                                         "editingProduct"
                                     )}
-                                    <input
-                                        list="product-group-options"
-                                        placeholder="Select or create group"
+                                    <select
+                                        required
                                         value={editingProduct.group || ""}
                                         onChange={(e) =>
                                             setEditingProduct({
@@ -1381,7 +1361,12 @@ const ProductManagement = () => {
                                                 group: e.target.value,
                                             })
                                         }
-                                    />
+                                    >
+                                        <option value="">Select Group</option>
+                                        {groupOptions.map((group) => (
+                                            <option key={group} value={group}>{group}</option>
+                                        ))}
+                                    </select>
                                 </div>
 
                                 <div>
@@ -1390,10 +1375,8 @@ const ProductManagement = () => {
                                         "company",
                                         "editingProduct"
                                     )}
-                                    <input
-                                        type="text"
-                                        list="product-company-options"
-                                        placeholder="Select or enter company"
+                                    <select
+                                        required
                                         value={editingProduct.company || editingProduct.brand || ""}
                                         onChange={(e) => {
                                             const company = e.target.value;
@@ -1403,7 +1386,12 @@ const ProductManagement = () => {
                                                 brand: company,
                                             });
                                         }}
-                                    />
+                                    >
+                                        <option value="">Select Company</option>
+                                        {companyOptions.map((company) => (
+                                            <option key={company} value={company}>{company}</option>
+                                        ))}
+                                    </select>
                                 </div>
 
                                 <div>
@@ -1412,10 +1400,8 @@ const ProductManagement = () => {
                                         "packingSize",
                                         "editingProduct"
                                     )}
-                                    <input
-                                        type="text"
-                                        list="product-packing-size-options"
-                                        placeholder="Select or enter packing size"
+                                    <select
+                                        required
                                         value={editingProduct.packingSize || ""}
                                         onChange={(e) =>
                                             setEditingProduct({
@@ -1423,7 +1409,12 @@ const ProductManagement = () => {
                                                 packingSize: e.target.value,
                                             })
                                         }
-                                    />
+                                    >
+                                        <option value="">Select Packing Size</option>
+                                        {packingSizeOptions.map((packingSize) => (
+                                            <option key={packingSize} value={packingSize}>{packingSize}</option>
+                                        ))}
+                                    </select>
                                 </div>
 
                                 <div>
@@ -1636,10 +1627,8 @@ const ProductManagement = () => {
                                         "category",
                                         "newProduct"
                                     )}
-                                    <input
-                                        list="product-category-options"
+                                    <select
                                         required
-                                        placeholder="Select or create category"
                                         value={newProduct.category}
                                         onChange={(e) =>
                                             setNewProduct({
@@ -1648,7 +1637,12 @@ const ProductManagement = () => {
                                                 subCategory: "",
                                             })
                                         }
-                                    />
+                                    >
+                                        <option value="">Select Category</option>
+                                        {categoryOptions.map((category) => (
+                                            <option key={category} value={category}>{category}</option>
+                                        ))}
+                                    </select>
                                 </div>
 
                                 <div>
@@ -1658,10 +1652,7 @@ const ProductManagement = () => {
                                         "newProduct",
                                         newProduct.category
                                     )}
-                                    <input
-                                        type="text"
-                                        list="product-add-subcategory-options"
-                                        placeholder="Select or create subcategory"
+                                    <select
                                         value={newProduct.subCategory}
                                         onChange={(e) =>
                                             setNewProduct({
@@ -1669,7 +1660,12 @@ const ProductManagement = () => {
                                                 subCategory: e.target.value,
                                             })
                                         }
-                                    />
+                                    >
+                                        <option value="">Select Subcategory</option>
+                                        {addSubCategoryOptions.map((subCategory) => (
+                                            <option key={subCategory} value={subCategory}>{subCategory}</option>
+                                        ))}
+                                    </select>
                                 </div>
 
                                 <div>
@@ -1678,11 +1674,8 @@ const ProductManagement = () => {
                                         "company",
                                         "newProduct"
                                     )}
-                                    <input
-                                        type="text"
-                                        list="product-company-options"
+                                    <select
                                         required
-                                        placeholder="Select or enter company"
                                         value={newProduct.company}
                                         onChange={(e) => {
                                             const company = e.target.value;
@@ -1692,7 +1685,12 @@ const ProductManagement = () => {
                                                 brand: company,
                                             });
                                         }}
-                                    />
+                                    >
+                                        <option value="">Select Company</option>
+                                        {companyOptions.map((company) => (
+                                            <option key={company} value={company}>{company}</option>
+                                        ))}
+                                    </select>
                                 </div>
 
                                 <div>
@@ -1701,11 +1699,8 @@ const ProductManagement = () => {
                                         "group",
                                         "newProduct"
                                     )}
-                                    <input
-                                        type="text"
-                                        list="product-group-options"
+                                    <select
                                         required
-                                        placeholder="Select or create group"
                                         value={newProduct.group}
                                         onChange={(e) =>
                                             setNewProduct({
@@ -1713,7 +1708,12 @@ const ProductManagement = () => {
                                                 group: e.target.value,
                                             })
                                         }
-                                    />
+                                    >
+                                        <option value="">Select Group</option>
+                                        {groupOptions.map((group) => (
+                                            <option key={group} value={group}>{group}</option>
+                                        ))}
+                                    </select>
                                 </div>
 
                                 <div>
@@ -1722,11 +1722,8 @@ const ProductManagement = () => {
                                         "packingSize",
                                         "newProduct"
                                     )}
-                                    <input
-                                        type="text"
-                                        list="product-packing-size-options"
+                                    <select
                                         required
-                                        placeholder="Select or enter packing size"
                                         value={newProduct.packingSize}
                                         onChange={(e) =>
                                             setNewProduct({
@@ -1734,7 +1731,12 @@ const ProductManagement = () => {
                                                 packingSize: e.target.value,
                                             })
                                         }
-                                    />
+                                    >
+                                        <option value="">Select Packing Size</option>
+                                        {packingSizeOptions.map((packingSize) => (
+                                            <option key={packingSize} value={packingSize}>{packingSize}</option>
+                                        ))}
+                                    </select>
                                 </div>
 
                                 <div>
