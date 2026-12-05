@@ -14,10 +14,13 @@ import {
   CalendarDays,
   ChevronDown,
   UserPlus,
-  ShieldCheck
+  ShieldCheck,
+  Plus
 } from "lucide-react";
 
 import "../../css/superadmin/addUser.css";
+
+const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com/api";
 
 const AddUser = () => {
   const navigate = useNavigate();
@@ -35,6 +38,14 @@ const AddUser = () => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reportingUsers, setReportingUsers] = useState([]);
+  const [branchOptions, setBranchOptions] = useState([]);
+  const [territoryOptions, setTerritoryOptions] = useState([]);
+  const [showBranchCreator, setShowBranchCreator] = useState(false);
+  const [showTerritoryCreator, setShowTerritoryCreator] = useState(false);
+  const [newBranchName, setNewBranchName] = useState("");
+  const [newTerritoryName, setNewTerritoryName] = useState("");
+  const [savingWorkOption, setSavingWorkOption] = useState("");
+  const [workOptionError, setWorkOptionError] = useState("");
 
   const [showPassword, setShowPassword] =
     useState(false);
@@ -198,6 +209,51 @@ const AddUser = () => {
     }
   }, [id, isEditMode]);
 
+  useEffect(() => {
+    fetchWorkOptions();
+  }, []);
+
+  const fetchWorkOptions = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const headers = token
+        ? { Authorization: `Bearer ${token}` }
+        : {};
+
+      const [branchesResponse, territoriesResponse] = await Promise.all([
+        fetch(`${API_BASE_URL}/users/branches`, { headers }),
+        fetch(`${API_BASE_URL}/sales-visits/territories`, { headers }),
+      ]);
+
+      const [branchesData, territoriesData] = await Promise.all([
+        branchesResponse.json(),
+        territoriesResponse.json(),
+      ]);
+
+      if (!branchesResponse.ok) {
+        throw new Error(branchesData.message || "Failed to fetch branches");
+      }
+
+      if (!territoriesResponse.ok) {
+        throw new Error(
+          territoriesData.message || "Failed to fetch territories"
+        );
+      }
+
+      setBranchOptions(branchesData.branches || []);
+      setTerritoryOptions(
+        (territoriesData.territories || []).filter(
+          (territory) => territory.status !== "INACTIVE"
+        )
+      );
+    } catch (error) {
+      console.error("Fetch work options error:", error);
+      setWorkOptionError(
+        error.message || "Unable to load branch and territory options."
+      );
+    }
+  };
+
   const fetchUser = async () => {
     try {
       setLoading(true);
@@ -353,6 +409,122 @@ const AddUser = () => {
       ...prev,
       [name]: value,
     }));
+  };
+
+  const handleCreateBranch = async () => {
+    const branchName = newBranchName.trim();
+
+    if (!branchName) {
+      setWorkOptionError("Please enter a branch name.");
+      return;
+    }
+
+    const existingBranch = branchOptions.find(
+      (branch) => branch.branchName.toLowerCase() === branchName.toLowerCase()
+    );
+
+    if (existingBranch) {
+      setFormData((prev) => ({ ...prev, branch: existingBranch.branchName }));
+      setNewBranchName("");
+      setShowBranchCreator(false);
+      setWorkOptionError("");
+      return;
+    }
+
+    try {
+      setSavingWorkOption("branch");
+      setWorkOptionError("");
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_BASE_URL}/users/branches`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ branchName }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to create branch");
+      }
+
+      setBranchOptions((prev) =>
+        [...prev, data.branch].sort((a, b) =>
+          a.branchName.localeCompare(b.branchName)
+        )
+      );
+      setFormData((prev) => ({ ...prev, branch: data.branch.branchName }));
+      setNewBranchName("");
+      setShowBranchCreator(false);
+    } catch (error) {
+      console.error("Create branch error:", error);
+      setWorkOptionError(error.message || "Unable to create branch.");
+    } finally {
+      setSavingWorkOption("");
+    }
+  };
+
+  const handleCreateTerritory = async () => {
+    const territoryName = newTerritoryName.trim();
+
+    if (!territoryName) {
+      setWorkOptionError("Please enter a territory name.");
+      return;
+    }
+
+    const existingTerritory = territoryOptions.find(
+      (territory) =>
+        territory.territoryName.toLowerCase() === territoryName.toLowerCase()
+    );
+
+    if (existingTerritory) {
+      setFormData((prev) => ({
+        ...prev,
+        territory: existingTerritory.territoryName,
+      }));
+      setNewTerritoryName("");
+      setShowTerritoryCreator(false);
+      setWorkOptionError("");
+      return;
+    }
+
+    try {
+      setSavingWorkOption("territory");
+      setWorkOptionError("");
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_BASE_URL}/sales-visits/territories`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          territoryName,
+          area: "",
+          assignedTo: "",
+          status: "ACTIVE",
+        }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to create territory");
+      }
+
+      setTerritoryOptions((prev) => [data.territory, ...prev]);
+      setFormData((prev) => ({
+        ...prev,
+        territory: data.territory.territoryName,
+      }));
+      setNewTerritoryName("");
+      setShowTerritoryCreator(false);
+    } catch (error) {
+      console.error("Create territory error:", error);
+      setWorkOptionError(error.message || "Unable to create territory.");
+    } finally {
+      setSavingWorkOption("");
+    }
   };
 
   // ==========================================
@@ -914,25 +1086,135 @@ const AddUser = () => {
                 {/* BRANCH */}
                 <div className="add-user-field">
                   <label>Branch</label>
-                  <input
-                    type="text"
-                    name="branch"
-                    placeholder="Enter branch"
-                    value={formData.branch}
-                    onChange={handleChange}
-                  />
+                  <div className="select-wrapper">
+                    <select
+                      name="branch"
+                      value={formData.branch}
+                      onChange={handleChange}
+                    >
+                      <option value="">Select branch</option>
+                      {formData.branch && !branchOptions.some(
+                        (branch) => branch.branchName === formData.branch
+                      ) && (
+                        <option value={formData.branch}>
+                          {formData.branch}
+                        </option>
+                      )}
+                      {branchOptions.map((branch) => (
+                        <option key={branch._id} value={branch.branchName}>
+                          {branch.branchName}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={18} />
+                  </div>
+                  <button
+                    className="add-user-option-toggle"
+                    type="button"
+                    aria-expanded={showBranchCreator}
+                    onClick={() => {
+                      setShowBranchCreator((show) => !show);
+                      setWorkOptionError("");
+                    }}
+                  >
+                    <Plus size={14} />
+                    {showBranchCreator ? "Cancel" : "Add new branch"}
+                  </button>
+                  {showBranchCreator && (
+                    <div className="add-user-option-create">
+                      <input
+                        type="text"
+                        aria-label="New branch name"
+                        placeholder="Enter new branch"
+                        value={newBranchName}
+                        onChange={(e) => setNewBranchName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleCreateBranch();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={Boolean(savingWorkOption)}
+                        onClick={handleCreateBranch}
+                      >
+                        {savingWorkOption === "branch" ? "Saving..." : "Create"}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* TERRITORY */}
                 <div className="add-user-field full">
                   <label>Territory</label>
-                  <input
-                    type="text"
-                    name="territory"
-                    placeholder="Enter territory"
-                    value={formData.territory}
-                    onChange={handleChange}
-                  />
+                  <div className="select-wrapper">
+                    <select
+                      name="territory"
+                      value={formData.territory}
+                      onChange={handleChange}
+                    >
+                      <option value="">Select territory</option>
+                      {formData.territory && !territoryOptions.some(
+                        (territory) =>
+                          territory.territoryName === formData.territory
+                      ) && (
+                        <option value={formData.territory}>
+                          {formData.territory}
+                        </option>
+                      )}
+                      {territoryOptions.map((territory) => (
+                        <option key={territory._id} value={territory.territoryName}>
+                          {territory.territoryName}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={18} />
+                  </div>
+                  <button
+                    className="add-user-option-toggle"
+                    type="button"
+                    aria-expanded={showTerritoryCreator}
+                    onClick={() => {
+                      setShowTerritoryCreator((show) => !show);
+                      setWorkOptionError("");
+                    }}
+                  >
+                    <Plus size={14} />
+                    {showTerritoryCreator ? "Cancel" : "Add new territory"}
+                  </button>
+                  {showTerritoryCreator && (
+                    <div className="add-user-option-create">
+                      <input
+                        type="text"
+                        aria-label="New territory name"
+                        placeholder="Enter new territory"
+                        value={newTerritoryName}
+                        onChange={(e) => setNewTerritoryName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleCreateTerritory();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={Boolean(savingWorkOption)}
+                        onClick={handleCreateTerritory}
+                      >
+                        {savingWorkOption === "territory"
+                          ? "Saving..."
+                          : "Create"}
+                      </button>
+                    </div>
+                  )}
+                  {workOptionError && (
+                    <p className="add-user-option-error" role="alert">
+                      {workOptionError}
+                    </p>
+                  )}
                 </div>
 
                 {/* ASSIGNED DEALERS */}
