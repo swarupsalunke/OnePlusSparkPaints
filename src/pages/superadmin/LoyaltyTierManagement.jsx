@@ -19,7 +19,6 @@ import {
     Crown,
     Download,
     SlidersHorizontal,
-    History,
     ChevronLeft,
     ChevronRight,
 } from "lucide-react";
@@ -62,6 +61,8 @@ const initialForm = {
 
     status: "ACTIVE",
     description: "",
+    effectiveFrom: "",
+    effectiveTo: "",
 };
 
 const customerTypes = ["DEALER", "PAINTER", "RETAILER"];
@@ -69,6 +70,12 @@ const customerTypes = ["DEALER", "PAINTER", "RETAILER"];
 
 
 const statusOptions = ["ACTIVE", "INACTIVE"];
+
+const toDateInputValue = (value) => {
+    if (!value) return "";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
+};
 
 const LoyaltyTierManagement = () => {
     const [tiers, setTiers] = useState([]);
@@ -80,6 +87,7 @@ const LoyaltyTierManagement = () => {
 
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [statusUpdatingId, setStatusUpdatingId] = useState("");
 
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
@@ -222,17 +230,17 @@ const LoyaltyTierManagement = () => {
             const response = await fetch(`${API_URL}/stats`);
             const data = await response.json();
 
-            if (response.ok && data.success) {
-                setStats(
-                    data.stats || {
-                        total: 0,
-                        active: 0,
-                        inactive: 0,
-                    }
-                );
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || "Failed to fetch loyalty tier stats");
             }
+
+            setStats(data.stats || {
+                total: 0,
+                active: 0,
+                inactive: 0,
+            });
         } catch (err) {
-            console.error("Stats error:", err);
+            setError(err.message || "Failed to load loyalty tier stats");
         }
     };
 
@@ -381,6 +389,16 @@ const LoyaltyTierManagement = () => {
         currentPage * PAGE_SIZE
     );
 
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [search, statusFilter, typeFilter, customerFilter]);
+
+    useEffect(() => {
+        if (currentPage > totalPages) {
+            setCurrentPage(totalPages);
+        }
+    }, [currentPage, totalPages]);
+
     // =====================================================
     // FORM HELPERS
     // =====================================================
@@ -443,6 +461,8 @@ const LoyaltyTierManagement = () => {
 
             status: tier.status || "ACTIVE",
             description: tier.description || "",
+            effectiveFrom: toDateInputValue(tier.effectiveFrom),
+            effectiveTo: toDateInputValue(tier.effectiveTo),
         });
 
         setShowModal(true);
@@ -504,23 +524,60 @@ const LoyaltyTierManagement = () => {
             return;
         }
 
-        if (!form.level) {
-            setError("Level is required");
+        const level = Number(form.level);
+        if (!Number.isInteger(level) || level < 1) {
+            setError("Enter a whole-number tier level of 1 or more");
             return;
         }
 
+        const minPoints = Number(form.minPoints);
+        const maxPoints = Number(form.maxPoints);
         if (
             form.minPoints === "" ||
             form.maxPoints === "" ||
-            Number(form.minPoints) < 0 ||
-            Number(form.maxPoints) < Number(form.minPoints)
+            !Number.isInteger(minPoints) ||
+            !Number.isInteger(maxPoints) ||
+            minPoints < 0 ||
+            maxPoints < minPoints
         ) {
-            setError("Please enter a valid points range");
+            setError("Enter a valid whole-number points range");
             return;
         }
 
         if (form.applicableTo.length === 0) {
             setError("Select at least one applicable customer type");
+            return;
+        }
+
+        const nonNegativeValues = [
+            form.cashReward,
+            form.minPurchase,
+            form.rewardPointsMultiplier,
+            form.cashbackPercentage,
+            form.benefits.birthdaySpecialPoints,
+            form.benefits.anniversaryBonus,
+            form.qualificationRules.minAnnualPurchase,
+        ];
+        if (
+            nonNegativeValues.some(
+                (value) => value !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0)
+            )
+        ) {
+            setError("Reward, purchase and bonus values must be valid non-negative numbers");
+            return;
+        }
+
+        if (Number(form.cashbackPercentage) > 100) {
+            setError("Cashback percentage cannot exceed 100");
+            return;
+        }
+
+        if (
+            form.effectiveFrom &&
+            form.effectiveTo &&
+            form.effectiveFrom > form.effectiveTo
+        ) {
+            setError("Effective To must be on or after Effective From");
             return;
         }
 
@@ -531,10 +588,10 @@ const LoyaltyTierManagement = () => {
 
             const payload = {
                 tierName: form.tierName.trim(),
-                level: Number(form.level),
+                level,
 
-                minPoints: Number(form.minPoints),
-                maxPoints: Number(form.maxPoints),
+                minPoints,
+                maxPoints,
                 cashReward: Number(form.cashReward) || 0,
                 giftReward: form.giftReward.trim() || "-",
 
@@ -542,10 +599,12 @@ const LoyaltyTierManagement = () => {
                 applicableTo: form.applicableTo,
 
                 minPurchase: Number(form.minPurchase) || 0,
-                rewardPointsMultiplier:
-                    Number(form.rewardPointsMultiplier) || 1,
-                cashbackPercentage:
-                    Number(form.cashbackPercentage) || 0,
+                rewardPointsMultiplier: form.rewardPointsMultiplier === ""
+                    ? 1
+                    : Number(form.rewardPointsMultiplier),
+                cashbackPercentage: form.cashbackPercentage === ""
+                    ? 0
+                    : Number(form.cashbackPercentage),
 
                 benefits: {
                     ...form.benefits,
@@ -566,6 +625,8 @@ const LoyaltyTierManagement = () => {
 
                 status: form.status,
                 description: form.description || "",
+                effectiveFrom: form.effectiveFrom || null,
+                effectiveTo: form.effectiveTo || null,
             };
 
             const url = editingTier
@@ -660,6 +721,7 @@ const LoyaltyTierManagement = () => {
                 : "ACTIVE";
 
         try {
+            setStatusUpdatingId(tier._id);
             setError("");
             setSuccess("");
 
@@ -695,6 +757,8 @@ const LoyaltyTierManagement = () => {
             setError(
                 err.message || "Failed to update tier status"
             );
+        } finally {
+            setStatusUpdatingId("");
         }
     };
 
@@ -716,6 +780,13 @@ const LoyaltyTierManagement = () => {
         setStatusFilter("ALL");
         setTypeFilter("ALL");
         setCustomerFilter("ALL");
+    };
+
+    const scrollToTierList = () => {
+        document.getElementById("loyalty-tiers-table")?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+        });
     };
 
     // =====================================================
@@ -1071,7 +1142,7 @@ const LoyaltyTierManagement = () => {
           TIER TABLE
       ================================================= */}
 
-            <div className="loyalty-table-card">
+            <div className="loyalty-table-card" id="loyalty-tiers-table">
 
                 <div className="section-header">
                     <div>
@@ -1083,6 +1154,7 @@ const LoyaltyTierManagement = () => {
                     </div>
 
                     <button
+                        type="button"
                         className="small-add-btn"
                         onClick={openAddModal}
                     >
@@ -1105,6 +1177,7 @@ const LoyaltyTierManagement = () => {
                         </p>
 
                         <button
+                            type="button"
                             className="btn-primary"
                             onClick={openAddModal}
                         >
@@ -1123,6 +1196,9 @@ const LoyaltyTierManagement = () => {
                                         <th>Tier</th>
                                         <th>Level</th>
                                         <th>Type</th>
+                                        <th>Points Slab</th>
+                                        <th>Cash Reward</th>
+                                        <th>Gift Reward</th>
                                         <th>Applicable To</th>
                                         <th>Min. Purchase</th>
                                         <th>Reward Multiplier</th>
@@ -1177,6 +1253,18 @@ const LoyaltyTierManagement = () => {
                                             </td>
 
                                             <td>
+                                                {Number(tier.minPoints || 0).toLocaleString("en-IN")}
+                                                {" - "}
+                                                {Number(tier.maxPoints || 0).toLocaleString("en-IN")}
+                                            </td>
+
+                                            <td>
+                                                ₹{Number(tier.cashReward || 0).toLocaleString("en-IN")}
+                                            </td>
+
+                                            <td>{tier.giftReward || "-"}</td>
+
+                                            <td>
                                                 <div className="customer-tags">
                                                     {(tier.applicableTo || []).map(
                                                         (type) => (
@@ -1216,16 +1304,20 @@ const LoyaltyTierManagement = () => {
 
                                             <td>
                                                 <button
+                                                    type="button"
                                                     className={`status-toggle ${tier.status === "ACTIVE"
                                                         ? "active"
                                                         : "inactive"
                                                         }`}
+                                                    disabled={statusUpdatingId === tier._id}
                                                     onClick={() =>
                                                         handleStatusChange(tier)
                                                     }
                                                 >
                                                     <span />
-                                                    {tier.status}
+                                                    {statusUpdatingId === tier._id
+                                                        ? "Updating..."
+                                                        : tier.status}
                                                 </button>
                                             </td>
 
@@ -1233,6 +1325,7 @@ const LoyaltyTierManagement = () => {
                                                 <div className="action-buttons">
 
                                                     <button
+                                                        type="button"
                                                         className="icon-btn view"
                                                         title="View"
                                                         onClick={() =>
@@ -1243,6 +1336,7 @@ const LoyaltyTierManagement = () => {
                                                     </button>
 
                                                     <button
+                                                        type="button"
                                                         className="icon-btn edit"
                                                         title="Edit"
                                                         onClick={() =>
@@ -1253,6 +1347,7 @@ const LoyaltyTierManagement = () => {
                                                     </button>
 
                                                     <button
+                                                        type="button"
                                                         className="icon-btn delete"
                                                         title="Delete"
                                                         onClick={() =>
@@ -1454,6 +1549,56 @@ const LoyaltyTierManagement = () => {
                                         ))}
 
                                         <tr>
+                                            <td>Points Slab</td>
+                                            {tiers
+                                                .slice()
+                                                .sort(
+                                                    (a, b) =>
+                                                        Number(a.level || 0) -
+                                                        Number(b.level || 0)
+                                                )
+                                                .map((tier) => (
+                                                    <td key={tier._id}>
+                                                        {Number(tier.minPoints || 0).toLocaleString("en-IN")}
+                                                        {" - "}
+                                                        {Number(tier.maxPoints || 0).toLocaleString("en-IN")}
+                                                    </td>
+                                                ))}
+                                        </tr>
+
+                                        <tr>
+                                            <td>Cash Reward</td>
+                                            {tiers
+                                                .slice()
+                                                .sort(
+                                                    (a, b) =>
+                                                        Number(a.level || 0) -
+                                                        Number(b.level || 0)
+                                                )
+                                                .map((tier) => (
+                                                    <td key={tier._id}>
+                                                        ₹{Number(tier.cashReward || 0).toLocaleString("en-IN")}
+                                                    </td>
+                                                ))}
+                                        </tr>
+
+                                        <tr>
+                                            <td>Gift Reward</td>
+                                            {tiers
+                                                .slice()
+                                                .sort(
+                                                    (a, b) =>
+                                                        Number(a.level || 0) -
+                                                        Number(b.level || 0)
+                                                )
+                                                .map((tier) => (
+                                                    <td key={tier._id}>
+                                                        {tier.giftReward || "-"}
+                                                    </td>
+                                                ))}
+                                        </tr>
+
+                                        <tr>
                                             <td>Birthday Special Points</td>
                                             {tiers
                                                 .slice()
@@ -1538,6 +1683,36 @@ const LoyaltyTierManagement = () => {
                                             <div className="qualification-box">
 
                                                 <div>
+                                                    <span>Points Slab</span>
+                                                    <strong>
+                                                        {Number(
+                                                            tier.minPoints || 0
+                                                        ).toLocaleString("en-IN")}
+                                                        {" - "}
+                                                        {Number(
+                                                            tier.maxPoints || 0
+                                                        ).toLocaleString("en-IN")}
+                                                    </strong>
+                                                </div>
+
+                                                <div>
+                                                    <span>Cash Reward</span>
+                                                    <strong>
+                                                        ₹
+                                                        {Number(
+                                                            tier.cashReward || 0
+                                                        ).toLocaleString("en-IN")}
+                                                    </strong>
+                                                </div>
+
+                                                <div>
+                                                    <span>Gift Reward</span>
+                                                    <strong>
+                                                        {tier.giftReward || "-"}
+                                                    </strong>
+                                                </div>
+
+                                                <div>
                                                     <span>Min. Annual Purchase</span>
                                                     <strong>
                                                         ₹
@@ -1574,11 +1749,12 @@ const LoyaltyTierManagement = () => {
 
                         <div className="qualification-footer">
                             <button
+                                type="button"
                                 className="btn-secondary"
-                                onClick={openAddModal}
+                                onClick={scrollToTierList}
                             >
                                 <SlidersHorizontal size={16} />
-                                Configure Tier Rules
+                                Manage Tier Rules
                             </button>
                         </div>
 
@@ -1684,6 +1860,7 @@ const LoyaltyTierManagement = () => {
                         <div className="quick-actions-list">
 
                             <button
+                                type="button"
                                 className="quick-action-item"
                                 onClick={openAddModal}
                             >
@@ -1699,21 +1876,23 @@ const LoyaltyTierManagement = () => {
 
 
                             <button
+                                type="button"
                                 className="quick-action-item"
-                                onClick={openAddModal}
+                                onClick={scrollToTierList}
                             >
                                 <div className="quick-action-icon">
                                     <SlidersHorizontal size={17} />
                                 </div>
 
                                 <div>
-                                    <strong>Configure Tier Rules</strong>
-                                    <span>Set rules for tier qualification</span>
+                                    <strong>Manage Tier Rules</strong>
+                                    <span>Jump to tiers to view or edit configured rules</span>
                                 </div>
                             </button>
 
 
                             <button
+                                type="button"
                                 className="quick-action-item"
                                 onClick={() => {
                                     if (tiers.length > 0) {
@@ -1727,22 +1906,23 @@ const LoyaltyTierManagement = () => {
                                                 )[0]
                                         );
                                     } else {
-                                        setError("No tier history is available");
+                                        setError("No loyalty tiers are configured yet");
                                     }
                                 }}
                             >
                                 <div className="quick-action-icon">
-                                    <History size={17} />
+                                    <Eye size={17} />
                                 </div>
 
                                 <div>
-                                    <strong>View Tier History</strong>
-                                    <span>View configured tier details</span>
+                                    <strong>View Tier Details</strong>
+                                    <span>View the first configured tier</span>
                                 </div>
                             </button>
 
 
                             <button
+                                type="button"
                                 className="quick-action-item"
                                 onClick={() => {
                                     const rows = tiers.map((tier) =>
@@ -1750,11 +1930,24 @@ const LoyaltyTierManagement = () => {
                                             tier.tierName,
                                             tier.level,
                                             tier.tierType,
+                                            tier.minPoints,
+                                            tier.maxPoints,
+                                            tier.cashReward || 0,
+                                            tier.giftReward || "-",
                                             (tier.applicableTo || []).join(" / "),
                                             tier.minPurchase || 0,
-                                            tier.rewardPointsMultiplier || 1,
+                                            tier.rewardPointsMultiplier ?? 1,
                                             tier.cashbackPercentage || 0,
+                                            tier.benefits?.birthdaySpecialPoints || 0,
+                                            tier.benefits?.anniversaryBonus || 0,
+                                            tier.effectiveFrom
+                                                ? toDateInputValue(tier.effectiveFrom)
+                                                : "",
+                                            tier.effectiveTo
+                                                ? toDateInputValue(tier.effectiveTo)
+                                                : "",
                                             tier.status,
+                                            tier.description || "",
                                         ]
                                             .map((value) =>
                                                 `"${String(value).replace(/"/g, '""')}"`
@@ -1763,7 +1956,7 @@ const LoyaltyTierManagement = () => {
                                     );
 
                                     const csv = [
-                                        "Tier Name,Level,Tier Type,Applicable To,Minimum Purchase,Reward Multiplier,Cashback,Status",
+                                        "Tier Name,Level,Tier Type,Minimum Points,Maximum Points,Cash Reward,Gift Reward,Applicable To,Minimum Purchase,Reward Multiplier,Cashback,Birthday Points,Anniversary Bonus,Effective From,Effective To,Status,Description",
                                         ...rows,
                                     ].join("\n");
 
@@ -1785,7 +1978,10 @@ const LoyaltyTierManagement = () => {
                                     link.click();
                                     link.remove();
 
-                                    URL.revokeObjectURL(url);
+                                    window.setTimeout(
+                                        () => URL.revokeObjectURL(url),
+                                        0
+                                    );
                                 }}
                             >
                                 <div className="quick-action-icon">
@@ -1880,6 +2076,7 @@ const LoyaltyTierManagement = () => {
                             </div>
 
                             <button
+                                type="button"
                                 className="modal-close"
                                 onClick={() => {
                                     setShowModal(false);
@@ -1992,51 +2189,22 @@ const LoyaltyTierManagement = () => {
                                         </div>
 
                                         <div className="form-group">
-                                            <label>Minimum Points *</label>
+                                            <label>Effective From</label>
                                             <input
-                                                type="number"
-                                                name="minPoints"
-                                                min="0"
-                                                value={form.minPoints}
+                                                type="date"
+                                                name="effectiveFrom"
+                                                value={form.effectiveFrom}
                                                 onChange={handleInputChange}
-                                                placeholder="e.g. 1001"
-                                                required
                                             />
                                         </div>
 
                                         <div className="form-group">
-                                            <label>Maximum Points *</label>
+                                            <label>Effective To</label>
                                             <input
-                                                type="number"
-                                                name="maxPoints"
-                                                min="0"
-                                                value={form.maxPoints}
+                                                type="date"
+                                                name="effectiveTo"
+                                                value={form.effectiveTo}
                                                 onChange={handleInputChange}
-                                                placeholder="e.g. 2499"
-                                                required
-                                            />
-                                        </div>
-
-                                        <div className="form-group">
-                                            <label>Cash Reward (₹)</label>
-                                            <input
-                                                type="number"
-                                                name="cashReward"
-                                                min="0"
-                                                value={form.cashReward}
-                                                onChange={handleInputChange}
-                                                placeholder="e.g. 800"
-                                            />
-                                        </div>
-
-                                        <div className="form-group">
-                                            <label>Gift Reward</label>
-                                            <input
-                                                type="text"
-                                                name="giftReward"
-                                                value={form.giftReward}
-                                                onChange={handleInputChange}
-                                                placeholder="e.g. Watch"
                                             />
                                         </div>
 
@@ -2054,6 +2222,70 @@ const LoyaltyTierManagement = () => {
                                             placeholder="Enter tier description..."
                                             rows="3"
                                         />
+                                    </div>
+                                </div>
+
+                                {/* POINT SLAB AND REWARDS */}
+
+                                <div className="form-section">
+                                    <h3>Tier Point Slab & Rewards</h3>
+                                    <p className="form-section-description">
+                                        Each tier entry represents one points slab and its reward.
+                                        Add another entry with the same tier name for an additional slab.
+                                    </p>
+
+                                    <div className="form-grid">
+                                        <div className="form-group">
+                                            <label>Minimum Points *</label>
+                                            <input
+                                                type="number"
+                                                name="minPoints"
+                                                min="0"
+                                                step="1"
+                                                value={form.minPoints}
+                                                onChange={handleInputChange}
+                                                placeholder="e.g. 1001"
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label>Maximum Points *</label>
+                                            <input
+                                                type="number"
+                                                name="maxPoints"
+                                                min="0"
+                                                step="1"
+                                                value={form.maxPoints}
+                                                onChange={handleInputChange}
+                                                placeholder="e.g. 2499"
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label>Cash Reward (₹)</label>
+                                            <input
+                                                type="number"
+                                                name="cashReward"
+                                                min="0"
+                                                step="1"
+                                                value={form.cashReward}
+                                                onChange={handleInputChange}
+                                                placeholder="e.g. 800"
+                                            />
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label>Gift Reward</label>
+                                            <input
+                                                type="text"
+                                                name="giftReward"
+                                                value={form.giftReward}
+                                                onChange={handleInputChange}
+                                                placeholder="e.g. Watch"
+                                            />
+                                        </div>
                                     </div>
                                 </div>
 
@@ -2405,6 +2637,36 @@ const LoyaltyTierManagement = () => {
                             <div className="view-summary-grid">
 
                                 <div>
+                                    <span>Points Slab</span>
+                                    <strong>
+                                        {Number(
+                                            viewingTier.minPoints || 0
+                                        ).toLocaleString("en-IN")}
+                                        {" - "}
+                                        {Number(
+                                            viewingTier.maxPoints || 0
+                                        ).toLocaleString("en-IN")}
+                                    </strong>
+                                </div>
+
+                                <div>
+                                    <span>Cash Reward</span>
+                                    <strong>
+                                        ₹
+                                        {Number(
+                                            viewingTier.cashReward || 0
+                                        ).toLocaleString("en-IN")}
+                                    </strong>
+                                </div>
+
+                                <div>
+                                    <span>Gift Reward</span>
+                                    <strong>
+                                        {viewingTier.giftReward || "-"}
+                                    </strong>
+                                </div>
+
+                                <div>
                                     <span>Level</span>
                                     <strong>
                                         {viewingTier.level}
@@ -2446,6 +2708,19 @@ const LoyaltyTierManagement = () => {
                                         {Number(
                                             viewingTier.minPurchase || 0
                                         ).toLocaleString("en-IN")}
+                                    </strong>
+                                </div>
+
+                                <div>
+                                    <span>Effective Period</span>
+                                    <strong>
+                                        {viewingTier.effectiveFrom
+                                            ? toDateInputValue(viewingTier.effectiveFrom)
+                                            : "No start date"}
+                                        {" - "}
+                                        {viewingTier.effectiveTo
+                                            ? toDateInputValue(viewingTier.effectiveTo)
+                                            : "No end date"}
                                     </strong>
                                 </div>
 
@@ -2564,6 +2839,7 @@ const LoyaltyTierManagement = () => {
                         <div className="modal-lt-footer">
 
                             <button
+                                type="button"
                                 className="btn-secondary"
                                 onClick={() =>
                                     setShowViewModal(false)
@@ -2573,6 +2849,7 @@ const LoyaltyTierManagement = () => {
                             </button>
 
                             <button
+                                type="button"
                                 className="btn-primary"
                                 onClick={() => {
                                     setShowViewModal(false);
