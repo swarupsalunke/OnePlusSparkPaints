@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { getMediaUrl } from "../../utils/mediaUrl";
 import axios from "axios";
 import { ArrowLeft, Minus, Plus, Trash2, ShoppingCart, Package } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -224,7 +225,7 @@ const DealerShoppingCart = () => {
                   <div className="dealer-shopping-cart-item-image">
                     {product.image ? (
                       <img
-                        src={`${SERVER_URL}${product.image}`}
+                        src={getMediaUrl(product.image)}
                         alt={product.productName}
                       />
                     ) : (

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { getMediaUrl } from "../../utils/mediaUrl";
 import axios from "axios";
 import {
   ArrowLeft,
@@ -264,7 +265,7 @@ const DealerOrderDetails = () => {
                 <div className="dealer-order-details-product-image">
                   {product?.image ? (
                     <img
-                      src={`${SERVER_URL}${product.image}`}
+                      src={getMediaUrl(product.image)}
                       alt={item.productName}
                     />
                   ) : (

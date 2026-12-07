@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { useNavigate, useParams } from "react-router-dom";
+import { getMediaUrl } from "../../utils/mediaUrl";
 import {
     ArrowLeft,
     ShoppingCart,
@@ -153,7 +154,7 @@ const DealerProductDetails = () => {
                     <div className="dealer-product-details-image">
                         {product.image ? (
                             <img
-                                src={`${SERVER_URL}${product.image}`}
+                                src={getMediaUrl(product.image)}
                                 alt={product.productName}
                             />
                         ) : (

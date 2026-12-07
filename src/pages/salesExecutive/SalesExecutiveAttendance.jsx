@@ -11,6 +11,7 @@ import {
   Clock3,
 } from "lucide-react";
 import "../../css/salesExecutive/SalesExecutiveAttendance.css";
+import { getMediaUrl } from "../../utils/mediaUrl";
 
 // const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com";
@@ -430,7 +431,7 @@ const SalesExecutiveAttendance = () => {
               <span>Check-In Selfie</span>
 
               <img
-                src={`${API_BASE_URL}${todayAttendance.checkIn.selfie}`}
+                src={getMediaUrl(todayAttendance.checkIn.selfie)}
                 alt="Attendance selfie"
               />
             </div>

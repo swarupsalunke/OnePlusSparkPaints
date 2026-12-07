@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { getMediaUrl } from "../../utils/mediaUrl";
 import { Camera, Lock, Save, Upload, User, Building2, Landmark, Bell, Share2, Copy, MessageCircle, } from "lucide-react";
 import "../../css/dealer/DealerProfileManagement.css";
 
@@ -103,7 +104,7 @@ const DealerProfileManagement = () => {
 
             if (data.profile.profilePicture) {
                 setProfileImagePreview(
-                    `${API_BASE_URL}${data.profile.profilePicture}`
+                    getMediaUrl(data.profile.profilePicture)
                 );
             }
         } catch (error) {
@@ -330,7 +331,7 @@ const DealerProfileManagement = () => {
             setProfile(data.profile);
 
             setProfileImagePreview(
-                `${API_BASE_URL}${data.profilePicture}?t=${Date.now()}`
+                `${getMediaUrl(data.profilePicture)}?t=${Date.now()}`
             );
 
             setProfileImage(null);

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { getMediaUrl } from "../utils/mediaUrl";
 import { Menu, UserCircle } from "lucide-react";
 import NavbarLogoutButton from "./NavbarLogoutButton.jsx";
 import NotificationBell from "./NotificationBell.jsx";
@@ -64,7 +65,7 @@ setLoyaltyTier(tierName);
 }, [token]);
 
   const profileImage = profile?.profilePicture
-    ? `${API_BASE_URL}${profile.profilePicture}`
+    ? getMediaUrl(profile.profilePicture)
     : "";
 
   return (

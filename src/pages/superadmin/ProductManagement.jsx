@@ -18,6 +18,7 @@ import {
     ChevronLeft,
 } from "lucide-react";
 import "../../css/superadmin/productmanagement.css";
+import { getMediaUrl } from "../../utils/mediaUrl";
 
 const DEFAULT_PRODUCT_CATEGORIES = [
     "Raw Material",
@@ -912,7 +913,7 @@ const ProductManagement = () => {
                                                 <td>
                                                     {product.image ? (
                                                         <img
-                                                            src={`${SERVER_URL}${product.image}`}
+                                                            src={getMediaUrl(product.image)}
                                                             alt={product.productName}
                                                             className="product-table-image"
                                                         />
@@ -1087,7 +1088,7 @@ const ProductManagement = () => {
 
                                 {selectedProduct.image ? (
                                     <img
-                                        src={`${SERVER_URL}${selectedProduct.image}`}
+                                        src={getMediaUrl(selectedProduct.image)}
                                         alt={selectedProduct.productName}
                                         className="product-view-image"
                                     />
@@ -1209,7 +1210,7 @@ const ProductManagement = () => {
                                     ) : editingProduct.image ? (
                                         <div className="product-edit-image-preview">
                                             <img
-                                                src={`${SERVER_URL}${editingProduct.image}`}
+                                                src={getMediaUrl(editingProduct.image)}
                                                 alt={editingProduct.productName}
                                             />
                                             <small className="product-current-image-label">Current Image</small>

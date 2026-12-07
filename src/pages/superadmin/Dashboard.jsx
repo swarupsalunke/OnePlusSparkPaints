@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import "../../css/superadmin/admindashboard.css";
+import { getMediaUrl } from "../../utils/mediaUrl";
 
 
 
@@ -567,7 +568,7 @@ const Dashboard = () => {
                         <td>
                           <div className="table-primary">
                             {product.image ? (
-                              <img src={product.image} alt={product.name || "Product"} className="product-thumb" />
+                              <img src={getMediaUrl(product.image)} alt={product.name || "Product"} className="product-thumb" />
                             ) : (
                               <span className="table-icon">
                                 <PackagePlus size={16} />

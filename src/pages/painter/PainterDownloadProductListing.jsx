@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { getMediaUrl } from "../../utils/mediaUrl";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import "../../css/painter/PainterDownloadProductListing.css";
@@ -72,7 +73,7 @@ const PainterDownloadProductListing = () => {
                             <div className="painter-product-listing-image">
                                 {product.image ? (
                                     <img
-                                        src={`${SERVER_URL}${product.image}`}
+                                        src={getMediaUrl(product.image)}
                                         alt={product.productName || "Product"}
                                     />
                                 ) : (

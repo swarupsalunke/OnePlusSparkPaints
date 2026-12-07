@@ -15,6 +15,7 @@ import {
   CheckCircle,
 } from "lucide-react";
 import "../../css/salesExecutive/SalesExecutiveDealerReg.css";
+import { getMediaUrl } from "../../utils/mediaUrl";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://oneplussparkpaintsserver.onrender.com";
 const API_URL = `${API_BASE_URL}/api/sales-executive/dealer-registrations`;
@@ -864,7 +865,7 @@ const SalesExecutiveDealerRegistration = () => {
                     <strong>{document.label}:</strong>{" "}
                     {filePath ? (
                       <a
-                        href={`${API_BASE_URL}${filePath}`}
+                        href={getMediaUrl(filePath, API_BASE_URL)}
                         target="_blank"
                         rel="noreferrer"
                       >

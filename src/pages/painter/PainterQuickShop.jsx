@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Eye, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
+import { getMediaUrl } from "../../utils/mediaUrl";
 import "../../css/painter/PainterQuickShop.css";
 
 const PainterQuickShop = () => {
@@ -139,7 +140,7 @@ const PainterQuickShop = () => {
                                 <div className="painter-shop-product-image">
                                     {product.image ? (
                                         <img
-                                            src={`${SERVER_URL}${product.image}`}
+                                            src={getMediaUrl(product.image)}
                                             alt={product.productName || "Product"}
                                         />
                                     ) : (
@@ -209,7 +210,7 @@ const PainterQuickShop = () => {
                             <div className="painter-shop-modal-image">
                                 {selectedProduct.image ? (
                                     <img
-                                        src={`${SERVER_URL}${selectedProduct.image}`}
+                                        src={getMediaUrl(selectedProduct.image)}
                                         alt={selectedProduct.productName || "Product"}
                                     />
                                 ) : (

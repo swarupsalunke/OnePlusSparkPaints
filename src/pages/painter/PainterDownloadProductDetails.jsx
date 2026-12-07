@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { getMediaUrl } from "../../utils/mediaUrl";
 import { useParams } from "react-router-dom";
 import axios from "axios";
 import { Download, FileText } from "lucide-react";
@@ -251,7 +252,7 @@ const PainterDownloadProductDetails = () => {
                 <div className="painter-product-details-image">
                     {product.image ? (
                         <img
-                            src={`${SERVER_URL}${product.image}`}
+                            src={getMediaUrl(product.image)}
                             alt={product.productName || "Product"}
                         />
                     ) : (

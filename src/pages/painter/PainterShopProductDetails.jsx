@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { getMediaUrl } from "../../utils/mediaUrl";
 import { useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import "../../css/painter/PainterShopProductDetails.css";
@@ -178,7 +179,7 @@ const PainterShopProductDetails = () => {
                 <div className="painter-shop-product-details-image">
                     {product.image ? (
                         <img
-                            src={`https://oneplussparkpaintsserver.onrender.com${product.image}`}
+                            src={getMediaUrl(product.image)}
                             alt={product.productName || "Product"}
                         />
                     ) : (

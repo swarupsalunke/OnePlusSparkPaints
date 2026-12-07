@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import "../../css/salesExecutive/SalesExecutiveCollectionManagement.css";
+import { getMediaUrl } from "../../utils/mediaUrl";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
@@ -245,8 +246,7 @@ export default function SalesExecutiveCollectionManagement() {
     (item) => item.status === "Pending"
   ).length;
 
-  const fileUrl = (path) =>
-    path ? `${API_BASE_URL}${path}` : "";
+  const fileUrl = (path) => getMediaUrl(path, API_BASE_URL);
 
   return (
     <div className="scm-page">
