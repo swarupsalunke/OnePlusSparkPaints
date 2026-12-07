@@ -105,6 +105,7 @@ const LoyaltyTierManagement = () => {
 
     const [tierTypes, setTierTypes] = useState([]);
     const [productPointRules, setProductPointRules] = useState([]);
+    const [unsupportedProducts, setUnsupportedProducts] = useState([]);
     const [productPointsLoading, setProductPointsLoading] = useState(true);
     const [savingPointKey, setSavingPointKey] = useState("");
 
@@ -172,6 +173,7 @@ const LoyaltyTierManagement = () => {
             }
 
             setProductPointRules(data.rules || []);
+            setUnsupportedProducts(data.unsupportedProducts || []);
         } catch (err) {
             setError(err.message || "Failed to load product point chart");
         } finally {
@@ -923,13 +925,33 @@ const LoyaltyTierManagement = () => {
                     </span>
                 </div>
 
+                {unsupportedProducts.length > 0 && (
+                    <div className="product-points-unsupported-note" role="status">
+                        {unsupportedProducts.length} active catalogue product
+                        {unsupportedProducts.length === 1 ? " is" : "s are"} not
+                        shown because this chart supports only 10L and 20L
+                        products:{" "}
+                        {unsupportedProducts
+                            .slice(0, 3)
+                            .map(
+                                (product) =>
+                                    `${product.productName} (${product.packingSize})`
+                            )
+                            .join(", ")}
+                        {unsupportedProducts.length > 3
+                            ? `, and ${unsupportedProducts.length - 3} more`
+                            : ""}
+                        .
+                    </div>
+                )}
+
                 <div className="product-points-table-wrap">
                     <table className="product-points-table">
                         <thead>
                             <tr>
                                 <th>Product Name</th>
-                                <th>Product Points: 10L Buckets</th>
                                 <th>Product Points: 20L Buckets</th>
+                                <th>Product Points: 10L Buckets</th>
                                 <th>Linked Catalogue Products</th>
                                 <th>Action</th>
                             </tr>
@@ -972,23 +994,6 @@ const LoyaltyTierManagement = () => {
                                             </td>
                                             <td>
                                                 <input
-                                                    aria-label={`${rule.productName} 10L points`}
-                                                    className="product-points-input"
-                                                    type="number"
-                                                    min="0"
-                                                    step="1"
-                                                    value={rule.points10L ?? ""}
-                                                    onChange={(event) =>
-                                                        updateProductPointDraft(
-                                                            rule.productKey,
-                                                            "points10L",
-                                                            event.target.value
-                                                        )
-                                                    }
-                                                />
-                                            </td>
-                                            <td>
-                                                <input
                                                     aria-label={`${rule.productName} 20L points`}
                                                     className="product-points-input"
                                                     type="number"
@@ -999,6 +1004,23 @@ const LoyaltyTierManagement = () => {
                                                         updateProductPointDraft(
                                                             rule.productKey,
                                                             "points20L",
+                                                            event.target.value
+                                                        )
+                                                    }
+                                                />
+                                            </td>
+                                            <td>
+                                                <input
+                                                    aria-label={`${rule.productName} 10L points`}
+                                                    className="product-points-input"
+                                                    type="number"
+                                                    min="0"
+                                                    step="1"
+                                                    value={rule.points10L ?? ""}
+                                                    onChange={(event) =>
+                                                        updateProductPointDraft(
+                                                            rule.productKey,
+                                                            "points10L",
                                                             event.target.value
                                                         )
                                                     }
@@ -2107,7 +2129,7 @@ const LoyaltyTierManagement = () => {
                                                 name="tierName"
                                                 value={form.tierName}
                                                 onChange={handleInputChange}
-                                                placeholder="e.g. Silver"
+                                                placeholder="OnePlus"
                                             />
                                         </div>
 

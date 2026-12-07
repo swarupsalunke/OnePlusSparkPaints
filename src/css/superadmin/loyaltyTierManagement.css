@@ -2155,6 +2155,15 @@
     font-weight: 600;
 }
 
+.product-points-unsupported-note {
+    padding: 8px 13px;
+    border-bottom: 1px solid #f5d7a8;
+    background: #fff8eb;
+    color: #805c1b;
+    font-size: 10px;
+    line-height: 1.4;
+}
+
 .product-points-table-wrap {
     overflow-x: auto;
 }
