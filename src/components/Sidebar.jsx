@@ -103,7 +103,7 @@ const Sidebar = () => {
     "/social-media-activities": "Marketing",
     "/loyalty-tier-management": "Loyalty Tier Management",
     "/sales-visit-planning": "Sales Visit Planning",
-    "/notification-management": "Notification & Subscription",
+    "/notification-management": "Notification Management",
     "/system-settings": "System Settings",
     "/supplier-vendor-management": "Supplier & Vendor Management",
     "/internal-communication": "Internal Communication",
@@ -491,7 +491,7 @@ const Sidebar = () => {
             }
           >
             <Bell size={19} />
-            <span>Notification & Subscription</span>
+            <span>Notification Management</span>
           </NavLink>
 
           {/* Internal Communication */}

@@ -2089,3 +2089,177 @@
         height: 27px;
     }
 }
+
+.product-points-card {
+    margin-bottom: 12px;
+    overflow: hidden;
+    border: 1px solid #e2e7ee;
+    border-radius: 7px;
+    background: #fff;
+}
+
+.loyalty-feedback {
+    margin: 0 0 10px;
+    padding: 9px 12px;
+    border: 1px solid;
+    border-radius: 5px;
+    font-size: 11px;
+}
+
+.loyalty-feedback.error {
+    border-color: #fecaca;
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.loyalty-feedback.success {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+    color: #15803d;
+}
+
+.product-points-header {
+    min-height: 58px;
+    padding: 10px 13px;
+}
+
+.product-points-header h2 {
+    color: #a8324a;
+    font-size: 14px;
+}
+
+.product-points-header p {
+    max-width: 760px;
+    margin-top: 5px;
+    font-size: 10px;
+    line-height: 1.45;
+}
+
+.product-points-note {
+    flex-shrink: 0;
+    color: #60704f;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.product-points-table-wrap {
+    overflow-x: auto;
+}
+
+.product-points-table {
+    width: 100%;
+    min-width: 850px;
+    border-collapse: collapse;
+}
+
+.product-points-table th,
+.product-points-table td {
+    padding: 9px 11px;
+    border-bottom: 1px solid #e5e0d6;
+    text-align: left;
+    vertical-align: middle;
+}
+
+.product-points-table th {
+    background: #fff0d6;
+    color: #334155;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.product-points-table th:nth-child(2) {
+    background: #e8f4e8;
+}
+
+.product-points-table th:nth-child(3) {
+    background: #ece9fa;
+}
+
+.product-points-table td {
+    color: #334155;
+    font-size: 10px;
+}
+
+.product-points-table td:first-child {
+    min-width: 210px;
+}
+
+.product-points-table td:first-child strong,
+.product-points-table td:first-child small {
+    display: block;
+}
+
+.product-points-table td:first-child small {
+    margin-top: 4px;
+    color: #7a8494;
+    font-size: 9px;
+    white-space: normal;
+}
+
+.product-points-input {
+    width: 100%;
+    min-width: 85px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid #d6deea;
+    border-radius: 5px;
+    color: #27364f;
+    font: inherit;
+}
+
+.product-points-input:focus {
+    border-color: #476ba8;
+    outline: 2px solid rgba(71, 107, 168, 0.12);
+}
+
+.product-points-catalogue {
+    display: grid;
+    gap: 4px;
+    min-width: 180px;
+    white-space: normal;
+}
+
+.product-points-catalogue span,
+.product-points-unlinked {
+    color: #68758a;
+    font-size: 9px;
+    line-height: 1.35;
+}
+
+.product-points-save {
+    min-width: 64px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid #102d72;
+    border-radius: 5px;
+    background: #102d72;
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.product-points-save:disabled {
+    border-color: #cbd3df;
+    background: #e8ebf0;
+    color: #9099a8;
+    cursor: not-allowed;
+}
+
+.product-points-empty {
+    padding: 24px !important;
+    color: #7a8494 !important;
+    text-align: center !important;
+}
+
+@media (max-width: 700px) {
+    .product-points-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .product-points-note {
+        white-space: normal;
+    }
+}

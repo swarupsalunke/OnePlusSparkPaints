@@ -18,7 +18,7 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
       const token = localStorage.getItem("token");
 
       const response = await axios.get(
-        `${API_BASE_URL}/api/notifications`,
+        `${API_BASE_URL}/api/notifications/inbox`,
         {
           headers: {
             Authorization: `Bearer ${token}`,

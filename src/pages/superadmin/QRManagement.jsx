@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import {
   QrCode,
@@ -120,6 +120,42 @@ const getPainterName = (qr) => {
   return qr?.painter?.name || "-";
 };
 
+const normalizeProductKey = (name = "") =>
+  String(name)
+    .replace(/\s+(?:10|20)\s*(?:L|LTR|LITRE|LITER)(?:\s*(?:BUCKET|DRUM|CAN))?$/i, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+
+const getCalculatedProductPoints = (product, rules = []) => {
+  if (!product) return "";
+
+  const productKey = normalizeProductKey(product.productName);
+  const sizeMatch = String(product.packingSize || "").match(
+    /(?:^|\D)(10|20)\s*(?:L|LTR|LITRE|LITER)\b/i
+  );
+  if (!sizeMatch) return "";
+
+  const rule =
+    rules.find((item) => item.productKey === productKey) ||
+    rules
+      .flatMap((item) =>
+        (item.aliases || []).map((alias) => ({
+          item,
+          alias: normalizeProductKey(alias),
+        }))
+      )
+      .filter(({ alias }) => alias && productKey.includes(alias))
+      .sort((left, right) => right.alias.length - left.alias.length)[0]?.item;
+  if (!rule) return "";
+
+  const points = sizeMatch[1] === "10" ? rule.points10L : rule.points20L;
+  return points === "" || points === undefined || points === null
+    ? ""
+    : String(points);
+};
+
 const QRManagement = () => {
   const token = localStorage.getItem("token");
 
@@ -135,6 +171,7 @@ const QRManagement = () => {
 
   const [qrs, setQrs] = useState([]);
   const [products, setProducts] = useState([]);
+  const [productPointRules, setProductPointRules] = useState([]);
   const [dealers, setDealers] = useState([]);
   const [painters, setPainters] = useState([]);
   const [scanHistory, setScanHistory] = useState([]);
@@ -221,6 +258,22 @@ const QRManagement = () => {
     }
   };
 
+  const fetchProductPointRules = useCallback(async () => {
+    try {
+      const response = await axios.get(
+        `${API_BASE}/loyalty-tiers/product-points`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+      setProductPointRules(response.data?.rules || []);
+    } catch (error) {
+      console.error("Fetch product point rules error:", error);
+    }
+  }, [token]);
+
 
   // FETCH DEALERS
 
@@ -289,10 +342,11 @@ const QRManagement = () => {
   useEffect(() => {
     fetchQrs();
     fetchProducts();
+    fetchProductPointRules();
     fetchDealers();
     fetchPainters();
     fetchScanHistory();
-  }, []);
+  }, [fetchProductPointRules]);
 
 
   // CLOSE "MORE" ACTION MENU ON OUTSIDE CLICK
@@ -630,6 +684,14 @@ const QRManagement = () => {
     setFormData((prev) => ({
       ...prev,
       [name]: value,
+      ...(name === "product"
+        ? {
+            points: getCalculatedProductPoints(
+              products.find((product) => product._id === value),
+              productPointRules
+            ),
+          }
+        : {}),
     }));
   };
 
@@ -824,11 +886,16 @@ const QRManagement = () => {
       return;
     }
 
-    if (
-      formData.points === "" ||
-      Number(formData.points) < 0
-    ) {
-      alert("Please enter valid points");
+    const selectedProduct = products.find(
+      (product) => product._id === formData.product
+    );
+    const calculatedPoints = getCalculatedProductPoints(
+      selectedProduct,
+      productPointRules
+    );
+
+    if (calculatedPoints === "" || Number(calculatedPoints) < 0) {
+      alert("Configure a valid 10L or 20L product point rule before generating this QR.");
       return;
     }
 
@@ -858,7 +925,7 @@ const QRManagement = () => {
         batchNo: formData.batchNo.trim(),
         dealer: formData.dealer,
         painter: formData.painter,
-        points: Number(formData.points),
+        points: Number(calculatedPoints),
         expiryDate: formData.expiryDate,
       };
 
@@ -2284,6 +2351,7 @@ const QRManagement = () => {
                           value={product._id}
                         >
                           {product.productName}
+                          {product.packingSize ? ` · ${product.packingSize}` : ""}
                         </option>
                       )
                     )}
@@ -2352,16 +2420,25 @@ const QRManagement = () => {
                 </div>
 
                 <div className="qr-form-field">
-                  <label>Points *</label>
+                  <label>Calculated Points *</label>
 
                   <input
                     type="number"
                     name="points"
-                    value={formData.points}
-                    onChange={handleFormChange}
-                    placeholder="10"
+                    value={getCalculatedProductPoints(
+                      products.find(
+                        (product) => product._id === formData.product
+                      ),
+                      productPointRules
+                    )}
+                    readOnly
+                    placeholder="Select a configured product"
                     min="0"
                   />
+                  <small>
+                    Points are calculated from the product point chart using
+                    the selected product's 10L or 20L packing size.
+                  </small>
                 </div>
 
                 <div className="qr-form-field">

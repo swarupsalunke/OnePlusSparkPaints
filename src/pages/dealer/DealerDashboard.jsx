@@ -63,7 +63,7 @@ const DealerDashboard = () => {
           }),
           fetch(`${API_BASE_URL}/api/schemes?status=ACTIVE`, { headers }),
           fetch(`${API_BASE_URL}/api/dealer/painter-enquiries`, { headers }),
-          fetch(`${API_BASE_URL}/api/notifications`, { headers }),
+          fetch(`${API_BASE_URL}/api/notifications/inbox`, { headers }),
         ]);
 
         const readResponse = async (result) => {

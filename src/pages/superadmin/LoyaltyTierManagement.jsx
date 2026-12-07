@@ -28,6 +28,7 @@ import "../../css/superadmin/loyaltyTierManagement.css";
 
 
 const API_URL = "https://oneplussparkpaintsserver.onrender.com/api/loyalty-tiers";
+const PRODUCT_POINTS_URL = `${API_URL}/product-points`;
 
 const initialForm = {
     tierName: "",
@@ -95,6 +96,9 @@ const LoyaltyTierManagement = () => {
     const [viewingTier, setViewingTier] = useState(null);
 
     const [tierTypes, setTierTypes] = useState([]);
+    const [productPointRules, setProductPointRules] = useState([]);
+    const [productPointsLoading, setProductPointsLoading] = useState(true);
+    const [savingPointKey, setSavingPointKey] = useState("");
 
     const [currentPage, setCurrentPage] = useState(1);
     const PAGE_SIZE = 10;
@@ -141,6 +145,29 @@ const LoyaltyTierManagement = () => {
             setTierTypes(data.tierTypes || []);
         } catch (err) {
             setError(err.message || "Failed to load tier types");
+        }
+    };
+
+    const fetchProductPointRules = async () => {
+        try {
+            setProductPointsLoading(true);
+            const token = localStorage.getItem("token");
+            const response = await fetch(PRODUCT_POINTS_URL, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || "Failed to fetch product point rules");
+            }
+
+            setProductPointRules(data.rules || []);
+        } catch (err) {
+            setError(err.message || "Failed to load product point chart");
+        } finally {
+            setProductPointsLoading(false);
         }
     };
 
@@ -213,6 +240,7 @@ const LoyaltyTierManagement = () => {
         fetchTiers();
         fetchStats();
         fetchTierTypes();
+        fetchProductPointRules();
     }, []);
 
     // =====================================================
@@ -224,7 +252,82 @@ const LoyaltyTierManagement = () => {
             fetchTiers(),
             fetchStats(),
             fetchTierTypes(),
+            fetchProductPointRules(),
         ]);
+    };
+
+    const updateProductPointDraft = (productKey, field, value) => {
+        setProductPointRules((currentRules) =>
+            currentRules.map((rule) =>
+                rule.productKey === productKey
+                    ? { ...rule, [field]: value }
+                    : rule
+            )
+        );
+    };
+
+    const saveProductPointRule = async (rule) => {
+        const points10L = Number(rule.points10L);
+        const points20L = Number(rule.points20L);
+
+        if (
+            rule.points10L === "" ||
+            rule.points20L === "" ||
+            !Number.isInteger(points10L) ||
+            points10L < 0 ||
+            !Number.isInteger(points20L) ||
+            points20L < 0
+        ) {
+            setError("Enter whole-number points of 0 or more for both 10L and 20L.");
+            return;
+        }
+
+        try {
+            setSavingPointKey(rule.productKey);
+            setError("");
+            setSuccess("");
+
+            const token = localStorage.getItem("token");
+            const response = await fetch(
+                `${PRODUCT_POINTS_URL}/${encodeURIComponent(rule.productKey)}`,
+                {
+                    method: "PUT",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({
+                        productName: rule.productName,
+                        aliases: rule.aliases,
+                        points10L,
+                        points20L,
+                    }),
+                }
+            );
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || "Failed to save product point rule");
+            }
+
+            setProductPointRules((currentRules) =>
+                currentRules.map((currentRule) =>
+                    currentRule.productKey === rule.productKey
+                        ? {
+                              ...currentRule,
+                              ...data.rule,
+                              isDefault: false,
+                              products: currentRule.products,
+                          }
+                        : currentRule
+                )
+            );
+            setSuccess(`${rule.productName} points saved successfully.`);
+        } catch (err) {
+            setError(err.message || "Failed to save product point rule");
+        } finally {
+            setSavingPointKey("");
+        }
     };
 
     // =====================================================
@@ -671,6 +774,17 @@ const LoyaltyTierManagement = () => {
                 </div>
             </div>
 
+            {error && (
+                <div className="loyalty-feedback error" role="alert">
+                    {error}
+                </div>
+            )}
+            {success && (
+                <div className="loyalty-feedback success" role="status">
+                    {success}
+                </div>
+            )}
+
             {/* =================================================
           STATS
       ================================================= */}
@@ -721,6 +835,141 @@ const LoyaltyTierManagement = () => {
                     </div>
                 </div>
 
+            </div>
+
+            <div className="product-points-card">
+                <div className="section-header product-points-header">
+                    <div>
+                        <h2>Spark Club Product Point Chart</h2>
+                        <p>
+                            Set points by product for 10L and 20L buckets. These
+                            values are applied to new QR codes and credited when
+                            a painter verifies the code.
+                        </p>
+                    </div>
+                    <span className="product-points-note">
+                        Image chart defaults are editable
+                    </span>
+                </div>
+
+                <div className="product-points-table-wrap">
+                    <table className="product-points-table">
+                        <thead>
+                            <tr>
+                                <th>Product Name</th>
+                                <th>Product Points: 10L Buckets</th>
+                                <th>Product Points: 20L Buckets</th>
+                                <th>Linked Catalogue Products</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {productPointsLoading ? (
+                                <tr>
+                                    <td colSpan="5" className="product-points-empty">
+                                        Loading product point chart...
+                                    </td>
+                                </tr>
+                            ) : productPointRules.length === 0 ? (
+                                <tr>
+                                    <td colSpan="5" className="product-points-empty">
+                                        No active products or point rules found.
+                                    </td>
+                                </tr>
+                            ) : (
+                                productPointRules.map((rule) => {
+                                    const saving = savingPointKey === rule.productKey;
+                                    const canSave =
+                                        rule.points10L !== "" &&
+                                        rule.points20L !== "" &&
+                                        Number.isInteger(Number(rule.points10L)) &&
+                                        Number(rule.points10L) >= 0 &&
+                                        Number.isInteger(Number(rule.points20L)) &&
+                                        Number(rule.points20L) >= 0;
+
+                                    return (
+                                        <tr key={rule.productKey}>
+                                            <td>
+                                                <strong>{rule.productName}</strong>
+                                                <small>
+                                                    {rule.configured
+                                                        ? rule.isDefault
+                                                            ? "Using chart values from the client image"
+                                                            : "Saved product point rule"
+                                                        : "Set both bucket values to enable QR point calculation"}
+                                                </small>
+                                            </td>
+                                            <td>
+                                                <input
+                                                    aria-label={`${rule.productName} 10L points`}
+                                                    className="product-points-input"
+                                                    type="number"
+                                                    min="0"
+                                                    step="1"
+                                                    value={rule.points10L ?? ""}
+                                                    onChange={(event) =>
+                                                        updateProductPointDraft(
+                                                            rule.productKey,
+                                                            "points10L",
+                                                            event.target.value
+                                                        )
+                                                    }
+                                                />
+                                            </td>
+                                            <td>
+                                                <input
+                                                    aria-label={`${rule.productName} 20L points`}
+                                                    className="product-points-input"
+                                                    type="number"
+                                                    min="0"
+                                                    step="1"
+                                                    value={rule.points20L ?? ""}
+                                                    onChange={(event) =>
+                                                        updateProductPointDraft(
+                                                            rule.productKey,
+                                                            "points20L",
+                                                            event.target.value
+                                                        )
+                                                    }
+                                                />
+                                            </td>
+                                            <td>
+                                                {rule.products?.length ? (
+                                                    <div className="product-points-catalogue">
+                                                        {rule.products.map((product) => (
+                                                            <span key={product._id}>
+                                                                {product.productName}
+                                                                {product.packingSize
+                                                                    ? ` - ${product.packingSize}`
+                                                                    : ""}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <span className="product-points-unlinked">
+                                                        Configure matching catalogue product
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td>
+                                                <button
+                                                    type="button"
+                                                    className="product-points-save"
+                                                    disabled={!canSave || saving}
+                                                    onClick={() =>
+                                                        saveProductPointRule(rule)
+                                                    }
+                                                >
+                                                    {saving ? "Saving..." : "Save"}
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    );
+                                })
+                            )}
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             {/* =================================================

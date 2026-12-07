@@ -3,21 +3,19 @@ import {
   Menu,
   Search,
   Plus,
-  Bell,
   ClipboardCheck,
   CalendarDays,
   Moon,
   Grid3X3,
   ChevronDown,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 import NavbarLogoutButton from "./NavbarLogoutButton.jsx";
-
+import NotificationBell from "./NotificationBell.jsx";
 
 const Navbar = () => {
-  const navigate = useNavigate();
   const [showCalendar, setShowCalendar] = useState(false);
-const [selectedDate, setSelectedDate] = useState("");
+  const [selectedDate, setSelectedDate] = useState("");
+
   return (
     <header className="top-navbar">
 
@@ -50,21 +48,11 @@ const [selectedDate, setSelectedDate] = useState("");
 
 
         {/* Notification */}
-        <button
-          type="button"
-          className="navbar-icon-btn notification-btn"
-          onClick={() => navigate("/notification-management")}
-          aria-label="Notifications"
-          title="Notifications"
-        >
-
-          <Bell size={19} />
-
-          {/* <span className="notification-count">
-            12
-          </span> */}
-
-        </button>
+        <NotificationBell
+          userType="SUPER_ADMIN"
+          buttonClassName="navbar-icon-btn notification-btn"
+          inboxPath="/notification-management"
+        />
 
 
         {/* Task / Checklist */}

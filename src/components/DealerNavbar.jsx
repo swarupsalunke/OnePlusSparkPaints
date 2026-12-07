@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { Bell, Menu, UserCircle } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Menu, UserCircle } from "lucide-react";
 import NavbarLogoutButton from "./NavbarLogoutButton.jsx";
+import NotificationBell from "./NotificationBell.jsx";
 import "../css/dealer/DealerNavbar.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const DealerNavbar = ({ onMenuClick }) => {
-  const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
   const [loyaltyTier, setLoyaltyTier] = useState("");
 
@@ -106,15 +105,11 @@ setLoyaltyTier(tierName);
           </span>
         </div>
 
-        <button
-          type="button"
-          className="dealer-navbar-icon-btn"
-          title="Notifications"
-          aria-label="Notifications"
-          onClick={() => navigate("/dealer/notifications")}
-        >
-          <Bell size={20} />
-        </button>
+        <NotificationBell
+          userType="DEALERS"
+          buttonClassName="dealer-navbar-icon-btn"
+          inboxPath="/dealer/notifications"
+        />
 
         <NavbarLogoutButton />
       </div>

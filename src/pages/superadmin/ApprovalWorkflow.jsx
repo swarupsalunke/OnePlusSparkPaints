@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import { useSearchParams } from "react-router-dom";
 import {
     Calendar,
     ChevronDown,
@@ -40,6 +41,8 @@ const MODULE_TYPES = [
 ];
 
 const ApprovalWorkflow = () => {
+    const [searchParams] = useSearchParams();
+    const initialStatusFilter = searchParams.get("status");
     const [dashboard, setDashboard] = useState({
         totalRequests: 0,
         pendingMyApproval: 0,
@@ -55,7 +58,11 @@ const ApprovalWorkflow = () => {
     const [search, setSearch] = useState("");
     const [moduleFilter, setModuleFilter] = useState("All Modules");
     const [requestTypeFilter, setRequestTypeFilter] = useState("All Types");
-    const [statusFilter, setStatusFilter] = useState("All Status");
+    const [statusFilter, setStatusFilter] = useState(
+        ["Pending", "Approved", "Rejected"].includes(initialStatusFilter)
+            ? initialStatusFilter
+            : "All Status"
+    );
     const [requestedByFilter, setRequestedByFilter] = useState("All Users");
 
     const [currentPage, setCurrentPage] = useState(1);

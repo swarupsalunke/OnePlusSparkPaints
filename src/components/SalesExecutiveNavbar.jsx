@@ -1,8 +1,9 @@
 
 import React, { useEffect, useState } from "react";
-import { Menu, Bell, User } from "lucide-react";
+import { Menu, User } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import NavbarLogoutButton from "./NavbarLogoutButton.jsx";
+import NotificationBell from "./NotificationBell.jsx";
 import "../css/salesExecutive/SalesExecutiveNavbar.css";
 
 const API_BASE_URL = (
@@ -84,15 +85,11 @@ const SalesExecutiveNavbar = ({ onMenuClick }) => {
       </div>
 
       <div className="sales-executive-navbar-actions">
-        <button
-          type="button"
-          className="sales-executive-navbar-icon"
-          aria-label="Notifications"
-          title="Notifications"
-          onClick={() => navigate("/sales-executive/notifications")}
-        >
-          <Bell size={20} />
-        </button>
+        <NotificationBell
+          userType="SALES_EXECUTIVES"
+          buttonClassName="sales-executive-navbar-icon"
+          inboxPath="/sales-executive/notifications"
+        />
 
         <button
           type="button"
