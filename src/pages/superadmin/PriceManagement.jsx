@@ -27,6 +27,11 @@ const PriceManagement = () => {
 
 
   const [products, setProducts] = useState([]);
+  const [productAttributes, setProductAttributes] = useState({
+    categories: [],
+    companies: [],
+  });
+  const [productAttributesError, setProductAttributesError] = useState("");
 
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
@@ -73,8 +78,10 @@ const PriceManagement = () => {
     discountPercent: "",
     discountPrice: "",
     effectiveDate: "",
-    priceListType: "",
+    priceListType: [],
   });
+  const [priceListMenuOpen, setPriceListMenuOpen] = useState(false);
+  const [priceListError, setPriceListError] = useState("");
 
 
   // SELECTED PRODUCTS
@@ -302,11 +309,45 @@ const PriceManagement = () => {
     }
   };
 
+  const fetchProductAttributes = async () => {
+    try {
+      setProductAttributesError("");
+      const response = await axios.get(
+        `${API_BASE_URL}/products/attributes`,
+        getAuthConfig()
+      );
+
+      if (!response.data?.success) {
+        throw new Error(
+          response.data?.message || "Failed to fetch product options"
+        );
+      }
+
+      const attributes = response.data.attributes || {};
+      setProductAttributes({
+        categories: Array.isArray(attributes.categories)
+          ? attributes.categories
+          : [],
+        companies: Array.isArray(attributes.companies)
+          ? attributes.companies
+          : [],
+      });
+    } catch (requestError) {
+      console.error("Fetch price form options error:", requestError);
+      setProductAttributesError(
+        requestError.response?.data?.message ||
+          requestError.message ||
+          "Unable to load saved categories and brands."
+      );
+    }
+  };
+
   // INITIAL LOAD
 
   useEffect(() => {
     fetchPriceProducts();
     fetchPriceStats();
+    fetchProductAttributes();
   }, []);
 
 
@@ -353,6 +394,34 @@ const PriceManagement = () => {
       ...Array.from(new Set(brands)),
     ];
   }, [products]);
+
+  const formCategoryOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          [
+            ...productAttributes.categories,
+            ...products.map((product) => product.category),
+            priceForm.category,
+          ].filter(Boolean)
+        )
+      ),
+    [productAttributes.categories, products, priceForm.category]
+  );
+
+  const formBrandOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          [
+            ...productAttributes.companies,
+            ...products.map((product) => product.brand),
+            priceForm.brand,
+          ].filter(Boolean)
+        )
+      ),
+    [productAttributes.companies, products, priceForm.brand]
+  );
 
 
   // RESET FILTERS
@@ -458,22 +527,16 @@ const PriceManagement = () => {
   // PRICE LIST LABEL
 
   const getPriceListLabel = (value) => {
-    switch (value) {
-      case "DEALER":
-        return "Dealer Price";
+    const labels = {
+      DEALER: "Dealer Price",
+      PAINTER: "Painter Price",
+      SEASONAL: "Seasonal Campaign",
+      PROMOTIONAL: "Promotional Offer",
+    };
+    const values = Array.isArray(value) ? value : [value];
+    const selectedLabels = values.map((item) => labels[item]).filter(Boolean);
 
-      case "PAINTER":
-        return "Painter Price";
-
-      case "SEASONAL":
-        return "Seasonal Campaign";
-
-      case "PROMOTIONAL":
-        return "Promotional Offer";
-
-      default:
-        return "-";
-    }
+    return selectedLabels.length ? selectedLabels.join(", ") : "-";
   };
 
 
@@ -495,6 +558,7 @@ const PriceManagement = () => {
   };
 
   const handleCreatePrice = () => {
+    fetchProductAttributes();
     setEditingPrice(null);
 
     setPriceForm({
@@ -509,9 +573,11 @@ const PriceManagement = () => {
       discountPercent: "",
       discountPrice: "",
       effectiveDate: "",
-      priceListType: "",
+      priceListType: [],
     });
 
+    setPriceListMenuOpen(false);
+    setPriceListError("");
     setShowPriceModal(true);
   };
 
@@ -524,8 +590,23 @@ const PriceManagement = () => {
     }));
   };
 
+  const togglePriceListType = (value) => {
+    setPriceForm((previous) => ({
+      ...previous,
+      priceListType: previous.priceListType.includes(value)
+        ? previous.priceListType.filter((item) => item !== value)
+        : [...previous.priceListType, value],
+    }));
+    setPriceListError("");
+  };
+
   const handleSubmitPrice = async (e) => {
     e.preventDefault();
+
+    if (!priceForm.priceListType.length) {
+      setPriceListError("Select at least one price list.");
+      return;
+    }
 
     try {
       const payload = {
@@ -599,10 +680,16 @@ const PriceManagement = () => {
           .toISOString()
           .split("T")[0]
         : "",
-      priceListType:
-        price.priceListType || "",
+      priceListType: Array.isArray(price.priceListType)
+        ? price.priceListType
+        : price.priceListType
+          ? [price.priceListType]
+          : [],
     });
 
+    fetchProductAttributes();
+    setPriceListMenuOpen(false);
+    setPriceListError("");
     setShowPriceModal(true);
   };
 
@@ -686,8 +773,10 @@ const PriceManagement = () => {
       discountPercent: "",
       discountPrice: "",
       effectiveDate: "",
-      priceListType: "",
+      priceListType: [],
     });
+    setPriceListMenuOpen(false);
+    setPriceListError("");
   };
 
 
@@ -1911,14 +2000,19 @@ const PriceManagement = () => {
                       <span>*</span>
                     </label>
 
-                    <input
-                      type="text"
+                    <select
                       name="category"
                       value={priceForm.category}
                       onChange={handlePriceFormChange}
-                      placeholder="Enter category"
                       required
-                    />
+                    >
+                      <option value="">Select category</option>
+                      {formCategoryOptions.map((category) => (
+                        <option key={category} value={category}>
+                          {category}
+                        </option>
+                      ))}
+                    </select>
 
                   </div>
 
@@ -1932,16 +2026,28 @@ const PriceManagement = () => {
                       <span>*</span>
                     </label>
 
-                    <input
-                      type="text"
+                    <select
                       name="brand"
                       value={priceForm.brand}
                       onChange={handlePriceFormChange}
-                      placeholder="Enter brand"
                       required
-                    />
+                    >
+                      <option value="">Select brand</option>
+                      {formBrandOptions.map((brand) => (
+                        <option key={brand} value={brand}>
+                          {brand}
+                        </option>
+                      ))}
+                    </select>
 
                   </div>
+
+                  {productAttributesError && (
+                    <p className="price-form-options-error" role="alert">
+                      {productAttributesError} Create categories and brands in
+                      Product Management, then reopen this form.
+                    </p>
+                  )}
 
 
                   {/* PACKING SIZE */}
@@ -2114,38 +2220,62 @@ const PriceManagement = () => {
                   <div className="price-form-group">
 
                     <label>
-                      Price List
+                      Price Lists
                       <span>*</span>
                     </label>
 
-                    <select
-                      name="priceListType"
-                      value={priceForm.priceListType}
-                      onChange={handlePriceFormChange}
-                      required
-                    >
+                    <div className="price-list-multi-select">
+                      <button
+                        type="button"
+                        className="price-list-multi-select-trigger"
+                        aria-expanded={priceListMenuOpen}
+                        onClick={() =>
+                          setPriceListMenuOpen((isOpen) => !isOpen)
+                        }
+                      >
+                        {priceForm.priceListType.length
+                          ? priceForm.priceListType
+                              .map((value) =>
+                                priceListOptions.find(
+                                  (option) => option.value === value
+                                )?.label
+                              )
+                              .filter(Boolean)
+                              .join(", ")
+                          : "Select price lists"}
+                        <span aria-hidden="true">▾</span>
+                      </button>
 
-                      <option value="">
-                        Select Price List
-                      </option>
-
-                      <option value="DEALER">
-                        Dealer
-                      </option>
-
-                      <option value="PAINTER">
-                        Painter
-                      </option>
-
-                      <option value="SEASONAL">
-                        Seasonal
-                      </option>
-
-                      <option value="PROMOTIONAL">
-                        Promotional
-                      </option>
-
-                    </select>
+                      {priceListMenuOpen && (
+                        <div
+                          className="price-list-multi-select-options"
+                          role="group"
+                          aria-label="Select price lists"
+                        >
+                          {priceListOptions
+                            .filter((option) => option.value)
+                            .map((option) => (
+                              <label key={option.value}>
+                                <input
+                                  type="checkbox"
+                                  checked={priceForm.priceListType.includes(
+                                    option.value
+                                  )}
+                                  onChange={() =>
+                                    togglePriceListType(option.value)
+                                  }
+                                />
+                                <span>{option.label}</span>
+                              </label>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+                    {priceListError && (
+                      <span className="price-form-options-error" role="alert">
+                        {priceListError}
+                      </span>
+                    )}
 
                   </div>
 
