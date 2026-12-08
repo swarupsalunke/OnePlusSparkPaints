@@ -1,10 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import {
   Search,
-  Calendar,
   Filter,
-  RotateCcw,
   Plus,
   Download,
   Upload,
@@ -30,6 +28,56 @@ import {
 import "../../css/superadmin/financeDashboard.css";
 
 const API_URL = "https://oneplussparkpaintsserver.onrender.com/api/finance";
+const getAuthConfig = () => {
+  const token = localStorage.getItem("token");
+  return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+};
+
+const getDateKey = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const escapeCsvValue = (value) => {
+  const text = value == null ? "" : String(value);
+  return `"${text.replace(/"/g, '""')}"`;
+};
+
+const parseCsv = (text) => {
+  const rows = [];
+  let row = [];
+  let value = "";
+  let inQuotes = false;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+
+    if (character === '"' && inQuotes && text[index + 1] === '"') {
+      value += '"';
+      index += 1;
+    } else if (character === '"') {
+      inQuotes = !inQuotes;
+    } else if (character === "," && !inQuotes) {
+      row.push(value);
+      value = "";
+    } else if ((character === "\n" || character === "\r") && !inQuotes) {
+      if (character === "\r" && text[index + 1] === "\n") index += 1;
+      row.push(value);
+      if (row.some((cell) => cell.trim())) rows.push(row);
+      row = [];
+      value = "";
+    } else {
+      value += character;
+    }
+  }
+
+  if (inQuotes) throw new Error("CSV contains an unclosed quoted field.");
+  row.push(value);
+  if (row.some((cell) => cell.trim())) rows.push(row);
+  return rows;
+};
 
 const FinanceDashboard = () => {
 
@@ -74,15 +122,19 @@ const FinanceDashboard = () => {
 
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const itemsPerPage = 10;
 
 
   const [dealers, setDealers] = useState([]);
+  const [chartPeriod, setChartPeriod] = useState("Daily");
+  const importInputRef = useRef(null);
+  const transactionsSectionRef = useRef(null);
   // MODALS
 
 
   const [showIncomeModal, setShowIncomeModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editForm, setEditForm] = useState({
@@ -117,6 +169,16 @@ const FinanceDashboard = () => {
     vendor: "",
   });
 
+  const [invoiceForm, setInvoiceForm] = useState({
+    date: "",
+    description: "",
+    category: "Product Sales",
+    account: "Main Account",
+    amount: "",
+    invoice: "",
+    vendor: "",
+  });
+
   const [expenseForm, setExpenseForm] = useState({
     date: "",
     description: "",
@@ -135,14 +197,15 @@ const FinanceDashboard = () => {
 
   const fetchDashboard = async () => {
     try {
-      const response = await axios.get(`${API_URL}/dashboard`);
+      const response = await axios.get(`${API_URL}/dashboard`, getAuthConfig());
 
-      if (response.data.success) {
-        setDashboard(response.data.dashboard);
+      if (!response.data.success || !response.data.dashboard) {
+        throw new Error(response.data.message || "Invalid dashboard response");
       }
+      setDashboard(response.data.dashboard);
     } catch (err) {
       console.error("Dashboard fetch error:", err);
-      setError("Failed to load dashboard data");
+      setError(err.response?.data?.message || err.message || "Failed to load dashboard data");
     }
   };
 
@@ -152,25 +215,23 @@ const FinanceDashboard = () => {
 
   const fetchTransactions = async () => {
     try {
-      const response = await axios.get(`${API_URL}/transactions`);
+      const response = await axios.get(`${API_URL}/transactions`, getAuthConfig());
 
-      if (response.data.success) {
-        setTransactions(response.data.transactions || []);
+      if (!response.data.success || !Array.isArray(response.data.transactions)) {
+        throw new Error(response.data.message || "Invalid transactions response");
       }
+      setTransactions(response.data.transactions);
     } catch (err) {
       console.error("Transactions fetch error:", err);
-      setError("Failed to load transactions");
+      setError(err.response?.data?.message || err.message || "Failed to load transactions");
     }
   };
   const fetchDealers = async () => {
     try {
-      const token = localStorage.getItem("token");
-
-      const response = await axios.get("https://oneplussparkpaintsserver.onrender.com/api/users", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const response = await axios.get(
+        "https://oneplussparkpaintsserver.onrender.com/api/users",
+        getAuthConfig()
+      );
 
       const userList = Array.isArray(response.data.users)
         ? response.data.users
@@ -266,6 +327,7 @@ const FinanceDashboard = () => {
       data = data.filter((item) => {
         return (
           item.transactionId?.toLowerCase().includes(value) ||
+          item.invoice?.toLowerCase().includes(value) ||
           item.description?.toLowerCase().includes(value) ||
           item.category?.toLowerCase().includes(value) ||
           item.account?.toLowerCase().includes(value) ||
@@ -277,7 +339,14 @@ const FinanceDashboard = () => {
 
     // Tabs
     if (activeTab !== "ALL") {
-      data = data.filter((item) => item.type === activeTab);
+      data = data.filter((item) =>
+        activeTab === "OUTSTANDING"
+          ? (item.type === "OUTSTANDING" && !["PAID", "RECEIVED"].includes(item.status)) ||
+            (item.type === "INVOICE" && item.status === "OUTSTANDING")
+          : activeTab === "PENDING_PAYMENT"
+            ? item.type === "PENDING_PAYMENT" && !["PAID", "RECEIVED"].includes(item.status)
+          : item.type === activeTab
+      );
     }
 
     // Payment mode
@@ -327,6 +396,19 @@ const FinanceDashboard = () => {
     dateFrom,
     dateTo,
   ]);
+
+  const moduleOptions = useMemo(
+    () => [...new Set(transactions.map((item) => item.category).filter(Boolean))].sort(),
+    [transactions]
+  );
+  const accountOptions = useMemo(
+    () => [...new Set(transactions.map((item) => item.account).filter(Boolean))].sort(),
+    [transactions]
+  );
+  const storeOptions = useMemo(
+    () => [...new Set(transactions.map((item) => item.store || "MAIN"))].sort(),
+    [transactions]
+  );
 
 
   // PAGINATION
@@ -382,30 +464,32 @@ const FinanceDashboard = () => {
     try {
       setFormLoading(true);
 
-      const response = await axios.post(`${API_URL}/income`, incomeForm);
+      const response = await axios.post(`${API_URL}/income`, incomeForm, getAuthConfig());
 
-      if (response.data.success) {
-        alert("Income added successfully");
-
-        setShowIncomeModal(false);
-
-        setIncomeForm({
-          date: "",
-          description: "",
-          category: "Product Sales",
-          account: "Main Account",
-          amount: "",
-          paymentMode: "BANK_TRANSFER",
-          invoice: "",
-          vendor: "",
-        });
-
-        await refreshData();
+      if (!response.data.success) {
+        throw new Error(response.data.message || "Failed to add income");
       }
+
+      alert("Income added successfully");
+
+      setShowIncomeModal(false);
+
+      setIncomeForm({
+        date: "",
+        description: "",
+        category: "Product Sales",
+        account: "Main Account",
+        amount: "",
+        paymentMode: "BANK_TRANSFER",
+        invoice: "",
+        vendor: "",
+      });
+
+      await refreshData();
     } catch (err) {
       console.error("Add income error:", err);
 
-      alert(err.response?.data?.message || "Failed to add income");
+      alert(err.response?.data?.message || err.message || "Failed to add income");
     } finally {
       setFormLoading(false);
     }
@@ -421,29 +505,61 @@ const FinanceDashboard = () => {
     try {
       setFormLoading(true);
 
-      const response = await axios.post(`${API_URL}/expense`, expenseForm);
+      const response = await axios.post(`${API_URL}/expense`, expenseForm, getAuthConfig());
 
-      if (response.data.success) {
-        alert("Expense added successfully");
-
-        setShowExpenseModal(false);
-
-        setExpenseForm({
-          date: "",
-          description: "",
-          category: "Purchase Expense",
-          account: "Main Account",
-          amount: "",
-          paymentMode: "BANK_TRANSFER",
-          vendor: "",
-        });
-
-        await refreshData();
+      if (!response.data.success) {
+        throw new Error(response.data.message || "Failed to add expense");
       }
+
+      alert("Expense added successfully");
+
+      setShowExpenseModal(false);
+
+      setExpenseForm({
+        date: "",
+        description: "",
+        category: "Purchase Expense",
+        account: "Main Account",
+        amount: "",
+        paymentMode: "BANK_TRANSFER",
+        vendor: "",
+      });
+
+      await refreshData();
     } catch (err) {
       console.error("Add expense error:", err);
 
-      alert(err.response?.data?.message || "Failed to add expense");
+      alert(err.response?.data?.message || err.message || "Failed to add expense");
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  const handleInvoiceSubmit = async (e) => {
+    e.preventDefault();
+
+    try {
+      setFormLoading(true);
+      const response = await axios.post(`${API_URL}/invoice`, invoiceForm, getAuthConfig());
+      if (!response.data.success) {
+        throw new Error(response.data.message || "Failed to create invoice");
+      }
+
+      alert("Invoice created successfully");
+      setShowInvoiceModal(false);
+      setInvoiceForm({
+        date: "",
+        description: "",
+        category: "Product Sales",
+        account: "Main Account",
+        amount: "",
+        invoice: "",
+        vendor: "",
+      });
+      await refreshData();
+    } catch (err) {
+      console.error("Create invoice error:", err);
+      alert(err.response?.data?.message || err.message || "Failed to create invoice");
     } finally {
       setFormLoading(false);
     }
@@ -486,7 +602,7 @@ const FinanceDashboard = () => {
     }
 
     try {
-      await axios.delete(`${API_URL}/transactions/${id}`);
+      await axios.delete(`${API_URL}/transactions/${id}`, getAuthConfig());
 
       setTransactions((prev) =>
         prev.filter((transaction) => transaction._id !== id)
@@ -519,7 +635,8 @@ const FinanceDashboard = () => {
           ...editForm,
           amount: Number(editForm.amount),
           assignedTo: editForm.assignedTo || null,
-        }
+        },
+        getAuthConfig()
       );
 
       alert("Transaction updated successfully");
@@ -543,6 +660,7 @@ const FinanceDashboard = () => {
 
   const handleQuickAction = (action) => {
     if (action === "payment") {
+      setActiveTab("PAYMENT_RECEIVED");
       setShowIncomeModal(true);
       return;
     }
@@ -552,7 +670,163 @@ const FinanceDashboard = () => {
       return;
     }
 
-    alert(`${action} feature is not connected yet.`);
+    if (action === "invoice") {
+      setShowInvoiceModal(true);
+      return;
+    }
+
+    if (action === "receipt") {
+      setActiveTab("PAYMENT_RECEIVED");
+      setShowIncomeModal(true);
+      return;
+    }
+
+    if (action === "reports") {
+      exportTransactions(filteredTransactions, "finance-report.csv");
+      return;
+    }
+
+    if (action === "bank reconciliation") {
+      setPaymentModeFilter("BANK_TRANSFER");
+      setActiveTab("ALL");
+      setCurrentPage(1);
+      transactionsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const downloadCsv = (rows, filename) => {
+    const headers = [
+      "transactionId",
+      "date",
+      "type",
+      "description",
+      "category",
+      "account",
+      "amount",
+      "paymentMode",
+      "status",
+      "invoice",
+      "vendor",
+    ];
+    const content = [
+      headers.map(escapeCsvValue).join(","),
+      ...rows.map((transaction) =>
+        headers
+          .map((header) => escapeCsvValue(transaction[header]))
+          .join(",")
+      ),
+    ].join("\r\n");
+    const blob = new Blob(["\uFEFF", content], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const exportTransactions = (rows, filename) => {
+    downloadCsv(rows, filename);
+  };
+
+  const handleImportFile = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const csvRows = parseCsv((await file.text()).replace(/^\uFEFF/, ""));
+      if (csvRows.length < 2) {
+        alert("The selected CSV has no transaction rows.");
+        return;
+      }
+
+      const headers = csvRows[0].map((header) => header.trim().toLowerCase());
+      const requiredHeaders = ["date", "description", "category", "account", "amount", "type"];
+      const missingHeaders = requiredHeaders.filter((header) => !headers.includes(header));
+      if (missingHeaders.length) {
+        alert(`CSV is missing required columns: ${missingHeaders.join(", ")}`);
+        return;
+      }
+
+      const records = csvRows.slice(1).map((cells, rowIndex) => {
+        const row = Object.fromEntries(
+          headers.map((header, index) => [header, (cells[index] || "").trim()])
+        );
+        const amount = Number(row.amount);
+        const type = row.type.toUpperCase();
+        const endpoint =
+          type === "PAYMENT_RECEIVED" || type === "INCOME"
+            ? "income"
+            : type === "PENDING_PAYMENT" || type === "EXPENSE"
+              ? "expense"
+              : "";
+        const paymentMode = (row.paymentmode || "NA").toUpperCase().replace(/[\s-]+/g, "_");
+        const validPaymentModes = ["CASH", "BANK_TRANSFER", "UPI", "NEFT", "RTGS", "CHEQUE", "CARD", "NA"];
+        const date = row.date || getDateKey(new Date());
+        const validationError =
+          !endpoint
+            ? `Unsupported transaction type on CSV row ${rowIndex + 2}. Import accepts income and expense transactions.`
+            : !row.description || !row.category || !row.account || !Number.isFinite(amount) || amount <= 0
+              ? `Invalid transaction data on CSV row ${rowIndex + 2}.`
+              : !validPaymentModes.includes(paymentMode)
+                ? `Invalid payment mode on CSV row ${rowIndex + 2}.`
+                : Number.isNaN(new Date(date).getTime())
+                  ? `Invalid date on CSV row ${rowIndex + 2}.`
+                  : "";
+
+        return {
+          endpoint,
+          validationError,
+          data: {
+            date,
+            description: row.description,
+            category: row.category,
+            account: row.account,
+            amount,
+            paymentMode,
+            invoice: row.invoice || "",
+            vendor: row.vendor || "",
+          },
+        };
+      });
+
+      setFormLoading(true);
+      let importedCount = 0;
+      const failures = [];
+
+      for (let index = 0; index < records.length; index += 1) {
+        if (records[index].validationError) {
+          failures.push(records[index].validationError);
+          continue;
+        }
+
+        try {
+          const response = await axios.post(
+            `${API_URL}/${records[index].endpoint}`,
+            records[index].data,
+            getAuthConfig()
+          );
+          if (!response.data.success) {
+            throw new Error(response.data.message || "The server rejected this row.");
+          }
+          importedCount += 1;
+        } catch (error) {
+          failures.push(`Row ${index + 2}: ${error.response?.data?.message || error.message}`);
+        }
+      }
+
+      if (importedCount > 0) await refreshData();
+      const remainingFailures = failures.length > 3 ? `; and ${failures.length - 3} more` : "";
+      const result = `${importedCount} transaction(s) imported.${failures.length ? ` ${failures.length} row(s) failed: ${failures.slice(0, 3).join("; ")}${remainingFailures}` : ""}`;
+      alert(result);
+    } catch (error) {
+      alert(error.message || "Failed to read the selected CSV.");
+    } finally {
+      setFormLoading(false);
+      event.target.value = "";
+    }
   };
 
 
@@ -605,36 +879,78 @@ const FinanceDashboard = () => {
 
 
   const chartDays = useMemo(() => {
-    const days = [];
+    const today = new Date();
+    const buckets = [];
 
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      days.push(d);
+    if (chartPeriod === "Daily") {
+      for (let offset = 6; offset >= 0; offset -= 1) {
+        const date = new Date(today);
+        date.setDate(date.getDate() - offset);
+        buckets.push({
+          key: getDateKey(date),
+          label: date.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }),
+          date,
+        });
+      }
+    } else if (chartPeriod === "Weekly") {
+      const currentWeek = new Date(today);
+      currentWeek.setDate(currentWeek.getDate() - ((currentWeek.getDay() + 6) % 7));
+      for (let offset = 7; offset >= 0; offset -= 1) {
+        const date = new Date(currentWeek);
+        date.setDate(date.getDate() - offset * 7);
+        buckets.push({
+          key: getDateKey(date),
+          label: date.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }),
+          date,
+        });
+      }
+    } else {
+      for (let offset = 5; offset >= 0; offset -= 1) {
+        const date = new Date(today.getFullYear(), today.getMonth() - offset, 1);
+        buckets.push({
+          key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`,
+          label: date.toLocaleDateString("en-IN", { month: "short", year: "2-digit" }),
+          date,
+        });
+      }
     }
 
-    return days.map((d) => {
-      const key = d.toISOString().slice(0, 10);
+    const totals = new Map(
+      buckets.map((bucket) => [bucket.key, { income: 0, expense: 0, cashOutflow: 0 }])
+    );
+    transactions.forEach((transaction) => {
+      const date = new Date(transaction.date);
+      if (Number.isNaN(date.getTime())) return;
 
-      const dayIncome = transactions
-        .filter(
-          (t) => t.type === "PAYMENT_RECEIVED" && String(t.date || "").slice(0, 10) === key
-        )
-        .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+      let key;
+      if (chartPeriod === "Daily") {
+        key = getDateKey(date);
+      } else if (chartPeriod === "Weekly") {
+        date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+        key = getDateKey(date);
+      } else {
+        key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      }
 
-      const dayExpense = transactions
-        .filter(
-          (t) => t.type === "PENDING_PAYMENT" && String(t.date || "").slice(0, 10) === key
-        )
-        .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-
-      return {
-        label: d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }),
-        income: dayIncome,
-        expense: dayExpense,
-      };
+      const bucket = totals.get(key);
+      if (!bucket) return;
+      if (transaction.type === "PAYMENT_RECEIVED") {
+        bucket.income += Number(transaction.amount || 0);
+      } else if (transaction.type === "PENDING_PAYMENT") {
+        bucket.expense += Number(transaction.amount || 0);
+        if (transaction.status === "PAID") {
+          bucket.cashOutflow += Number(transaction.amount || 0);
+        }
+      }
     });
-  }, [transactions]);
+
+    return buckets.map((bucket) => ({
+      ...bucket,
+      income: totals.get(bucket.key).income,
+      expense: totals.get(bucket.key).expense,
+      cashOutflow: totals.get(bucket.key).cashOutflow,
+    }));
+  }, [transactions, chartPeriod]);
 
   const chartMax = Math.max(...chartDays.map((d) => Math.max(d.income, d.expense)), 1000);
 
@@ -659,7 +975,7 @@ const FinanceDashboard = () => {
   const gridSteps = [0, 1, 2, 3, 4];
 
   const cashInflowTotal = chartDays.reduce((sum, d) => sum + d.income, 0);
-  const cashOutflowTotal = chartDays.reduce((sum, d) => sum + d.expense, 0);
+  const cashOutflowTotal = chartDays.reduce((sum, d) => sum + d.cashOutflow, 0);
 
 
   // LOADING
@@ -702,9 +1018,18 @@ const FinanceDashboard = () => {
             Add Expense
           </button>
 
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            onChange={handleImportFile}
+            hidden
+          />
           <button
             className="finance-secondary-btn"
-            onClick={() => alert("Import feature will be connected later.")}
+            onClick={() => importInputRef.current?.click()}
+            disabled={formLoading}
+            title="Import transactions from a CSV exported by this page"
           >
             <Upload size={17} />
             Import
@@ -712,10 +1037,10 @@ const FinanceDashboard = () => {
 
           <button
             className="finance-secondary-btn"
-            onClick={() => alert("Export Report feature will be connected later.")}
+            onClick={() => exportTransactions(filteredTransactions, "finance-report.csv")}
           >
             <Download size={17} />
-            Export Report
+            Export Report ({filteredTransactions.length})
           </button>
         </div>
       </div>
@@ -733,7 +1058,7 @@ const FinanceDashboard = () => {
           </div>
 
           <div>
-            <span>Total Income This Month</span>
+            <span>Total Income</span>
             <strong>{formatCurrency(dashboard.totalIncome)}</strong>
             <small className="positive-text">↑ Income received</small>
           </div>
@@ -745,7 +1070,7 @@ const FinanceDashboard = () => {
           </div>
 
           <div>
-            <span>Total Expenses This Month</span>
+            <span>Total Expenses</span>
             <strong>{formatCurrency(dashboard.totalExpenses)}</strong>
             <small className="negative-text">↑ Expenses</small>
           </div>
@@ -757,7 +1082,7 @@ const FinanceDashboard = () => {
           </div>
 
           <div>
-            <span>Net Profit This Month</span>
+            <span>Net Profit</span>
             <strong>{formatCurrency(dashboard.netProfit)}</strong>
             <small className="positive-text">Income - Expenses</small>
           </div>
@@ -818,7 +1143,14 @@ const FinanceDashboard = () => {
           <Search size={17} />
 
           {search && (
-            <button className="search-clear-btn" onClick={() => setSearch("")} title="Clear search">
+            <button
+              className="search-clear-btn"
+              onClick={() => {
+                setSearch("");
+                setCurrentPage(1);
+              }}
+              title="Clear search"
+            >
               <X size={14} />
             </button>
           )}
@@ -829,8 +1161,6 @@ const FinanceDashboard = () => {
             <label>Date Range</label>
 
             <div className="date-range-box">
-              {/* <Calendar size={16} /> */}
-
               <input
                 type="date"
                 value={dateFrom}
@@ -864,13 +1194,9 @@ const FinanceDashboard = () => {
               }}
             >
               <option value="ALL">All Modules</option>
-              <option value="Product Sales">Product Sales</option>
-              <option value="Service Income">Service Income</option>
-              <option value="Scheme Income">Scheme Income</option>
-              <option value="Purchase Expense">Purchase Expense</option>
-              <option value="Salary Expense">Salary Expense</option>
-              <option value="Rent Expense">Rent Expense</option>
-              <option value="Utility Expense">Utility Expense</option>
+              {moduleOptions.map((category) => (
+                <option key={category} value={category}>{category}</option>
+              ))}
             </select>
           </div>
 
@@ -885,7 +1211,9 @@ const FinanceDashboard = () => {
               }}
             >
               <option value="ALL">All Stores</option>
-              <option value="MAIN">Main Store</option>
+              {storeOptions.map((store) => (
+                <option key={store} value={store}>{store === "MAIN" ? "Main Store" : store}</option>
+              ))}
             </select>
           </div>
 
@@ -900,7 +1228,9 @@ const FinanceDashboard = () => {
               }}
             >
               <option value="ALL">All Accounts</option>
-              <option value="Main Account">Main Account</option>
+              {accountOptions.map((account) => (
+                <option key={account} value={account}>{account}</option>
+              ))}
             </select>
           </div>
 
@@ -925,9 +1255,15 @@ const FinanceDashboard = () => {
             </select>
           </div>
 
-          <button className="filters-button" onClick={() => setCurrentPage(1)}>
+          <button
+            className="filters-button"
+            onClick={() => {
+              setCurrentPage(1);
+              transactionsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+          >
             <Filter size={16} />
-            Filters
+            Apply Filters
           </button>
 
           <button className="finance-reset-button" onClick={resetFilters}>
@@ -945,10 +1281,10 @@ const FinanceDashboard = () => {
           <div className="chart-header">
             <div>
               <h3>Income vs Expense Overview</h3>
-              <span>Last 7 days activity</span>
+              <span>{chartPeriod} activity</span>
             </div>
 
-            <select>
+            <select value={chartPeriod} onChange={(event) => setChartPeriod(event.target.value)}>
               <option>Daily</option>
               <option>Weekly</option>
               <option>Monthly</option>
@@ -1033,7 +1369,7 @@ const FinanceDashboard = () => {
           <div className="chart-header">
             <div>
               <h3>Top Income Sources</h3>
-              <span>This Month</span>
+              <span>All-time</span>
             </div>
           </div>
 
@@ -1090,13 +1426,8 @@ const FinanceDashboard = () => {
           <div className="chart-header">
             <div>
               <h3>Cash Flow</h3>
-              <span>Last 7 Days</span>
+              <span>{chartPeriod} cash flow</span>
             </div>
-
-            <select>
-              <option>This Month</option>
-              <option>Last Month</option>
-            </select>
           </div>
 
           <div className="cash-flow-summary">
@@ -1127,7 +1458,7 @@ const FinanceDashboard = () => {
 
                   <div
                     className="cash-bar outflow"
-                    style={{ height: `${Math.min((d.expense / chartMax) * 100, 100)}%` }}
+                    style={{ height: `${Math.min((d.cashOutflow / chartMax) * 100, 100)}%` }}
                   />
                 </div>
 
@@ -1208,7 +1539,7 @@ const FinanceDashboard = () => {
       {/*               RECENT TRANSACTIONS + EXPENSE BREAKDOWN           */}
 
       <div className="finance-bottom-grid">
-        <div className="transactions-card">
+        <div className="transactions-card" ref={transactionsSectionRef}>
           <div className="transactions-header">
             <h3>Recent Transactions</h3>
 
@@ -1336,13 +1667,17 @@ const FinanceDashboard = () => {
                       </td>
 
                       <td
-                        className={
-                          transaction.type === "PAYMENT_RECEIVED"
-                            ? "amount-positive"
-                            : "amount-negative"
-                        }
+                        className={transaction.type === "PAYMENT_RECEIVED"
+                          ? "amount-positive"
+                          : transaction.type === "PENDING_PAYMENT"
+                            ? "amount-negative"
+                            : ""}
                       >
-                        {transaction.type === "PAYMENT_RECEIVED" ? "+" : "-"}
+                        {transaction.type === "PAYMENT_RECEIVED"
+                          ? "+"
+                          : transaction.type === "PENDING_PAYMENT"
+                            ? "-"
+                            : ""}
                         {formatCurrency(transaction.amount)}
                       </td>
 
@@ -1350,7 +1685,7 @@ const FinanceDashboard = () => {
 
                       <td>
                         <span
-                          className={`status-badge ${(transaction.status || "").toLowerCase()}`}
+                          className={`status-badge ${(transaction.status || "").toLowerCase().replaceAll("_", "-")}`}
                         >
                           {(transaction.status || "-").replaceAll("_", " ")}
                         </span>
@@ -1364,7 +1699,9 @@ const FinanceDashboard = () => {
 
                           <button
                             title="Download"
-                            onClick={() => alert("Download feature will be connected later.")}
+                            onClick={() =>
+                              downloadCsv([transaction], `${transaction.transactionId || "transaction"}.csv`)
+                            }
                           >
                             <DownloadIcon size={16} />
                           </button>
@@ -1441,7 +1778,7 @@ const FinanceDashboard = () => {
           <div className="chart-header">
             <div>
               <h3>Expense Breakdown</h3>
-              <span>This Month</span>
+              <span>All-time</span>
             </div>
           </div>
 
@@ -1515,15 +1852,122 @@ const FinanceDashboard = () => {
 
           <button onClick={() => handleQuickAction("reports")}>
             <BarChart3 size={22} />
-            <span>View Reports</span>
+            <span>Export Report</span>
           </button>
 
           <button onClick={() => handleQuickAction("bank reconciliation")}>
             <Landmark size={22} />
-            <span>Bank Reconciliation</span>
+            <span>View Bank Transactions</span>
           </button>
         </div>
       </div>
+
+      {showInvoiceModal && (
+        <div className="finance-modal-overlay" onClick={() => setShowInvoiceModal(false)}>
+          <div className="finance-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="finance-modal-header">
+              <div>
+                <h2>Create Invoice</h2>
+                <p>New invoices are recorded as outstanding receivables</p>
+              </div>
+            </div>
+
+            <form onSubmit={handleInvoiceSubmit} className="finance-form">
+              <div className="form-grid">
+                <div className="form-group">
+                  <label>Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={invoiceForm.date}
+                    onChange={(event) => setInvoiceForm({ ...invoiceForm, date: event.target.value })}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Amount *</label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    placeholder="Enter amount"
+                    value={invoiceForm.amount}
+                    onChange={(event) => setInvoiceForm({ ...invoiceForm, amount: event.target.value })}
+                  />
+                </div>
+
+                <div className="form-group full-width">
+                  <label>Description *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Enter invoice description"
+                    value={invoiceForm.description}
+                    onChange={(event) => setInvoiceForm({ ...invoiceForm, description: event.target.value })}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Category *</label>
+                  <select
+                    value={invoiceForm.category}
+                    onChange={(event) => setInvoiceForm({ ...invoiceForm, category: event.target.value })}
+                  >
+                    <option>Product Sales</option>
+                    <option>Service Income</option>
+                    <option>Scheme Income</option>
+                    <option>Other Income</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label>Account *</label>
+                  <input
+                    type="text"
+                    required
+                    value={invoiceForm.account}
+                    onChange={(event) => setInvoiceForm({ ...invoiceForm, account: event.target.value })}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Invoice No.</label>
+                  <input
+                    type="text"
+                    placeholder="Optional"
+                    value={invoiceForm.invoice}
+                    onChange={(event) => setInvoiceForm({ ...invoiceForm, invoice: event.target.value })}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Customer / Vendor</label>
+                  <input
+                    type="text"
+                    placeholder="Optional"
+                    value={invoiceForm.vendor}
+                    onChange={(event) => setInvoiceForm({ ...invoiceForm, vendor: event.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="finance-modal-footer">
+                <button
+                  type="button"
+                  className="cancel-btn"
+                  onClick={() => setShowInvoiceModal(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="finance-primary-btn" disabled={formLoading}>
+                  {formLoading ? "Saving..." : "Create Invoice"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/*               ADD INCOME MODAL           */}
 
@@ -1555,7 +1999,8 @@ const FinanceDashboard = () => {
 
                   <input
                     type="number"
-                    min="0"
+                    min="0.01"
+                    step="0.01"
                     required
                     placeholder="Enter amount"
                     value={incomeForm.amount}
@@ -1639,7 +2084,7 @@ const FinanceDashboard = () => {
                     type="text"
                     placeholder="Optional"
                     value={incomeForm.vendor}
-                    onChange={(e) => /^[A-Za-z\s]*$/.test(e.target.value) && setIncomeForm({ ...incomeForm, vendor: e.target.value })}
+                    onChange={(e) => setIncomeForm({ ...incomeForm, vendor: e.target.value })}
                   />
                 </div>
               </div>
@@ -1692,7 +2137,8 @@ const FinanceDashboard = () => {
 
                   <input
                     type="number"
-                    min="0"
+                    min="0.01"
+                    step="0.01"
                     required
                     placeholder="Enter amount"
                     value={expenseForm.amount}
@@ -1768,7 +2214,7 @@ const FinanceDashboard = () => {
                     type="text"
                     placeholder="Vendor name"
                     value={expenseForm.vendor}
-                    onChange={(e) => /^[A-Za-z\s]*$/.test(e.target.value) && setExpenseForm({ ...expenseForm, vendor: e.target.value })}
+                    onChange={(e) => setExpenseForm({ ...expenseForm, vendor: e.target.value })}
                   />
                 </div>
               </div>
@@ -1966,7 +2412,8 @@ const FinanceDashboard = () => {
                   <label>Amount</label>
                   <input
                     type="number"
-                    min="0"
+                    min="0.01"
+                    step="0.01"
                     value={editForm.amount}
                     onChange={(e) =>
                       setEditForm({ ...editForm, amount: e.target.value })
