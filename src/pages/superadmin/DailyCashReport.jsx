@@ -1,22 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import "../../css/superadmin/dailyCashReport.css";
+import { API_BASE_URL } from "../../config/api";
 import {
     Printer, ReceiptText, Wallet, TrendingDown, ArrowLeftRight,
     PiggyBank, Trash2, CalendarDays, CheckCircle2, XCircle, FileDown,
 } from "lucide-react";
 
-const API_URL = "https://oneplussparkpaintsserver.onrender.com/api/daily-cash-reports";
+const API_URL = `${API_BASE_URL}/api/daily-cash-reports`;
 const PAYMENT_MODES = ["CASH", "UPI", "CARD", "NET_BANKING", "OTHER"];
 const money = (value) => `₹ ${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const emptyForm = () => ({
-    reportDate: new Date().toISOString().slice(0, 10), reportTime: "", shift: "", branch: "", storeName: "", cashierName: "",
+    reportDate: new Date().toLocaleDateString("en-CA"), reportTime: "", shift: "", branch: "", storeName: "", cashierId: "", cashierName: "", openingBalanceSource: "MANUAL",
     openingCashBalance: "", collections: { cash: "", upi: "", card: "", netBanking: "", other: "" },
     receipts: [], creditBills: [], expenses: [], advanceSalary: [], cashTransfersIn: [], cashTransfersOut: [], purchaseBills: [], salesReturns: [], documents: [], remarks: "",
 });
-const emptyReceipt = () => ({ classification: "TODAY'S SALE", customerName: "", receiptNo: "", referenceNo: "", invoiceNo: "", amount: "", paymentMode: "CASH", destinationAccount: "", remarks: "" });
+const emptyReceipt = () => ({ classification: "TODAYS_SALE", customerName: "", receiptNo: "", referenceNo: "", invoiceNo: "", amount: "", paymentMode: "CASH", destinationAccount: "", remarks: "" });
 
 export default function DailyCashReport() {
     const [form, setForm] = useState(emptyForm);
@@ -25,6 +26,11 @@ export default function DailyCashReport() {
     const [openingBalanceEdit, setOpeningBalanceEdit] = useState("");
     const [resubmittingOpening, setResubmittingOpening] = useState(false);
     const [recentReports, setRecentReports] = useState([]);
+    const [reportOptions, setReportOptions] = useState({ branches: [], storesByBranch: {}, cashiers: [], employees: [] });
+    const [previousClosing, setPreviousClosing] = useState(null);
+    const [previousClosingLoading, setPreviousClosingLoading] = useState(false);
+    const [optionsLoading, setOptionsLoading] = useState(true);
+    const [optionsError, setOptionsError] = useState("");
     const [summaryLoading, setSummaryLoading] = useState(true);
     const [user, setUser] = useState({});
     const [uploadingFiles, setUploadingFiles] = useState({
@@ -35,114 +41,23 @@ export default function DailyCashReport() {
     const [receipt, setReceipt] = useState(emptyReceipt());
     const [creditBill, setCreditBill] = useState({ customerName: "", invoiceNo: "", amount: "" });
     const [expense, setExpense] = useState({ expenseHead: "", payee: "", amount: "", paymentMode: "CASH", paymentAccount: "", billAttachment: "", remarks: "" });
-    const [advance, setAdvance] = useState({ employeeName: "", amount: "", paymentMode: "CASH", paymentAccount: "", reason: "" });
+    const [advance, setAdvance] = useState({ employeeId: "", employeeName: "", amount: "", paymentMode: "CASH", paymentAccount: "", reason: "" });
     const [transferIn, setTransferIn] = useState({ from: "", amount: "", referenceNo: "", remarks: "" });
     const [transferOut, setTransferOut] = useState({ to: "", amount: "", referenceNo: "", remarks: "" });
     const [purchase, setPurchase] = useState({ vendorName: "", billNo: "", amount: "", paymentStatus: "CASH_PAID", paidAmount: "", paymentMode: "CASH", attachment: "" });
     const [salesReturn, setSalesReturn] = useState({ returnNo: "", invoiceNo: "", customerName: "", amount: "", refundMode: "CASH", referenceNo: "", remarks: "" });
 
-    const token = () => localStorage.getItem("token");
     const isApprover = ["SUPER_ADMIN", "DIRECTOR"].includes(user.role);
-    const headers = { Authorization: `Bearer ${token()}` };
+    const authToken = localStorage.getItem("token");
+    const headers = useMemo(() => ({ Authorization: `Bearer ${authToken}` }), [authToken]);
     const uploadReportFile = async (file, category) => {
         const formData = new FormData();
-
         formData.append("file", file);
         formData.append("category", category);
-
-        const { data } = await axios.post(
-            `${API_URL}/upload`,
-            formData,
-            { headers }
-        );
-
-        const handleExpenseBillUpload = async (e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-
-            if (!file) return;
-
-            try {
-                setUploadingFiles((prev) => ({ ...prev, expense: true }));
-
-                const uploaded = await uploadReportFile(file, "expense-bill");
-
-                setExpense((prev) => ({
-                    ...prev,
-                    billAttachment: uploaded.fileUrl,
-                }));
-
-                alert("Expense bill uploaded successfully.");
-            } catch (error) {
-                alert(error.response?.data?.message || error.message);
-            } finally {
-                setUploadingFiles((prev) => ({ ...prev, expense: false }));
-            }
-        };
-
-        const handlePurchaseBillUpload = async (e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-
-            if (!file) return;
-
-            try {
-                setUploadingFiles((prev) => ({ ...prev, purchase: true }));
-
-                const uploaded = await uploadReportFile(file, "purchase-bill");
-
-                setPurchase((prev) => ({
-                    ...prev,
-                    attachment: uploaded.fileUrl,
-                }));
-
-                alert("Purchase bill uploaded successfully.");
-            } catch (error) {
-                alert(error.response?.data?.message || error.message);
-            } finally {
-                setUploadingFiles((prev) => ({ ...prev, purchase: false }));
-            }
-        };
-
-        const handleSupportingDocumentUpload = async (e) => {
-            const files = Array.from(e.target.files || []);
-            e.target.value = "";
-
-            if (!files.length) return;
-
-            try {
-                setUploadingFiles((prev) => ({ ...prev, supporting: true }));
-
-                for (const file of files) {
-                    const uploaded = await uploadReportFile(
-                        file,
-                        "supporting-document"
-                    );
-
-                    setForm((prev) => ({
-                        ...prev,
-                        documents: [
-                            ...prev.documents,
-                            {
-                                fileName: uploaded.fileName,
-                                fileUrl: uploaded.fileUrl,
-                            },
-                        ],
-                    }));
-                }
-
-                alert("Supporting documents uploaded successfully.");
-            } catch (error) {
-                alert(error.response?.data?.message || error.message);
-            } finally {
-                setUploadingFiles((prev) => ({ ...prev, supporting: false }));
-            }
-        };
-
+        const { data } = await axios.post(`${API_URL}/upload`, formData, { headers });
         if (!data?.success || !data?.file?.fileUrl) {
             throw new Error(data?.message || "File upload failed");
         }
-
         return data.file;
     };
 
@@ -224,25 +139,80 @@ export default function DailyCashReport() {
     };
     const today = new Date().toLocaleDateString("en-CA");
 
-    const loadReports = async () => {
+    const loadReports = useCallback(async () => {
         try {
             setSummaryLoading(true);
             const { data } = await axios.get(API_URL, { headers });
             const reports = data?.reports || [];
-            const todayReport = reports.filter((item) => String(item.reportDate).slice(0, 10) === today).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+            const todayReport = reports.find((item) => String(item.reportDate).slice(0, 10) === today);
             setReport(todayReport || null);
-            setRecentReports(reports.filter((item) => String(item.reportDate).slice(0, 10) < today).sort((a, b) => new Date(b.reportDate) - new Date(a.reportDate)).slice(0, 5));
+            setRecentReports(reports.slice(0, 10));
         } catch (error) {
             console.error("Daily cash report fetch error:", error);
             setReport(null);
             setRecentReports([]);
         } finally { setSummaryLoading(false); }
-    };
+    }, [headers, today]);
 
     useEffect(() => {
         try { setUser(JSON.parse(localStorage.getItem("user") || "{}")); } catch { setUser({}); }
         loadReports();
-    }, []);
+    }, [loadReports]);
+
+    useEffect(() => {
+        let isCurrent = true;
+        const params = {
+            branch: form.branch || undefined,
+            storeName: form.storeName || undefined,
+            reportDate: form.reportDate || undefined,
+            reportTime: form.reportTime || undefined,
+        };
+        const hasCarryQuery = Boolean(form.branch && form.storeName && form.reportDate && form.reportTime);
+        setPreviousClosing(null);
+        setPreviousClosingLoading(hasCarryQuery);
+        axios.get(`${API_URL}/options`, { headers, params })
+            .then(({ data }) => {
+                if (!data?.success) throw new Error(data?.message || "Failed to fetch report options");
+                if (!isCurrent) return;
+                setOptionsError("");
+                setReportOptions({
+                    branches: data.branches || [],
+                    storesByBranch: data.storesByBranch || {},
+                    cashiers: data.cashiers || [],
+                    employees: data.employees || [],
+                });
+                setPreviousClosing(data.previousClosing || null);
+                setForm((prev) => {
+                    if (data.previousClosing) {
+                        return {
+                            ...prev,
+                            openingCashBalance: String(data.previousClosing.amount),
+                            openingBalanceSource: "PREVIOUS_CLOSING",
+                        };
+                    }
+                    return prev.openingBalanceSource === "PREVIOUS_CLOSING"
+                        ? { ...prev, openingCashBalance: "", openingBalanceSource: "MANUAL" }
+                        : prev;
+                });
+            })
+            .catch((error) => {
+                if (!isCurrent) return;
+                console.error("Daily cash report options fetch error:", error);
+                setReportOptions({ branches: [], storesByBranch: {}, cashiers: [], employees: [] });
+                setOptionsError(error.response?.data?.message || error.message || "Unable to load report selection lists.");
+                setPreviousClosing(null);
+                setForm((prev) => prev.openingBalanceSource === "PREVIOUS_CLOSING"
+                    ? { ...prev, openingCashBalance: "", openingBalanceSource: "MANUAL" }
+                    : prev);
+            })
+            .finally(() => {
+                if (isCurrent) {
+                    setOptionsLoading(false);
+                    setPreviousClosingLoading(false);
+                }
+            });
+        return () => { isCurrent = false; };
+    }, [form.branch, form.storeName, form.reportDate, form.reportTime, headers]);
 
     const updateForm = (name, value) => setForm((prev) => ({ ...prev, [name]: value }));
     const updateCollection = (name, value) => setForm((prev) => ({ ...prev, collections: { ...prev.collections, [name]: value } }));
@@ -250,7 +220,7 @@ export default function DailyCashReport() {
         const requiredByList = {
             receipts: ["amount", "paymentMode"], creditBills: ["customerName", "invoiceNo", "amount"],
             expenses: ["expenseHead", "payee", "amount", "paymentMode"],
-            advanceSalary: ["employeeName", "amount", "reason", "paymentMode"],
+            advanceSalary: ["employeeId", "amount", "reason", "paymentMode"],
             cashTransfersIn: ["from", "amount"], cashTransfersOut: ["to", "amount"],
             purchaseBills: ["vendorName", "billNo", "amount", "paymentStatus"],
             salesReturns: ["returnNo", "customerName", "amount", "refundMode"],
@@ -271,7 +241,11 @@ export default function DailyCashReport() {
         const cashReceipts = form.receipts.length ? form.receipts.filter((item) => item.paymentMode === "CASH").reduce((sum, item) => sum + Number(item.amount || 0), 0) : Number(form.collections.cash || 0);
         const expensesCash = form.expenses.filter((item) => item.paymentMode === "CASH").reduce((sum, item) => sum + Number(item.amount || 0), 0);
         const advanceCash = form.advanceSalary.filter((item) => item.paymentMode === "CASH").reduce((sum, item) => sum + Number(item.amount || 0), 0);
-        const purchaseCash = form.purchaseBills.reduce((sum, item) => sum + (item.paymentStatus === "CREDIT" ? 0 : item.paymentMode === "CASH" ? Number(item.paidAmount ?? item.amount ?? 0) : 0), 0);
+        const purchaseCash = form.purchaseBills.reduce((sum, item) => {
+            if (item.paymentStatus === "CASH_PAID") return sum + Number(item.amount || 0);
+            if (item.paymentStatus === "PARTIAL" && item.paymentMode === "CASH") return sum + Number(item.paidAmount || 0);
+            return sum;
+        }, 0);
         const transfersIn = form.cashTransfersIn.reduce((sum, item) => sum + Number(item.amount || 0), 0);
         const transfersOut = form.cashTransfersOut.reduce((sum, item) => sum + Number(item.amount || 0), 0);
         const returnsCash = form.salesReturns.filter((item) => item.refundMode === "CASH").reduce((sum, item) => sum + Number(item.amount || 0), 0);
@@ -279,6 +253,23 @@ export default function DailyCashReport() {
             receipts: form.receipts.length ? receipts : collections, cashReceipts, expensesCash, advanceCash, purchaseCash, transfersIn, transfersOut, returnsCash,
             closing: Number(form.openingCashBalance || 0) + cashReceipts + transfersIn - expensesCash - advanceCash - purchaseCash - transfersOut - returnsCash
         };
+    }, [form]);
+    const digitalSettlementTotals = useMemo(() => {
+        const collectionKeys = { UPI: "upi", CARD: "card", NET_BANKING: "netBanking", OTHER: "other" };
+        return Object.entries(collectionKeys).map(([mode, collectionKey]) => {
+            const receipts = form.receipts.length
+                ? form.receipts.filter((item) => item.paymentMode === mode).reduce((sum, item) => sum + Number(item.amount || 0), 0)
+                : Number(form.collections[collectionKey] || 0);
+            const expenses = form.expenses.filter((item) => item.paymentMode === mode).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+            const advances = form.advanceSalary.filter((item) => item.paymentMode === mode).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+            const purchases = form.purchaseBills.reduce((sum, item) => {
+                if (item.paymentMode !== mode || item.paymentStatus === "CREDIT") return sum;
+                return sum + Number(item.paymentStatus === "CASH_PAID" ? item.amount : item.paidAmount || 0);
+            }, 0);
+            const returns = form.salesReturns.filter((item) => item.refundMode === mode).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+            const payments = expenses + advances + purchases + returns;
+            return { mode, receipts, payments, net: receipts - payments };
+        });
     }, [form]);
 
     const submitReport = async (event, status = "SUBMITTED") => {
@@ -291,7 +282,11 @@ export default function DailyCashReport() {
             alert("Please wait until all documents finish uploading.");
             return;
         }
-        if (!form.reportDate || !form.branch || !form.storeName || !form.cashierName) { alert("Please fill Report Date, Branch, Store Name and Cashier Name."); return; }
+        if (previousClosingLoading) {
+            alert("Please wait while the previous approved closing balance is checked.");
+            return;
+        }
+        if (!form.reportDate || !form.reportTime || !form.shift || !form.branch || !form.storeName || !form.cashierId) { alert("Please fill report date, time, shift, branch, store and an authorized cashier."); return; }
         try {
             setLoading(true);
             const payload = { ...form, openingCashBalance: Number(form.openingCashBalance || 0), collections: Object.fromEntries(Object.entries(form.collections).map(([key, value]) => [key, Number(value || 0)])), status };
@@ -305,7 +300,7 @@ export default function DailyCashReport() {
             alert(error.response?.data?.message || "Failed to save daily cash report.");
         } finally { setLoading(false); }
     };
-    const downloadDailyCashReportPDF = () => {
+    const downloadDailyCashReportPDF = (savedReport = null) => {
         let pdfWindow = null;
         try {
             const hasFormData = Boolean(
@@ -317,7 +312,7 @@ export default function DailyCashReport() {
                 form.purchaseBills.length
             );
 
-            const data = hasFormData ? form : report;
+            const data = savedReport || (hasFormData ? form : report);
 
             if (!data) {
                 alert("No Daily Cash Report data available to download.");
@@ -418,6 +413,55 @@ export default function DailyCashReport() {
                 ]);
             }
 
+            const digitalModes = [
+                ["UPI", "upi"],
+                ["CARD", "card"],
+                ["NET_BANKING", "netBanking"],
+                ["OTHER", "other"],
+            ];
+            const getDigitalReceipts = (mode, collectionKey) =>
+                data.receipts?.length
+                    ? data.receipts
+                        .filter((item) => item.paymentMode === mode)
+                        .reduce((sum, item) => sum + Number(item.amount || 0), 0)
+                    : Number(data.collections?.[collectionKey] || 0);
+            const getDigitalPayments = (mode) => {
+                const expenses = (data.expenses || [])
+                    .filter((item) => item.paymentMode === mode)
+                    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+                const advances = (data.advanceSalary || [])
+                    .filter((item) => item.paymentMode === mode)
+                    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+                const purchases = (data.purchaseBills || []).reduce((sum, item) => {
+                    if (item.paymentMode !== mode || item.paymentStatus === "CREDIT") return sum;
+                    return sum + Number(item.paymentStatus === "CASH_PAID" ? item.amount : item.paidAmount || 0);
+                }, 0);
+                const returns = (data.salesReturns || [])
+                    .filter((item) => item.refundMode === mode)
+                    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+                return expenses + advances + purchases + returns;
+            };
+            const settlementRows = digitalModes.map(([mode, collectionKey]) => {
+                const receipts = getDigitalReceipts(mode, collectionKey);
+                const payments = getDigitalPayments(mode);
+                return [mode.replaceAll("_", " "), formatMoney(receipts), formatMoney(payments), formatMoney(receipts - payments)];
+            });
+            const totalDigitalReceipts = digitalModes.reduce(
+                (sum, [mode, key]) => sum + getDigitalReceipts(mode, key),
+                0
+            );
+            const totalDigitalPayments = digitalModes.reduce(
+                (sum, [mode]) => sum + getDigitalPayments(mode),
+                0
+            );
+            settlementRows.push([
+                "Total",
+                formatMoney(totalDigitalReceipts),
+                formatMoney(totalDigitalPayments),
+                formatMoney(data.digitalSettlement?.netDigitalBalance ?? (totalDigitalReceipts - totalDigitalPayments)),
+            ]);
+            addTable("Digital Bank / Settlement Summary", ["Mode", "Receipts", "Payments", "Net Settlement"], settlementRows);
+
             addTable(
                 "Expenses",
                 ["Expense Head", "Payee", "Mode", "Amount", "Bill Attachment"],
@@ -486,12 +530,13 @@ export default function DailyCashReport() {
                 ])
             );
 
-            const closingAmount = data.closingBalance ?? totals.closing;
+            const closingAmount = data.closingBalance ?? (savedReport ? 0 : totals.closing);
+            const digitalReceipts = data.totalDigitalReceipts ?? totalDigitalReceipts;
 
             addTable("Cash & Digital Summary", ["Description", "Amount"], [
                 ["Opening Cash", formatMoney(data.openingCashBalance)],
                 ["Cash Receipts", formatMoney(data.totalCashReceipts ?? totals.cashReceipts)],
-                ["Digital Receipts", formatMoney(data.totalDigitalReceipts)],
+                ["Digital Receipts (settled separately)", formatMoney(digitalReceipts)],
                 ["Cash Expenses", formatMoney(data.totalCashExpenses ?? totals.expensesCash)],
                 ["Cash Advance Salary", formatMoney(data.totalCashAdvanceSalary ?? totals.advanceCash)],
                 ["Cash Purchase Payments", formatMoney(data.totalCashPurchasePaid ?? totals.purchaseCash)],
@@ -499,7 +544,10 @@ export default function DailyCashReport() {
                 ["Cash Transfers Out", formatMoney(data.totalCashTransfersOut ?? totals.transfersOut)],
                 ["Cash Sales Returns", formatMoney(data.totalCashSalesReturn ?? totals.returnsCash)],
                 ["Expected Closing Cash", formatMoney(closingAmount)],
-                ["Net Digital Balance", formatMoney(data.digitalSettlement?.netDigitalBalance)],
+                ["Net Digital Balance", formatMoney(data.digitalSettlement?.netDigitalBalance ?? (
+                    digitalModes.reduce((sum, [mode, key]) => sum + getDigitalReceipts(mode, key), 0) -
+                    digitalModes.reduce((sum, [mode]) => sum + getDigitalPayments(mode), 0)
+                ))],
             ]);
 
             addTable(
@@ -533,7 +581,9 @@ export default function DailyCashReport() {
             }
 
             const fileDate = String(data.reportDate || "report").slice(0, 10);
-            const fileName = `Daily-Cash-Report-${fileDate}.pdf`;
+            const safeBranch = String(data.branch || "branch").replace(/[^\w-]+/g, "-");
+            const safeStore = String(data.storeName || "store").replace(/[^\w-]+/g, "-");
+            const fileName = `Daily-Cash-Report-${safeBranch}-${safeStore}-${fileDate}.pdf`;
 
             // Generate PDF Blob
             const pdfBlob = doc.output("blob");
@@ -611,7 +661,7 @@ export default function DailyCashReport() {
     const field = (label, name, value, onChange, type = "text", required = false) => (
         <label className="daily-field" key={name}><span>{label}</span><input type={type} name={name} value={value ?? ""} onChange={onChange} required={required} min={type === "number" ? "0" : undefined} /></label>
     );
-    const selectField = (label, value, onChange, options) => <label className="daily-field" key={label}><span>{label}</span><select value={value} onChange={onChange}>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
+    const selectField = (label, value, onChange, options, required = false) => <label className="daily-field" key={label}><span>{label}</span><select value={value} onChange={onChange} required={required}>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
     const section = (title, subtitle, children) => <section className="daily-card"><div className="daily-card-header"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div></div>{children}</section>;
     const listRows = (key, items, render) => items.length > 0 && <div className="daily-dynamic-list">{items.map((item, index) => <div className="daily-dynamic-row" key={`${key}-${index}`}>{render(item)}<button type="button" aria-label="Remove" onClick={() => removeItem(key, index)}><Trash2 size={15} /></button></div>)}</div>;
 
@@ -639,7 +689,7 @@ export default function DailyCashReport() {
             <button
                 type="button"
                 className="daily-btn icon-btn"
-                onClick={downloadDailyCashReportPDF}
+                onClick={() => downloadDailyCashReportPDF()}
             >
                 <FileDown size={15} />
                 Download PDF
@@ -654,21 +704,51 @@ export default function DailyCashReport() {
             <div className="daily-cash-layout"><div className="daily-cash-main">
                 {section("Store Information", "Enter report and store details", <div className="daily-form-grid">
                     {field("Report Date", "reportDate", form.reportDate, (e) => updateForm("reportDate", e.target.value), "date", true)}
-                    {field("Report Time", "reportTime", form.reportTime, (e) => updateForm("reportTime", e.target.value), "time")}
-                    {selectField("Shift", form.shift, (e) => updateForm("shift", e.target.value), [{ value: "", label: "Select Shift" }, { value: "Morning", label: "Morning" }, { value: "Evening", label: "Evening" }])}
-                    {field("Branch", "branch", form.branch, (e) => updateForm("branch", e.target.value), "text", true)}
-                    {field("Store Name", "storeName", form.storeName, (e) => updateForm("storeName", e.target.value), "text", true)}
-                    {field("Cashier Name", "cashierName", form.cashierName, (e) => updateForm("cashierName", e.target.value), "text", true)}
+                    {field("Report Time", "reportTime", form.reportTime, (e) => updateForm("reportTime", e.target.value), "time", true)}
+                    {selectField("Shift", form.shift, (e) => updateForm("shift", e.target.value), [{ value: "", label: "Select Shift" }, { value: "Morning", label: "Morning" }, { value: "Evening", label: "Evening" }], true)}
+                    {selectField("Branch", form.branch, (e) => {
+                        const branchName = e.target.value;
+                        const selected = reportOptions.branches.find((item) => item.branchName === branchName);
+                        setPreviousClosing(null);
+                        setForm((prev) => ({
+                            ...prev,
+                            branch: branchName,
+                            storeName: selected?.storeName || "",
+                            cashierId: "",
+                            cashierName: "",
+                            openingCashBalance: "",
+                            openingBalanceSource: "MANUAL",
+                        }));
+                    }, [{ value: "", label: optionsLoading ? "Loading branches..." : "Select Branch" }, ...reportOptions.branches.map((item) => ({ value: item.branchName, label: item.branchName }))], true)}
+                    {selectField("Company / Store Name", form.storeName, (e) => {
+                        setPreviousClosing(null);
+                        setForm((prev) => ({
+                            ...prev,
+                            storeName: e.target.value,
+                            openingCashBalance: "",
+                            openingBalanceSource: "MANUAL",
+                        }));
+                    }, [{ value: "", label: form.branch ? "Select Company / Store" : "Select Branch First" }, ...(reportOptions.storesByBranch[form.branch] || []).map((name) => ({ value: name, label: name }))], true)}
+                    {selectField("Authorized Cashier", form.cashierId, (e) => {
+                        const cashier = reportOptions.cashiers.find((item) => item._id === e.target.value);
+                        setForm((prev) => ({
+                            ...prev,
+                            cashierId: e.target.value,
+                            cashierName: cashier?.name || "",
+                        }));
+                    }, [{ value: "", label: form.branch ? "Select Authorized Cashier" : "Select Branch First" }, ...reportOptions.cashiers.filter((item) => item.branch === form.branch).map((item) => ({ value: item._id, label: `${item.name} (${item.userId})` }))], true)}
+                    {optionsError && <div className="daily-options-error" role="alert">{optionsError}</div>}
+                    {form.branch && !optionsLoading && !reportOptions.cashiers.some((item) => item.branch === form.branch) && <div className="daily-options-note">No active authorized cashier is assigned to this branch. Assign an active STORE_CASHIER, STORE_MANAGER or MANAGER in User Management.</div>}
                 </div>)}
 
                 {section("Opening Cash Balance", "Opening cash is carried forward from the previous approved report when available", <div className="daily-form-grid">
-                    {field("Opening Cash Balance", "openingCashBalance", form.openingCashBalance, (e) => updateForm("openingCashBalance", e.target.value), "number")}
-                    <div className="daily-opening-note">The backend determines whether this is a manual opening balance requiring approval or a previous approved closing balance.</div>
+                    <label className="daily-field"><span>Opening Cash Balance</span><input type="number" min="0" value={form.openingCashBalance} onChange={(e) => updateForm("openingCashBalance", e.target.value)} readOnly={Boolean(previousClosing) || previousClosingLoading} /></label>
+                    <div className="daily-opening-note">{previousClosingLoading ? "Checking previous approved shift/day closing..." : previousClosing ? "Carried forward from the previous approved shift/day; it cannot be edited." : "First opening or an adjustment requires approval."}</div>
                 </div>)}
 
                 {section("Collections / Receipts", "Add individual receipts with their classification and payment mode", <>
                     <div className="daily-form-grid">
-                        {selectField("Classification", receipt.classification, (e) => setReceipt({ ...receipt, classification: e.target.value }), [{ value: "TODAY'S SALE", label: "Today's Sale" }, { value: "OLD_RECOVERY", label: "Old Recovery" }, { value: "CUSTOMER_ADVANCE", label: "Customer Advance" }])}
+                        {selectField("Classification", receipt.classification, (e) => setReceipt({ ...receipt, classification: e.target.value }), [{ value: "TODAYS_SALE", label: "Today's Sale" }, { value: "OLD_RECOVERY", label: "Old Recovery" }, { value: "CUSTOMER_ADVANCE", label: "Customer Advance" }])}
                         {field("Customer Name", "customerName", receipt.customerName, (e) => setReceipt({ ...receipt, customerName: e.target.value }))}
                         {field("Receipt No.", "receiptNo", receipt.receiptNo, (e) => setReceipt({ ...receipt, receiptNo: e.target.value }))}
                         {field("Invoice No.", "invoiceNo", receipt.invoiceNo, (e) => setReceipt({ ...receipt, invoiceNo: e.target.value }))}
@@ -711,8 +791,8 @@ export default function DailyCashReport() {
                 </>)}
 
                 {section("Advance Salary", "Record employee advances and payment mode", <>
-                    <div className="daily-form-grid">{field("Employee Name", "employeeName", advance.employeeName, (e) => setAdvance({ ...advance, employeeName: e.target.value }))}{field("Amount", "amount", advance.amount, (e) => setAdvance({ ...advance, amount: e.target.value }), "number")}{selectField("Payment Mode", advance.paymentMode, (e) => setAdvance({ ...advance, paymentMode: e.target.value }), PAYMENT_MODES.map((v) => ({ value: v, label: v.replaceAll("_", " ") })))}{field("Payment Account", "paymentAccount", advance.paymentAccount, (e) => setAdvance({ ...advance, paymentAccount: e.target.value }))}{field("Reason", "reason", advance.reason, (e) => setAdvance({ ...advance, reason: e.target.value }))}</div>
-                    <button type="button" className="daily-add-btn" onClick={() => addItem("advanceSalary", advance, setAdvance, () => ({ employeeName: "", amount: "", paymentMode: "CASH", paymentAccount: "", reason: "" }))}>+ Add Advance Salary</button>
+                    <div className="daily-form-grid">{selectField("Employee", advance.employeeId, (e) => { const employee = reportOptions.employees.find((item) => item._id === e.target.value); setAdvance({ ...advance, employeeId: e.target.value, employeeName: employee?.name || "" }); }, [{ value: "", label: "Select Active Employee" }, ...reportOptions.employees.map((item) => ({ value: item._id, label: `${item.name} (${item.employeeId})` }))])}{field("Amount", "amount", advance.amount, (e) => setAdvance({ ...advance, amount: e.target.value }), "number")}{selectField("Payment Mode", advance.paymentMode, (e) => setAdvance({ ...advance, paymentMode: e.target.value }), PAYMENT_MODES.map((v) => ({ value: v, label: v.replaceAll("_", " ") })))}{field("Payment Account", "paymentAccount", advance.paymentAccount, (e) => setAdvance({ ...advance, paymentAccount: e.target.value }))}{field("Reason", "reason", advance.reason, (e) => setAdvance({ ...advance, reason: e.target.value }))}</div>
+                    <button type="button" className="daily-add-btn" onClick={() => addItem("advanceSalary", advance, setAdvance, () => ({ employeeId: "", employeeName: "", amount: "", paymentMode: "CASH", paymentAccount: "", reason: "" }))}>+ Add Advance Salary</button>
                     {listRows("advanceSalary", form.advanceSalary, (item) => <span>{item.employeeName} · {item.paymentMode} · {money(item.amount)} · {item.reason}</span>)}
                 </>)}
 
@@ -753,6 +833,15 @@ export default function DailyCashReport() {
                     <div className="daily-form-grid">{field("Return No.", "returnNo", salesReturn.returnNo, (e) => setSalesReturn({ ...salesReturn, returnNo: e.target.value }))}{field("Invoice No.", "invoiceNo", salesReturn.invoiceNo, (e) => setSalesReturn({ ...salesReturn, invoiceNo: e.target.value }))}{field("Customer Name", "customerName", salesReturn.customerName, (e) => setSalesReturn({ ...salesReturn, customerName: e.target.value }))}{field("Amount", "amount", salesReturn.amount, (e) => setSalesReturn({ ...salesReturn, amount: e.target.value }), "number")}{selectField("Refund Mode", salesReturn.refundMode, (e) => setSalesReturn({ ...salesReturn, refundMode: e.target.value }), PAYMENT_MODES.map((v) => ({ value: v, label: v.replaceAll("_", " ") })))}{field("Reference No.", "referenceNo", salesReturn.referenceNo, (e) => setSalesReturn({ ...salesReturn, referenceNo: e.target.value }))}{field("Remarks", "remarks", salesReturn.remarks, (e) => setSalesReturn({ ...salesReturn, remarks: e.target.value }))}</div>
                     <button type="button" className="daily-add-btn" onClick={() => addItem("salesReturns", salesReturn, setSalesReturn, () => ({ returnNo: "", invoiceNo: "", customerName: "", amount: "", refundMode: "CASH", referenceNo: "", remarks: "" }))}>+ Add Sales Return</button>
                     {listRows("salesReturns", form.salesReturns, (item) => <span>{item.returnNo} · {item.customerName} · {item.refundMode} · {money(item.amount)}</span>)}
+                </>)}
+
+                {section("Bank / Digital Settlement Summary", "UPI, card and net banking are tracked separately and never added to closing cash", <>
+                    <div className="closing-summary-list">
+                        {digitalSettlementTotals.map((item) => <div className="closing-summary-row" key={item.mode}><span>{item.mode.replaceAll("_", " ")} · Receipts / Payments / Net</span><strong>{money(item.receipts)} / {money(item.payments)} / {money(item.net)}</strong></div>)}
+                        <div className="closing-summary-divider" />
+                        <div className="closing-summary-row total"><span>Total Digital Receipts</span><strong>{money(digitalSettlementTotals.reduce((sum, item) => sum + item.receipts, 0))}</strong></div>
+                        <div className="closing-summary-row total"><span>Net Digital Settlement</span><strong>{money(digitalSettlementTotals.reduce((sum, item) => sum + item.net, 0))}</strong></div>
+                    </div>
                 </>)}
 
                 {section("Closing Cash Summary", "Cash only; digital receipts and payments are settled separately", <div className="closing-summary-list">
@@ -847,7 +936,7 @@ export default function DailyCashReport() {
                             {report.status === "SUBMITTED" && ["APPROVED", "NOT_REQUIRED"].includes(report.openingBalanceStatus) && <><button type="button" onClick={() => runApproval("approve", "Daily cash report approved.")}><CheckCircle2 size={14} /> Approve Report</button><button type="button" className="reject" onClick={() => runApproval("reject", "Daily cash report rejected.", true)}><XCircle size={14} /> Reject Report</button></>}
                         </div>}
                     </>}</section>
-                    <section className="daily-card recent-reports-card"><div className="daily-card-header"><div><h2>Recent Daily Reports</h2></div></div>{recentReports.length ? <div className="recent-reports-list">{recentReports.map((item) => <div className="recent-report-item" key={item._id}><div className="recent-report-icon"><CalendarDays size={15} /></div><div className="recent-report-info"><div className="recent-report-date">{new Date(item.reportDate).toLocaleDateString("en-IN")}</div><div className="recent-report-cashier">{item.cashierName || "—"}</div><div className={`recent-report-status ${(item.status || "").toLowerCase()}`}>{statusLabel(item.status)}</div></div><div className="recent-report-amount">{money(item.closingBalance)}</div></div>)}</div> : <div className="recent-reports-empty">{summaryLoading ? "Loading reports..." : "No recent daily reports"}</div>}</section>
+                    <section className="daily-card recent-reports-card"><div className="daily-card-header"><div><h2>Recent Daily Reports</h2></div></div>{recentReports.length ? <div className="recent-reports-list">{recentReports.map((item) => <div className="recent-report-item" key={item._id}><div className="recent-report-icon"><CalendarDays size={15} /></div><div className="recent-report-info"><div className="recent-report-date">{new Date(item.reportDate).toLocaleDateString("en-IN")}</div><div className="recent-report-cashier">{item.branch || "—"} · {item.storeName || "—"}</div><div className={`recent-report-status ${(item.status || "").toLowerCase()}`}>{statusLabel(item.status)} · {item.cashierName || "—"}</div></div><div className="recent-report-amount">{money(item.closingBalance)}<button type="button" className="daily-report-download" aria-label={`Download report for ${item.branch || "branch"}`} onClick={() => downloadDailyCashReportPDF(item)}><FileDown size={14} /></button></div></div>)}</div> : <div className="recent-reports-empty">{summaryLoading ? "Loading reports..." : "No recent daily reports"}</div>}</section>
                     <section className="daily-summary-card"><h2>Cash Calculation</h2><div className="summary-item"><span>Cash receipts</span><strong>{money(totals.cashReceipts)}</strong></div><div className="summary-item"><span>Digital receipts</span><strong>{money(Math.max(0, totals.receipts - totals.cashReceipts))}</strong></div><div className="summary-item"><span>Cash transfers in</span><strong>{money(totals.transfersIn)}</strong></div><div className="summary-item expense"><span>Cash outflows</span><strong>{money(totals.expensesCash + totals.advanceCash + totals.purchaseCash + totals.transfersOut + totals.returnsCash)}</strong></div><div className="summary-item closing"><span>Expected closing</span><strong>{money(totals.closing)}</strong></div></section>
                 </aside></div>
         </form>

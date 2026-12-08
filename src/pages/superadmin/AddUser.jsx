@@ -43,6 +43,7 @@ const AddUser = () => {
   const [showBranchCreator, setShowBranchCreator] = useState(false);
   const [showTerritoryCreator, setShowTerritoryCreator] = useState(false);
   const [newBranchName, setNewBranchName] = useState("");
+  const [newBranchStoreName, setNewBranchStoreName] = useState("");
   const [newTerritoryName, setNewTerritoryName] = useState("");
   const [savingWorkOption, setSavingWorkOption] = useState("");
   const [workOptionError, setWorkOptionError] = useState("");
@@ -413,6 +414,7 @@ const AddUser = () => {
 
   const handleCreateBranch = async () => {
     const branchName = newBranchName.trim();
+    const storeName = newBranchStoreName.trim();
 
     if (!branchName) {
       setWorkOptionError("Please enter a branch name.");
@@ -426,6 +428,7 @@ const AddUser = () => {
     if (existingBranch) {
       setFormData((prev) => ({ ...prev, branch: existingBranch.branchName }));
       setNewBranchName("");
+      setNewBranchStoreName("");
       setShowBranchCreator(false);
       setWorkOptionError("");
       return;
@@ -441,7 +444,7 @@ const AddUser = () => {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ branchName }),
+        body: JSON.stringify({ branchName, storeName }),
       });
       const data = await response.json();
 
@@ -456,6 +459,7 @@ const AddUser = () => {
       );
       setFormData((prev) => ({ ...prev, branch: data.branch.branchName }));
       setNewBranchName("");
+      setNewBranchStoreName("");
       setShowBranchCreator(false);
     } catch (error) {
       console.error("Create branch error:", error);
@@ -1134,6 +1138,13 @@ const AddUser = () => {
                             handleCreateBranch();
                           }
                         }}
+                      />
+                      <input
+                        type="text"
+                        aria-label="Company or store name"
+                        placeholder="Company / store name (optional)"
+                        value={newBranchStoreName}
+                        onChange={(e) => setNewBranchStoreName(e.target.value)}
                       />
                       <button
                         type="button"

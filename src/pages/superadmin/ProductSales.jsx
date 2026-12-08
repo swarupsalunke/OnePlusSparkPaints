@@ -4,13 +4,16 @@ import "../../css/superadmin/productsales.css";
 const ProductSales = () => {
     const [loadingSales, setLoadingSales] = useState(false);
     const [apiSalesData, setApiSalesData] = useState([]);
+    const [averageProductRates, setAverageProductRates] = useState([]);
+    const [categoryRates, setCategoryRates] = useState([]);
+    const [tallyConnected, setTallyConnected] = useState(false);
 
     const fetchProductSales = async () => {
         try {
             setLoadingSales(true);
 
             const response = await fetch(
-                "http://localhost:5000/api/product-sales"
+                "https://oneplussparkpaintsserver.onrender.com/api/product-sales"
             );
 
             const result = await response.json();
@@ -24,6 +27,9 @@ const ProductSales = () => {
             setApiSalesData(
                 Array.isArray(result.data) ? result.data : []
             );
+            setAverageProductRates(Array.isArray(result.averageProductRates) ? result.averageProductRates : []);
+            setCategoryRates(Array.isArray(result.categoryRates) ? result.categoryRates : []);
+            setTallyConnected(Boolean(result.tallyConnected));
 
             console.log("Product Sales API Data:", result.data);
 
@@ -56,6 +62,61 @@ const ProductSales = () => {
                         <h3>Product Sales</h3>
                         <p>Fetch sales voucher data directly from Tally</p>
                     </div>
+
+                    {(averageProductRates.length > 0 || categoryRates.length > 0) && (
+                        <div className="product-sales-details">
+                            <div className="product-sales-details-header">
+                                <h3>Average Product Rates</h3>
+                                <span>{tallyConnected ? "Tally Connected" : "Sample Data"}</span>
+                            </div>
+
+                            {categoryRates.map((category) => (
+                                <div className="product-sales-voucher" key={category.category}>
+                                    <div className="product-sales-summary">
+                                        <div>
+                                            <label>Category</label>
+                                            <strong>{category.category}</strong>
+                                        </div>
+                                        <div>
+                                            <label>Category Average Rate</label>
+                                            <strong>₹{Number(category.averageRate || 0).toFixed(2)}</strong>
+                                        </div>
+                                        <div>
+                                            <label>Quantity</label>
+                                            <strong>{Number(category.totalQuantity || 0).toLocaleString("en-IN")}</strong>
+                                        </div>
+                                        <div>
+                                            <label>Amount</label>
+                                            <strong>₹{Number(category.totalAmount || 0).toLocaleString("en-IN")}</strong>
+                                        </div>
+                                    </div>
+
+                                    <div className="product-sales-table-wrapper">
+                                        <table className="product-sales-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Product</th>
+                                                    <th>Average Rate</th>
+                                                    <th>Quantity</th>
+                                                    <th>Amount</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {category.products.map((product) => (
+                                                    <tr key={product.productName}>
+                                                        <td>{product.productName}</td>
+                                                        <td>₹{Number(product.averageRate || 0).toFixed(2)}</td>
+                                                        <td>{Number(product.totalQuantity || 0).toLocaleString("en-IN")}</td>
+                                                        <td>₹{Number(product.totalAmount || 0).toLocaleString("en-IN")}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
 
                     <button
                         type="button"

@@ -22,6 +22,8 @@ const PainterRedeemRewards = () => {
   const [amount, setAmount] = useState("");
   const [payoutAccount, setPayoutAccount] = useState("");
   const [remarks, setRemarks] = useState("");
+  const [kycStatus, setKycStatus] = useState("NOT_SUBMITTED");
+  const [payoutEligible, setPayoutEligible] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -56,6 +58,8 @@ const PainterRedeemRewards = () => {
         cashRewards:
           data.wallet?.cashRewards || 0,
       });
+      setKycStatus(data.kycStatus || "NOT_SUBMITTED");
+      setPayoutEligible(data.payoutEligible === true);
     } catch (err) {
       console.error("Redeem Rewards Error:", err);
 
@@ -95,6 +99,13 @@ const PainterRedeemRewards = () => {
 
   const handleContinue = async (e) => {
     e.preventDefault();
+
+    if (!payoutEligible) {
+      toast.error(
+        "Payout is available only after KYC approval."
+      );
+      return;
+    }
 
     const requestedAmount = Number(amount);
 
@@ -198,6 +209,22 @@ const PainterRedeemRewards = () => {
             </p>
           </div>
         </div>
+
+        {!payoutEligible && (
+          <div
+            className="painter-redeem-card"
+            style={{
+              borderLeft: "4px solid #e67e22",
+              color: "#7a4a00",
+            }}
+          >
+            <strong>Payout currently unavailable</strong>
+            <p style={{ margin: "6px 0 0" }}>
+              Account is active. Payout is available only after KYC approval.
+              Current KYC status: {kycStatus.replaceAll("_", " ")}
+            </p>
+          </div>
+        )}
 
         {/* REWARD TYPE */}
         <div className="painter-redeem-card">
@@ -375,7 +402,7 @@ const PainterRedeemRewards = () => {
             <button
               type="submit"
               className="painter-redeem-submit-btn"
-              disabled={submitting}
+              disabled={submitting || !payoutEligible}
             >
               {submitting
                 ? "Submitting..."

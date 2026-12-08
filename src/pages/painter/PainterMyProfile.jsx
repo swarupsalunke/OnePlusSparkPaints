@@ -134,7 +134,15 @@ const PainterMyProfile = () => {
               }`}
             >
               <ShieldCheck size={15} />
-              KYC {profile.kycStatus || "-"}
+              KYC {(profile.kycStatus || "NOT_SUBMITTED").replaceAll("_", " ")}
+            </span>
+
+            <span className="painter-profile-tier">
+              Account: {profile.accountStatus || "ACTIVE"}
+            </span>
+
+            <span className="painter-profile-tier">
+              Payout: {profile.payoutEligible ? "Eligible" : "Pending KYC approval"}
             </span>
           </div>
         </div>

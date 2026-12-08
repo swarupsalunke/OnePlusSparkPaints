@@ -32,16 +32,20 @@ const PriceManagement = () => {
     companies: [],
   });
   const [productAttributesError, setProductAttributesError] = useState("");
+  const [tallyProducts, setTallyProducts] = useState([]);
+  const [productSearch, setProductSearch] = useState("");
 
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
   const [stats, setStats] = useState({
     totalProducts: 0,
-    priceLists: 0,
-    updatedToday: 0,
-    priceChanges: 0,
-    averageDiscount: 0,
+    pricedProducts: 0,
+    missingPrices: 0,
+    effectivePriceLists: 0,
+    pendingApprovals: 0,
+    scheduledRevisions: 0,
+    expiringOffers: 0,
   });
 
 
@@ -67,6 +71,22 @@ const PriceManagement = () => {
     useState(null);
 
   const [priceForm, setPriceForm] = useState({
+    listName: "",
+    listCode: "",
+    company: "",
+    priceType: "",
+    customerScope: "ALL_ELIGIBLE",
+    customerGroup: "",
+    customerIds: [],
+    locationScope: "ALL_LOCATIONS",
+    locations: [],
+    effectiveFrom: "",
+    effectiveTo: "",
+    revisionReason: "",
+    copyFromId: "",
+    productId: "",
+    tallyStockItemId: "",
+    baseVariant: "",
     productName: "",
     sku: "",
     barcode: "",
@@ -74,14 +94,21 @@ const PriceManagement = () => {
     brand: "",
     packingSize: "",
     basePrice: "",
+    packMrp: "",
+    listRate: "",
+    taxBasis: "GST_EXCLUSIVE",
     gstPercent: "",
     discountPercent: "",
+    discountAmount: "",
     discountPrice: "",
+    fixedPriceMode: false,
+    fixedPrice: "",
     effectiveDate: "",
     priceListType: [],
   });
   const [priceListMenuOpen, setPriceListMenuOpen] = useState(false);
   const [priceListError, setPriceListError] = useState("");
+  const [priceSubmitAction, setPriceSubmitAction] = useState("DRAFT");
 
 
   // SELECTED PRODUCTS
@@ -254,6 +281,34 @@ const PriceManagement = () => {
     endIndex
   );
 
+  const priceCalculation = useMemo(() => {
+    const listRate = Number(priceForm.listRate || priceForm.basePrice || 0);
+    const gstPercent = Number(priceForm.gstPercent || 0);
+    let discountAmount = Number(priceForm.fixedPriceMode
+      ? Math.max(0, listRate - Number(priceForm.fixedPrice || 0))
+      : priceForm.discountAmount !== ""
+        ? priceForm.discountAmount
+        : listRate * Number(priceForm.discountPercent || 0) / 100);
+    discountAmount = Math.min(Math.max(discountAmount, 0), listRate);
+    const discountPercent = listRate > 0 ? (discountAmount / listRate) * 100 : 0;
+    const netTaxableRate = priceForm.taxBasis === "GST_INCLUSIVE"
+      ? (listRate - discountAmount) / (1 + gstPercent / 100)
+      : listRate - discountAmount;
+    const gstAmount = priceForm.taxBasis === "GST_INCLUSIVE"
+      ? (listRate - discountAmount) - netTaxableRate
+      : netTaxableRate * gstPercent / 100;
+    const finalPayable = priceForm.taxBasis === "GST_INCLUSIVE"
+      ? listRate - discountAmount
+      : netTaxableRate + gstAmount;
+    return {
+      discountAmount,
+      discountPercent,
+      netTaxableRate,
+      gstAmount,
+      finalPayable,
+    };
+  }, [priceForm]);
+
 
   // FETCH PRICE STATISTICS
 
@@ -269,25 +324,13 @@ const PriceManagement = () => {
 
       if (response.data?.success) {
         setStats({
-          totalProducts:
-            response.data.stats
-              ?.totalProducts || 0,
-
-          priceLists:
-            response.data.stats
-              ?.priceLists || 0,
-
-          updatedToday:
-            response.data.stats
-              ?.updatedToday || 0,
-
-          priceChanges:
-            response.data.stats
-              ?.priceChanges || 0,
-
-          averageDiscount:
-            response.data.stats
-              ?.averageDiscount || 0,
+          totalProducts: response.data.stats?.totalProducts ?? 0,
+          pricedProducts: response.data.stats?.pricedProducts ?? 0,
+          missingPrices: response.data.stats?.missingPrices ?? 0,
+          effectivePriceLists: response.data.stats?.effectivePriceLists ?? 0,
+          pendingApprovals: response.data.stats?.pendingApprovals ?? 0,
+          scheduledRevisions: response.data.stats?.scheduledRevisions ?? 0,
+          expiringOffers: response.data.stats?.expiringOffers ?? 0,
         });
       } else {
         setStatsError(
@@ -559,9 +602,30 @@ const PriceManagement = () => {
 
   const handleCreatePrice = () => {
     fetchProductAttributes();
+    axios.get(`${API_BASE_URL}/products`, getAuthConfig())
+      .then((response) => {
+        setTallyProducts(Array.isArray(response.data?.products) ? response.data.products : []);
+      })
+      .catch(() => setTallyProducts([]));
     setEditingPrice(null);
 
     setPriceForm({
+      listName: "",
+      listCode: "",
+      company: "",
+      priceType: "",
+      customerScope: "ALL_ELIGIBLE",
+      customerGroup: "",
+      customerIds: [],
+      locationScope: "ALL_LOCATIONS",
+      locations: [],
+      effectiveFrom: "",
+      effectiveTo: "",
+      revisionReason: "",
+      copyFromId: "",
+      productId: "",
+      tallyStockItemId: "",
+      baseVariant: "",
       productName: "",
       sku: "",
       barcode: "",
@@ -569,9 +633,15 @@ const PriceManagement = () => {
       brand: "",
       packingSize: "",
       basePrice: "",
+      packMrp: "",
+      listRate: "",
+      taxBasis: "GST_EXCLUSIVE",
       gstPercent: "",
       discountPercent: "",
+      discountAmount: "",
       discountPrice: "",
+      fixedPriceMode: false,
+      fixedPrice: "",
       effectiveDate: "",
       priceListType: [],
     });
@@ -590,6 +660,24 @@ const PriceManagement = () => {
     }));
   };
 
+  const selectTallyProduct = (product) => {
+    setPriceForm((prev) => ({
+      ...prev,
+      productId: product._id || "",
+      tallyStockItemId: product._id || product.sku || "",
+      productName: product.productName || "",
+      sku: product.sku || "",
+      barcode: product.barcode || "",
+      category: product.category || "",
+      brand: product.brand || "",
+      packingSize: product.packingSize || "",
+      packMrp: product.mrp ?? prev.packMrp,
+      basePrice: product.mrp ?? prev.basePrice,
+      gstPercent: prev.gstPercent,
+    }));
+    setProductSearch(product.productName || "");
+  };
+
   const togglePriceListType = (value) => {
     setPriceForm((previous) => ({
       ...previous,
@@ -603,7 +691,7 @@ const PriceManagement = () => {
   const handleSubmitPrice = async (e) => {
     e.preventDefault();
 
-    if (!priceForm.priceListType.length) {
+    if (!priceForm.priceType && !priceForm.priceListType.length) {
       setPriceListError("Select at least one price list.");
       return;
     }
@@ -611,14 +699,19 @@ const PriceManagement = () => {
     try {
       const payload = {
         ...priceForm,
-        basePrice: Number(priceForm.basePrice),
+        action: priceSubmitAction,
+        priceListType: priceForm.priceType ? [priceForm.priceType] : priceForm.priceListType,
+        basePrice: Number(priceForm.packMrp || priceForm.basePrice || 0),
+        packMrp: Number(priceForm.packMrp || priceForm.basePrice || 0),
+        listRate: Number(priceForm.listRate || priceForm.basePrice || 0),
         gstPercent: Number(priceForm.gstPercent || 0),
         discountPercent: Number(
           priceForm.discountPercent || 0
         ),
-        discountPrice: Number(
-          priceForm.discountPrice
-        ),
+        discountAmount: priceForm.discountAmount === "" ? undefined : Number(priceForm.discountAmount),
+        fixedPrice: priceForm.fixedPriceMode ? priceForm.fixedPrice : undefined,
+        discountPrice: Number(priceForm.discountPrice || 0),
+        effectiveDate: priceForm.effectiveFrom || priceForm.effectiveDate,
       };
 
       let response;
@@ -663,6 +756,26 @@ const PriceManagement = () => {
     setEditingPrice(price);
 
     setPriceForm({
+      listName: price.listName || "",
+      listCode: price.listCode || "",
+      company: price.company || "",
+      priceType: price.priceType || price.priceListType?.[0] || "",
+      customerScope: price.customerScope || "ALL_ELIGIBLE",
+      customerGroup: price.customerGroup || "",
+      customerIds: price.customerIds || [],
+      locationScope: price.locationScope || "ALL_LOCATIONS",
+      locations: price.locations || [],
+      effectiveFrom: price.effectiveFrom
+        ? new Date(price.effectiveFrom).toISOString().slice(0, 16)
+        : price.effectiveDate
+          ? new Date(price.effectiveDate).toISOString().slice(0, 10)
+          : "",
+      effectiveTo: price.effectiveTo ? new Date(price.effectiveTo).toISOString().slice(0, 16) : "",
+      revisionReason: price.revisionReason || "",
+      copyFromId: "",
+      productId: price.productId || "",
+      tallyStockItemId: price.tallyStockItemId || "",
+      baseVariant: price.baseVariant || "",
       productName: price.productName || "",
       sku: price.sku || "",
       barcode: price.barcode || "",
@@ -670,11 +783,17 @@ const PriceManagement = () => {
       brand: price.brand || "",
       packingSize: price.packingSize || "",
       basePrice: price.basePrice ?? "",
+      packMrp: price.packMrp ?? price.basePrice ?? "",
+      listRate: price.listRate ?? price.basePrice ?? "",
+      taxBasis: price.taxBasis || "GST_EXCLUSIVE",
       gstPercent: price.gstPercent ?? "",
       discountPercent:
         price.discountPercent ?? "",
+      discountAmount: price.discountAmount ?? "",
       discountPrice:
         price.discountPrice ?? "",
+      fixedPriceMode: Boolean(price.fixedPriceMode),
+      fixedPrice: price.fixedPriceMode ? price.finalPayable ?? "" : "",
       effectiveDate: price.effectiveDate
         ? new Date(price.effectiveDate)
           .toISOString()
@@ -918,153 +1037,28 @@ const PriceManagement = () => {
       {/*                STATISTICS CARDS            */}
 
       <div className="price-stats-grid">
-
-        {/* TOTAL PRODUCTS */}
-
-        <div className="price-stat-card">
-
-          <div className="price-stat-icon blue">
-            ◇
+        {[
+          ["Effective Price Lists", "effectivePriceLists", "blue", "Currently applicable"],
+          ["Pending Approvals", "pendingApprovals", "purple", "Awaiting checker"],
+          ["Scheduled Revisions", "scheduledRevisions", "green", "Future effective dates"],
+          ["Expiring Offers", "expiringOffers", "orange", "Within 30 days"],
+          ["Missing Prices", "missingPrices", "pink", "Eligible Tally items"],
+        ].map(([label, key, color, detail]) => (
+          <div className="price-stat-card" key={key}>
+            <div className={`price-stat-icon ${color}`}>◊</div>
+            <div className="price-stat-content">
+              <span className="price-stat-label">{label}</span>
+              <strong>
+                {statsLoading
+                  ? "..."
+                  : statsError
+                    ? "Unavailable"
+                    : Number(stats[key] || 0).toLocaleString("en-IN")}
+              </strong>
+              <small>{statsError ? <button type="button" onClick={fetchPriceStats}>Retry</button> : detail}</small>
+            </div>
           </div>
-
-          <div className="price-stat-content">
-
-            <span className="price-stat-label">
-              Total Products
-            </span>
-
-            <strong>
-              {statsLoading
-                ? "..."
-                : stats.totalProducts.toLocaleString(
-                  "en-IN"
-                )}
-            </strong>
-
-            <small>
-              All active products
-            </small>
-
-          </div>
-
-        </div>
-
-
-        {/* PRICE LISTS */}
-
-        <div className="price-stat-card">
-
-          <div className="price-stat-icon purple">
-            ♙
-          </div>
-
-          <div className="price-stat-content">
-
-            <span className="price-stat-label">
-              Price Lists
-            </span>
-
-            <strong>
-              {statsLoading
-                ? "..."
-                : stats.priceLists}
-            </strong>
-
-            <small>
-              Active price lists
-            </small>
-
-          </div>
-
-        </div>
-
-
-        {/* UPDATED TODAY */}
-
-        <div className="price-stat-card">
-
-          <div className="price-stat-icon green">
-            ▦
-          </div>
-
-          <div className="price-stat-content">
-
-            <span className="price-stat-label">
-              Updated Today
-            </span>
-
-            <strong>
-              {statsLoading
-                ? "..."
-                : stats.updatedToday}
-            </strong>
-
-            <small>
-              Products price updated
-            </small>
-
-          </div>
-
-        </div>
-
-
-        {/* PRICE CHANGES */}
-
-        <div className="price-stat-card">
-
-          <div className="price-stat-icon orange">
-            ▧
-          </div>
-
-          <div className="price-stat-content">
-
-            <span className="price-stat-label">
-              Price Changes <br></br>(This Month)
-            </span>
-
-            <strong>
-              {statsLoading
-                ? "..."
-                : stats.priceChanges}
-            </strong>
-
-            <small className="price-stat-growth">
-              Price revisions <br></br>this month
-            </small>
-
-          </div>
-
-        </div>
-
-
-        {/* AVERAGE DISCOUNT */}
-
-        <div className="price-stat-card">
-
-          <div className="price-stat-icon pink">
-            ♢
-          </div>
-
-          <div className="price-stat-content">
-
-            <span className="price-stat-label">
-              Average Discount
-            </span>
-
-            <strong>
-              {statsLoading
-                ? "..."
-                : `${stats.averageDiscount}%`}
-            </strong>
-
-            <small>
-              Across approved prices
-            </small>
-
-          </div>
-
-        </div>
-
+        ))}
       </div>
 
 
@@ -1920,6 +1914,65 @@ const PriceManagement = () => {
               onSubmit={handleSubmitPrice}
             >
 
+              {/* LIST DETAILS */}
+
+              <div className="price-form-section">
+                <h3>List Details</h3>
+                <div className="price-form-grid">
+                  <div className="price-form-group">
+                    <label>Price List Name <span>*</span></label>
+                    <input name="listName" value={priceForm.listName} onChange={handlePriceFormChange} required />
+                  </div>
+                  <div className="price-form-group">
+                    <label>Price List Code</label>
+                    <input name="listCode" value={priceForm.listCode} onChange={handlePriceFormChange} placeholder="Auto-generated if blank" />
+                  </div>
+                  <div className="price-form-group">
+                    <label>Company <span>*</span></label>
+                    <select name="company" value={priceForm.company} onChange={handlePriceFormChange} required>
+                      <option value="">Select company</option>
+                      {productAttributes.companies.map((company) => <option key={company} value={company}>{company}</option>)}
+                    </select>
+                  </div>
+                  <div className="price-form-group">
+                    <label>Price Type <span>*</span></label>
+                    <select name="priceType" value={priceForm.priceType} onChange={handlePriceFormChange} required>
+                      <option value="">Select price type</option>
+                      {priceListOptions.filter((option) => option.value).map((option) => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="price-form-group">
+                    <label>Customer Scope <span>*</span></label>
+                    <select name="customerScope" value={priceForm.customerScope} onChange={handlePriceFormChange}>
+                      <option value="ALL_ELIGIBLE">All Eligible</option>
+                      <option value="CUSTOMER_GROUP">Customer Group</option>
+                      <option value="SELECTED_CUSTOMERS">Selected Customers</option>
+                    </select>
+                  </div>
+                  <div className="price-form-group">
+                    <label>Location Scope</label>
+                    <select name="locationScope" value={priceForm.locationScope} onChange={handlePriceFormChange}>
+                      <option value="ALL_LOCATIONS">All Locations</option>
+                      <option value="SELECTED_LOCATIONS">Selected Branch/Territory</option>
+                    </select>
+                  </div>
+                  <div className="price-form-group">
+                    <label>Effective From <span>*</span></label>
+                    <input type="datetime-local" name="effectiveFrom" value={priceForm.effectiveFrom} onChange={handlePriceFormChange} required />
+                  </div>
+                  <div className="price-form-group">
+                    <label>Effective To</label>
+                    <input type="datetime-local" name="effectiveTo" value={priceForm.effectiveTo} onChange={handlePriceFormChange} />
+                  </div>
+                  <div className="price-form-group price-form-group-wide">
+                    <label>Revision Reason <span>*</span></label>
+                    <input name="revisionReason" value={priceForm.revisionReason} onChange={handlePriceFormChange} required placeholder="Reason for changing prices" />
+                  </div>
+                </div>
+              </div>
+
               {/* PRODUCT INFORMATION */}
 
               <div className="price-form-section">
@@ -1940,13 +1993,26 @@ const PriceManagement = () => {
                     </label>
 
                     <input
-                      type="text"
-                      name="productName"
-                      value={priceForm.productName}
-                      onChange={handlePriceFormChange}
-                      placeholder="Enter product name"
+                      type="search"
+                      name="productSearch"
+                      value={productSearch}
+                      onChange={(event) => setProductSearch(event.target.value)}
+                      placeholder="Search approved Tally-linked stock items"
                       required
                     />
+                    {productSearch && (
+                      <div className="price-product-search-results">
+                        {tallyProducts
+                          .filter((product) => `${product.productName || ""} ${product.sku || ""} ${product.barcode || ""}`.toLowerCase().includes(productSearch.toLowerCase()))
+                          .slice(0, 8)
+                          .map((product) => (
+                            <button type="button" key={product._id} onClick={() => selectTallyProduct(product)}>
+                              <strong>{product.productName}</strong>
+                              <span>{product.sku} · {product.packingSize}</span>
+                            </button>
+                          ))}
+                      </div>
+                    )}
 
                   </div>
 
@@ -1965,7 +2031,7 @@ const PriceManagement = () => {
                       name="sku"
                       value={priceForm.sku}
                       onChange={handlePriceFormChange}
-                      placeholder="Enter SKU"
+                      readOnly
                       required
                     />
 
@@ -1985,7 +2051,7 @@ const PriceManagement = () => {
                       name="barcode"
                       value={priceForm.barcode}
                       onChange={handlePriceFormChange}
-                      placeholder="Enter barcode"
+                      readOnly
                     />
 
                   </div>
@@ -2004,6 +2070,7 @@ const PriceManagement = () => {
                       name="category"
                       value={priceForm.category}
                       onChange={handlePriceFormChange}
+                      disabled
                       required
                     >
                       <option value="">Select category</option>
@@ -2030,6 +2097,7 @@ const PriceManagement = () => {
                       name="brand"
                       value={priceForm.brand}
                       onChange={handlePriceFormChange}
+                      disabled
                       required
                     >
                       <option value="">Select brand</option>
@@ -2064,7 +2132,7 @@ const PriceManagement = () => {
                       name="packingSize"
                       value={priceForm.packingSize}
                       onChange={handlePriceFormChange}
-                      placeholder="e.g. 1 Litre"
+                      readOnly
                       required
                     />
 
@@ -2089,14 +2157,14 @@ const PriceManagement = () => {
 
                   <div className="price-form-group">
                     <label>
-                      Base Price (MRP)
+                      Pack MRP
                       <span>*</span>
                     </label>
 
                     <input
                       type="number"
-                      name="basePrice"
-                      value={priceForm.basePrice}
+                      name="packMrp"
+                      value={priceForm.packMrp}
                       onChange={(e) => {
                         const value = e.target.value;
 
@@ -2110,6 +2178,19 @@ const PriceManagement = () => {
                       step="0.01"
                       required
                     />
+                  </div>
+
+                  <div className="price-form-group">
+                    <label>List Rate <span>*</span></label>
+                    <input type="number" name="listRate" value={priceForm.listRate} onChange={handlePriceFormChange} min="0" step="0.01" required />
+                  </div>
+
+                  <div className="price-form-group">
+                    <label>Tax Basis <span>*</span></label>
+                    <select name="taxBasis" value={priceForm.taxBasis} onChange={handlePriceFormChange}>
+                      <option value="GST_EXCLUSIVE">GST Exclusive</option>
+                      <option value="GST_INCLUSIVE">GST Inclusive</option>
+                    </select>
                   </div>
 
                   {/* GST */}
@@ -2161,7 +2242,11 @@ const PriceManagement = () => {
                           /^\d*(\.\d{0,2})?$/.test(value) &&
                           (value === "" || Number(value) <= 100)
                         ) {
-                          handlePriceFormChange(e);
+                          setPriceForm((prev) => ({
+                            ...prev,
+                            discountPercent: value,
+                            discountAmount: "",
+                          }));
                         }
                       }}
                       placeholder="0"
@@ -2177,21 +2262,53 @@ const PriceManagement = () => {
                   <div className="price-form-group">
 
                     <label>
-                      Discount Price
-                      <span>*</span>
+                      Discount Amount
                     </label>
 
                     <input
                       type="number"
-                      name="discountPrice"
-                      value={priceForm.discountPrice}
-                      onChange={handlePriceFormChange}
-                      placeholder="Enter discount price"
+                      name="discountAmount"
+                      value={priceForm.discountAmount}
+                      onChange={(e) => setPriceForm((prev) => ({ ...prev, discountAmount: e.target.value, discountPercent: "" }))}
+                      placeholder="Calculated from discount"
                       min="0"
                       step="0.01"
-                      required
                     />
 
+                  </div>
+
+                  <div className="price-form-group">
+                    <label>Fixed Final Rate Mode</label>
+                    <select
+                      name="fixedPriceMode"
+                      value={priceForm.fixedPriceMode ? "FIXED" : "DISCOUNT"}
+                      onChange={(e) => setPriceForm((prev) => ({ ...prev, fixedPriceMode: e.target.value === "FIXED" }))}
+                    >
+                      <option value="DISCOUNT">Discount mode</option>
+                      <option value="FIXED">Fixed final rate</option>
+                    </select>
+                  </div>
+
+                  {priceForm.fixedPriceMode && (
+                    <div className="price-form-group">
+                      <label>Fixed Final Rate <span>*</span></label>
+                      <input type="number" name="fixedPrice" value={priceForm.fixedPrice} onChange={handlePriceFormChange} min="0" step="0.01" required />
+                    </div>
+                  )}
+
+                  <div className="price-form-group">
+                    <label>Net Taxable Rate</label>
+                    <input value={priceCalculation.netTaxableRate.toFixed(2)} readOnly />
+                  </div>
+
+                  <div className="price-form-group">
+                    <label>GST Amount</label>
+                    <input value={priceCalculation.gstAmount.toFixed(2)} readOnly />
+                  </div>
+
+                  <div className="price-form-group">
+                    <label>Final Payable per Pack</label>
+                    <input className="price-final-payable" value={priceCalculation.finalPayable.toFixed(2)} readOnly />
                   </div>
 
 
@@ -2297,12 +2414,29 @@ const PriceManagement = () => {
                 </button>
 
                 <button
+                  type="button"
+                  className="price-modal-cancel"
+                  onClick={() => window.alert(
+                    `Preview: ${priceForm.productName || "No product selected"} · Final payable ₹${priceCalculation.finalPayable.toFixed(2)}`
+                  )}
+                >
+                  Preview Changes
+                </button>
+
+                <button
                   type="submit"
+                  onClick={() => setPriceSubmitAction("DRAFT")}
                   className="price-modal-submit"
                 >
-                  {editingPrice
-                    ? "Update Price List"
-                    : "Create Price List"}
+                  Save Draft
+                </button>
+
+                <button
+                  type="submit"
+                  onClick={() => setPriceSubmitAction("SUBMIT")}
+                  className="price-modal-submit"
+                >
+                  Submit for Approval
                 </button>
 
               </div>

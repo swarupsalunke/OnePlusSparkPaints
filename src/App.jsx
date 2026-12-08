@@ -48,6 +48,8 @@ import HelpSupport from "./pages/superadmin/HelpSupport";
 import SupplierVendorManagement from "./pages/superadmin/SupplierVendorManagement";
 import InternalCommunication from "./pages/superadmin/InternalCommunication";
 import ProductSales from "./pages/superadmin/ProductSales";
+import ProductionDashboard from "./pages/superadmin/ProductionDashboard";
+import AccountantDashboard from "./pages/superadmin/AccountantDashboard";
 
 // painter
 import PainterDashboard from "./pages/painter/PainterDashboard";
@@ -236,6 +238,8 @@ const App = () => {
         <Route path="/supplier-vendor-management" element={<DashboardLayout><SupplierVendorManagement /></DashboardLayout>} />
         <Route path="/internal-communication" element={<DashboardLayout><InternalCommunication /></DashboardLayout>}/>
         <Route path="/product-sales" element={<DashboardLayout><ProductSales /></DashboardLayout>} />
+        <Route path="/production-dashboard" element={<DashboardLayout><ProductionDashboard /></DashboardLayout>} />
+        <Route path="/accountant-dashboard" element={<DashboardLayout><AccountantDashboard /></DashboardLayout>} />
 
         {/* painter */}
 

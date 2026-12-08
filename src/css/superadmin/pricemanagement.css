@@ -645,6 +645,10 @@
   gap: 13px;
 }
 
+.price-form-group {
+  position: relative;
+}
+
 .price-form-group label {
   display: block;
   margin-bottom: 6px;
@@ -674,6 +678,48 @@
 .price-form-group input:focus,
 .price-form-group select:focus {
   border-color: #9e8bd3;
+}
+
+.price-form-group-wide {
+  grid-column: 1 / -1;
+}
+
+.price-product-search-results {
+  position: absolute;
+  z-index: 20;
+  width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #dce2eb;
+  border-radius: 5px;
+  box-shadow: 0 8px 20px rgba(20, 35, 70, .12);
+}
+
+.price-product-search-results button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  color: #35415f;
+  background: #fff;
+  border: 0;
+  border-bottom: 1px solid #eef1f5;
+  text-align: left;
+  font-size: 9px;
+}
+
+.price-product-search-results button:hover {
+  background: #f7f5ff;
+}
+
+.price-final-payable {
+  color: #5420d6 !important;
+  background: #f7f5ff !important;
+  font-size: 12px !important;
+  font-weight: 700;
 }
 
 .price-list-multi-select {

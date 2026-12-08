@@ -38,6 +38,7 @@ const MODULE_TYPES = [
     "KYC Approval",
     "Product Price Revision",
     "Scheme Approval",
+    "Quotation Terms",
 ];
 
 const ApprovalWorkflow = () => {

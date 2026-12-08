@@ -37,6 +37,11 @@ const EMPTY_ORDER_FORM = {
     amount: "",
     status: "New",
     paymentStatus: "Pending",
+    paymentTerms: "",
+    deliveryTerms: "",
+    quotationValidityDays: "",
+    quotationReviewStatus: "Draft",
+    quotationNotes: "",
 };
 
 const OrderManagement = () => {
@@ -580,6 +585,13 @@ const OrderManagement = () => {
                 totalAmount: finalAmount,
                 status: orderForm.status,
                 paymentStatus: orderForm.paymentStatus,
+                quotationTerms: {
+                    paymentTerms: orderForm.paymentTerms,
+                    deliveryTerms: orderForm.deliveryTerms,
+                    validityDays: Number(orderForm.quotationValidityDays || 0),
+                    reviewStatus: orderForm.quotationReviewStatus,
+                    notes: orderForm.quotationNotes,
+                },
             };
 
             await axios.post("https://oneplussparkpaintsserver.onrender.com/api/orders", payload, {
@@ -625,6 +637,11 @@ const OrderManagement = () => {
             amount: order.totalAmount || "",
             status: order.status || "New",
             paymentStatus: order.paymentStatus || "Pending",
+            paymentTerms: order.quotationTerms?.paymentTerms || "",
+            deliveryTerms: order.quotationTerms?.deliveryTerms || "",
+            quotationValidityDays: order.quotationTerms?.validityDays || "",
+            quotationReviewStatus: order.quotationTerms?.reviewStatus || "Draft",
+            quotationNotes: order.quotationTerms?.notes || "",
         });
 
         setShowEditOrderModal(true);
@@ -678,6 +695,13 @@ const OrderManagement = () => {
                 totalAmount: finalAmount,
                 status: editOrderForm.status,
                 paymentStatus: editOrderForm.paymentStatus,
+                quotationTerms: {
+                    paymentTerms: editOrderForm.paymentTerms,
+                    deliveryTerms: editOrderForm.deliveryTerms,
+                    validityDays: Number(editOrderForm.quotationValidityDays || 0),
+                    reviewStatus: editOrderForm.quotationReviewStatus,
+                    notes: editOrderForm.quotationNotes,
+                },
             };
 
             await axios.put(`https://oneplussparkpaintsserver.onrender.com/api/orders/${editOrderId}`, payload, {
@@ -2280,6 +2304,31 @@ const OrderManagement = () => {
                                         <option value="Refunded">Refunded</option>
                                     </select>
                                 </div>
+                                <div className="order-form-group">
+                                    <label>Quotation Payment Terms</label>
+                                    <input name="paymentTerms" value={orderForm.paymentTerms} onChange={handleOrderFormChange} placeholder="Example: 50% advance, 50% on delivery" />
+                                </div>
+                                <div className="order-form-group">
+                                    <label>Quotation Delivery Terms</label>
+                                    <input name="deliveryTerms" value={orderForm.deliveryTerms} onChange={handleOrderFormChange} placeholder="Example: Delivery within 7 working days" />
+                                </div>
+                                <div className="order-form-group">
+                                    <label>Quotation Validity (Days)</label>
+                                    <input type="number" min="0" name="quotationValidityDays" value={orderForm.quotationValidityDays} onChange={handleOrderFormChange} />
+                                </div>
+                                <div className="order-form-group">
+                                    <label>Quotation Review Status</label>
+                                    <select name="quotationReviewStatus" value={orderForm.quotationReviewStatus} onChange={handleOrderFormChange}>
+                                        <option value="Draft">Draft</option>
+                                        <option value="Under Review">Under Review</option>
+                                        <option value="Approved">Approved</option>
+                                        <option value="Rejected">Rejected</option>
+                                    </select>
+                                </div>
+                                <div className="order-form-group">
+                                    <label>Quotation Notes</label>
+                                    <input name="quotationNotes" value={orderForm.quotationNotes} onChange={handleOrderFormChange} placeholder="Review remarks or special terms" />
+                                </div>
                             </div>
 
                             <div className="order-modal-footer">
@@ -2363,6 +2412,26 @@ const OrderManagement = () => {
                                 <div className="order-view-item">
                                     <span>Payment Status</span>
                                     <strong>{viewOrder.paymentStatus || "N/A"}</strong>
+                                </div>
+                                <div className="order-view-item">
+                                    <span>Payment Terms</span>
+                                    <strong>{viewOrder.quotationTerms?.paymentTerms || "N/A"}</strong>
+                                </div>
+                                <div className="order-view-item">
+                                    <span>Delivery Terms</span>
+                                    <strong>{viewOrder.quotationTerms?.deliveryTerms || "N/A"}</strong>
+                                </div>
+                                <div className="order-view-item">
+                                    <span>Quotation Validity</span>
+                                    <strong>{viewOrder.quotationTerms?.validityDays ? `${viewOrder.quotationTerms.validityDays} days` : "N/A"}</strong>
+                                </div>
+                                <div className="order-view-item">
+                                    <span>Quotation Review</span>
+                                    <strong>{viewOrder.quotationTerms?.reviewStatus || "Draft"}</strong>
+                                </div>
+                                <div className="order-view-item">
+                                    <span>Quotation Notes</span>
+                                    <strong>{viewOrder.quotationTerms?.notes || "N/A"}</strong>
                                 </div>
                             </div>
                         </div>
@@ -2523,6 +2592,31 @@ const OrderManagement = () => {
                                         <option value="Paid">Paid</option>
                                         <option value="Refunded">Refunded</option>
                                     </select>
+                                </div>
+                                <div className="order-form-group">
+                                    <label>Quotation Payment Terms</label>
+                                    <input name="paymentTerms" value={editOrderForm.paymentTerms} onChange={handleEditOrderFormChange} />
+                                </div>
+                                <div className="order-form-group">
+                                    <label>Quotation Delivery Terms</label>
+                                    <input name="deliveryTerms" value={editOrderForm.deliveryTerms} onChange={handleEditOrderFormChange} />
+                                </div>
+                                <div className="order-form-group">
+                                    <label>Quotation Validity (Days)</label>
+                                    <input type="number" min="0" name="quotationValidityDays" value={editOrderForm.quotationValidityDays} onChange={handleEditOrderFormChange} />
+                                </div>
+                                <div className="order-form-group">
+                                    <label>Quotation Review Status</label>
+                                    <select name="quotationReviewStatus" value={editOrderForm.quotationReviewStatus} onChange={handleEditOrderFormChange}>
+                                        <option value="Draft">Draft</option>
+                                        <option value="Under Review">Under Review</option>
+                                        <option value="Approved">Approved</option>
+                                        <option value="Rejected">Rejected</option>
+                                    </select>
+                                </div>
+                                <div className="order-form-group">
+                                    <label>Quotation Notes</label>
+                                    <input name="quotationNotes" value={editOrderForm.quotationNotes} onChange={handleEditOrderFormChange} />
                                 </div>
                             </div>
 

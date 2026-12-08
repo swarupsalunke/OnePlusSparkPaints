@@ -10,6 +10,8 @@ import {
   Smartphone,
   Paintbrush,
   Store,
+  Factory,
+  Calculator,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import "../../css/superadmin/login.css";
@@ -58,6 +60,8 @@ const Login = () => {
         PAINTER: ["PAINTER"],
         DEALER: ["DEALER"],
         SALES_EXECUTIVE: ["SALES_EXECUTIVE"],
+        PRODUCTION_MANAGER: ["PRODUCTION_MANAGER"],
+        ACCOUNTANT: ["ACCOUNTANT"],
       };
 
       if (
@@ -77,6 +81,10 @@ const Login = () => {
         navigate("/dealer/dashboard");
       } else if (userRole === "SALES_EXECUTIVE") {
         navigate("/sales-executive/dashboard");
+      } else if (userRole === "PRODUCTION_MANAGER") {
+        navigate("/production-dashboard");
+      } else if (userRole === "ACCOUNTANT") {
+        navigate("/accountant-dashboard");
       } else {
         navigate("/dashboard");
       }
@@ -110,6 +118,14 @@ const Login = () => {
       email: "yogesh@gmail.com",
       password: "Yogesh1@",
     },
+    PRODUCTION_MANAGER: {
+      email: "production@oneplusspark.com",
+      password: "Production1@",
+    },
+    ACCOUNTANT: {
+      email: "accounts@oneplusspark.com",
+      password: "Account1@",
+    },
   };
 
   const roles = [
@@ -121,6 +137,8 @@ const Login = () => {
       label: "Sales Executive",
       Icon: Smartphone,
     },
+    { value: "PRODUCTION_MANAGER", label: "Production Manager", Icon: Factory },
+    { value: "ACCOUNTANT", label: "Accountant", Icon: Calculator },
   ];
 
   return (
