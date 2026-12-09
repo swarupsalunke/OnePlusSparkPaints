@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Package,
   Award,
+  Banknote,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "../../css/painter/PainterScanResult.css";
@@ -124,6 +125,17 @@ const PainterScanResult = () => {
             </strong>
           </div>
 
+        </div>
+
+        <div className="painter-scan-result-reward-card">
+          <div className="painter-scan-result-reward-icon">
+            <Banknote size={22} />
+          </div>
+
+          <div className="painter-scan-result-reward-info">
+            <span>Cashback</span>
+            <strong>₹{Number(data.cashReward || 0).toLocaleString("en-IN")}</strong>
+          </div>
         </div>
 
         {/* View Reward */}

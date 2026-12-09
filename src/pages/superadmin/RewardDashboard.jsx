@@ -64,6 +64,17 @@ const RewardDashboard = () => {
     const [rewardUsers, setRewardUsers] = useState([]);
     const [usersLoading, setUsersLoading] = useState(false);
 
+    const [scanRewardProducts, setScanRewardProducts] = useState([]);
+    const [productScanRewards, setProductScanRewards] = useState([]);
+    const [scanRewardLoading, setScanRewardLoading] = useState(false);
+    const [scanRewardSaving, setScanRewardSaving] = useState(false);
+    const [scanRewardError, setScanRewardError] = useState("");
+    const [editingScanRewardId, setEditingScanRewardId] = useState(null);
+    const [scanRewardForm, setScanRewardForm] = useState({
+        productId: "",
+        cashbackAmount: "",
+    });
+
     const [addPointsUserType, setAddPointsUserType] = useState("DEALER");
     const [addCashUserType, setAddCashUserType] = useState("DEALER");
 
@@ -120,9 +131,45 @@ const RewardDashboard = () => {
         }
     };
 
+    const fetchProductScanRewards = async () => {
+        try {
+            setScanRewardLoading(true);
+            setScanRewardError("");
+
+            const token = localStorage.getItem("token");
+            const config = {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            };
+            const [productsResponse, rewardsResponse] = await Promise.all([
+                axios.get(`${API_BASE_URL}/api/products`, config),
+                axios.get(`${API_BASE_URL}/api/rewards/product-scan`, config),
+            ]);
+
+            if (!productsResponse.data?.success || !rewardsResponse.data?.success) {
+                throw new Error("The product scan reward data could not be loaded");
+            }
+
+            setScanRewardProducts(productsResponse.data.products || []);
+            setProductScanRewards(rewardsResponse.data.rewards || []);
+        } catch (error) {
+            console.error(
+                "Product scan rewards fetch error:",
+                error.response?.data || error.message
+            );
+            setScanRewardError(
+                error.response?.data?.message || error.message || "Failed to load product scan rewards"
+            );
+        } finally {
+            setScanRewardLoading(false);
+        }
+    };
+
     useEffect(() => {
         fetchDashboard();
         fetchRewardUsers();
+        fetchProductScanRewards();
     }, []);
 
     /* ========================= HELPERS ========================= */
@@ -390,6 +437,101 @@ const RewardDashboard = () => {
             setLoading(false);
         }
     };
+
+    const handleProductScanRewardSubmit = async (event) => {
+        event.preventDefault();
+
+        try {
+            setScanRewardSaving(true);
+            setScanRewardError("");
+
+            const token = localStorage.getItem("token");
+            const config = {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            };
+            const payload = {
+                productId: scanRewardForm.productId,
+                cashbackAmount: Number(scanRewardForm.cashbackAmount),
+            };
+
+            if (editingScanRewardId) {
+                await axios.put(
+                    `${API_BASE_URL}/api/rewards/product-scan/${editingScanRewardId}`,
+                    payload,
+                    config
+                );
+            } else {
+                await axios.post(
+                    `${API_BASE_URL}/api/rewards/product-scan`,
+                    payload,
+                    config
+                );
+            }
+
+            setEditingScanRewardId(null);
+            setScanRewardForm({ productId: "", cashbackAmount: "" });
+            await fetchProductScanRewards();
+        } catch (error) {
+            console.error(
+                "Save product scan reward error:",
+                error.response?.data || error.message
+            );
+            setScanRewardError(
+                error.response?.data?.message || "Failed to save product scan reward"
+            );
+        } finally {
+            setScanRewardSaving(false);
+        }
+    };
+
+    const handleEditProductScanReward = (reward) => {
+        setEditingScanRewardId(reward._id);
+        setScanRewardForm({
+            productId: reward.product?._id || "",
+            cashbackAmount: String(reward.cashbackAmount ?? ""),
+        });
+        setScanRewardError("");
+    };
+
+    const handleDeleteProductScanReward = async (id) => {
+        if (!window.confirm("Are you sure you want to delete this product scan reward?")) {
+            return;
+        }
+
+        try {
+            setScanRewardSaving(true);
+            setScanRewardError("");
+            const token = localStorage.getItem("token");
+
+            await axios.delete(`${API_BASE_URL}/api/rewards/product-scan/${id}`, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+
+            if (editingScanRewardId === id) {
+                setEditingScanRewardId(null);
+                setScanRewardForm({ productId: "", cashbackAmount: "" });
+            }
+            await fetchProductScanRewards();
+        } catch (error) {
+            console.error(
+                "Delete product scan reward error:",
+                error.response?.data || error.message
+            );
+            setScanRewardError(
+                error.response?.data?.message || "Failed to delete product scan reward"
+            );
+        } finally {
+            setScanRewardSaving(false);
+        }
+    };
+
+    const selectedScanRewardProduct = scanRewardProducts.find(
+        (product) => product._id === scanRewardForm.productId
+    );
     /* ========================= JSX ========================= */
 
     return (
@@ -998,6 +1140,164 @@ const RewardDashboard = () => {
                     </div>
                 </aside>
             </div>
+
+            <section className="product-scan-rewards">
+                <div className="scan-reward-heading">
+                    <div>
+                        <h3>Product Scan Rewards</h3>
+                        <p>Set a fixed cashback amount for each product and pack size.</p>
+                    </div>
+                </div>
+
+                {scanRewardError && (
+                    <div className="scan-reward-error" role="alert">
+                        {scanRewardError}
+                    </div>
+                )}
+
+                <form className="scan-reward-form" onSubmit={handleProductScanRewardSubmit}>
+                    <div className="scan-reward-field">
+                        <label htmlFor="scan-reward-product">Product</label>
+                        <select
+                            id="scan-reward-product"
+                            value={scanRewardForm.productId}
+                            onChange={(event) =>
+                                setScanRewardForm((form) => ({
+                                    ...form,
+                                    productId: event.target.value,
+                                }))
+                            }
+                            required
+                            disabled={scanRewardLoading || scanRewardSaving}
+                        >
+                            <option value="">
+                                {scanRewardLoading ? "Loading products..." : "Select product"}
+                            </option>
+                            {scanRewardProducts.map((product) => (
+                                <option key={product._id} value={product._id}>
+                                    {product.productName} ({product.packingSize})
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div className="scan-reward-field">
+                        <label htmlFor="scan-reward-pack-size">Pack Size</label>
+                        <input
+                            id="scan-reward-pack-size"
+                            type="text"
+                            value={selectedScanRewardProduct?.packingSize || ""}
+                            placeholder="Select a product"
+                            readOnly
+                        />
+                    </div>
+
+                    <div className="scan-reward-field">
+                        <label htmlFor="scan-reward-cashback">Fixed Cashback (₹)</label>
+                        <input
+                            id="scan-reward-cashback"
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            value={scanRewardForm.cashbackAmount}
+                            onChange={(event) =>
+                                setScanRewardForm((form) => ({
+                                    ...form,
+                                    cashbackAmount: event.target.value,
+                                }))
+                            }
+                            placeholder="Enter cashback"
+                            required
+                            disabled={scanRewardSaving}
+                        />
+                    </div>
+
+                    <div className="scan-reward-form-actions">
+                        <button
+                            type="submit"
+                            className="reward-submit-btn"
+                            disabled={scanRewardLoading || scanRewardSaving || scanRewardProducts.length === 0}
+                        >
+                            <Save size={14} />
+                            {scanRewardSaving
+                                ? "Saving..."
+                                : editingScanRewardId
+                                    ? "Update Reward"
+                                    : "Add Reward"}
+                        </button>
+                        {editingScanRewardId && (
+                            <button
+                                type="button"
+                                className="reward-cancel-btn"
+                                disabled={scanRewardSaving}
+                                onClick={() => {
+                                    setEditingScanRewardId(null);
+                                    setScanRewardForm({ productId: "", cashbackAmount: "" });
+                                    setScanRewardError("");
+                                }}
+                            >
+                                Cancel
+                            </button>
+                        )}
+                    </div>
+                </form>
+
+                <div className="scan-reward-table-wrapper">
+                    <table className="reward-table scan-reward-table">
+                        <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th>Pack Size</th>
+                                <th>Fixed Cashback (₹)</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {scanRewardLoading ? (
+                                <tr>
+                                    <td colSpan="4" className="empty-cell">Loading product scan rewards...</td>
+                                </tr>
+                            ) : productScanRewards.length === 0 ? (
+                                <tr>
+                                    <td colSpan="4" className="empty-cell">No product scan rewards configured</td>
+                                </tr>
+                            ) : (
+                                productScanRewards.map((reward) => (
+                                    <tr key={reward._id}>
+                                        <td>
+                                            <strong>{reward.product?.productName || "Product unavailable"}</strong>
+                                        </td>
+                                        <td>{reward.product?.packingSize || "-"}</td>
+                                        <td>{formatCurrency(reward.cashbackAmount)}</td>
+                                        <td>
+                                            <div className="table-actions">
+                                                <button
+                                                    type="button"
+                                                    title="Edit product scan reward"
+                                                    aria-label="Edit product scan reward"
+                                                    disabled={scanRewardSaving}
+                                                    onClick={() => handleEditProductScanReward(reward)}
+                                                >
+                                                    <Pencil size={13} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    title="Delete product scan reward"
+                                                    aria-label="Delete product scan reward"
+                                                    disabled={scanRewardSaving}
+                                                    onClick={() => handleDeleteProductScanReward(reward._id)}
+                                                >
+                                                    <Trash2 size={13} />
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
 
             {/* VIEW MODAL */}
             {viewTransaction && (
