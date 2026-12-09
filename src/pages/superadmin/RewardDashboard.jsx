@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import {
     Search,
@@ -21,6 +21,7 @@ import {
     Trash2,
     ChevronRight,
     ChevronLeft,
+    RotateCcw,
 } from "lucide-react";
 
 import "../../css/superadmin/rewardDashboard.css";
@@ -29,7 +30,8 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || "https://oneplussparkpaints
 
 const RewardDashboard = () => {
     const [loading, setLoading] = useState(false);
-    const [selectedTransactions, setSelectedTransactions] = useState([]);
+    const [dashboardError, setDashboardError] = useState("");
+    const transactionsTableRef = useRef(null);
 
     const [dashboardData, setDashboardData] = useState({
         summary: {
@@ -60,9 +62,16 @@ const RewardDashboard = () => {
 
     const [showAddPointsModal, setShowAddPointsModal] = useState(false);
     const [showCashRewardModal, setShowCashRewardModal] = useState(false);
+    const [walletTab, setWalletTab] = useState("DEALER");
+    const [showWalletsModal, setShowWalletsModal] = useState(false);
+    const [showRedemptionsModal, setShowRedemptionsModal] = useState(false);
 
     const [rewardUsers, setRewardUsers] = useState([]);
     const [usersLoading, setUsersLoading] = useState(false);
+    const [redemptionRequests, setRedemptionRequests] = useState([]);
+    const [redemptionsLoading, setRedemptionsLoading] = useState(false);
+    const [redemptionSaving, setRedemptionSaving] = useState(false);
+    const [redemptionsError, setRedemptionsError] = useState("");
 
     const [scanRewardProducts, setScanRewardProducts] = useState([]);
     const [productScanRewards, setProductScanRewards] = useState([]);
@@ -86,18 +95,22 @@ const RewardDashboard = () => {
     const fetchDashboard = async () => {
         try {
             setLoading(true);
+            setDashboardError("");
 
             const response = await axios.get(`${API_BASE_URL}/api/rewards/dashboard`);
 
-            if (response.data?.success) {
-                setDashboardData({
-                    summary: response.data.summary || {},
-                    wallets: response.data.wallets || [],
-                    transactions: response.data.transactions || [],
-                });
+            if (!response.data?.success) {
+                throw new Error(response.data?.message || "Failed to fetch reward dashboard");
             }
+
+            setDashboardData({
+                summary: response.data.summary || {},
+                wallets: response.data.wallets || [],
+                transactions: response.data.transactions || [],
+            });
         } catch (error) {
             console.error("Reward dashboard error:", error.response?.data || error.message);
+            setDashboardError(error.response?.data?.message || error.message || "Failed to load rewards");
         } finally {
             setLoading(false);
         }
@@ -166,10 +179,40 @@ const RewardDashboard = () => {
         }
     };
 
+    const fetchRedemptionRequests = async () => {
+        try {
+            setRedemptionsLoading(true);
+            setRedemptionsError("");
+            const token = localStorage.getItem("token");
+            const response = await axios.get(`${API_BASE_URL}/api/rewards/redemptions`, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+
+            if (!response.data?.success) {
+                throw new Error(response.data?.message || "Failed to load redemption requests");
+            }
+
+            setRedemptionRequests(response.data.requests || []);
+        } catch (error) {
+            console.error(
+                "Reward redemption requests fetch error:",
+                error.response?.data || error.message
+            );
+            setRedemptionsError(
+                error.response?.data?.message || error.message || "Failed to load redemption requests"
+            );
+        } finally {
+            setRedemptionsLoading(false);
+        }
+    };
+
     useEffect(() => {
         fetchDashboard();
         fetchRewardUsers();
         fetchProductScanRewards();
+        fetchRedemptionRequests();
     }, []);
 
     /* ========================= HELPERS ========================= */
@@ -217,6 +260,12 @@ const RewardDashboard = () => {
             const matchesUserType = userType === "All" || item.userType === userType;
             const matchesUser = selectedUser === "All Users" || item.user?._id === selectedUser;
             const matchesStatus = status === "All Status" || item.status === status;
+            const matchesTab =
+                activeTab === "points"
+                    ? item.rewardType === "POINTS"
+                    : activeTab === "cash"
+                        ? item.rewardType === "CASH"
+                        : item.transactionType === "DEDUCT" || item.transactionType === "REVERSE";
 
             let matchesDate = true;
 
@@ -239,11 +288,12 @@ const RewardDashboard = () => {
                 matchesUserType &&
                 matchesUser &&
                 matchesStatus &&
+                matchesTab &&
                 matchesDate &&
                 matchesTerritory
             );
         });
-    }, [dashboardData.transactions, search, userType, selectedUser, status, territory, fromDate, toDate]);
+    }, [dashboardData.transactions, search, userType, selectedUser, status, territory, fromDate, toDate, activeTab]);
 
     const totalPages = Math.ceil(
         filteredTransactions.length / TRANSACTIONS_PER_PAGE
@@ -257,22 +307,30 @@ const RewardDashboard = () => {
         startIndex + TRANSACTIONS_PER_PAGE
     );
 
-    /* ========================= SELECT / RESET ========================= */
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [search, userType, selectedUser, territory, status, fromDate, toDate, activeTab]);
 
-    const handleSelectTransaction = (id) => {
-        setSelectedTransactions((prev) =>
-            prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-        );
-    };
-
-    const handleSelectAll = () => {
-        if (selectedTransactions.length === filteredTransactions.length) {
-            setSelectedTransactions([]);
-        } else {
-            setSelectedTransactions(filteredTransactions.map((item) => item._id));
+    useEffect(() => {
+        if (totalPages === 0) {
+            setCurrentPage(1);
+        } else if (currentPage > totalPages) {
+            setCurrentPage(totalPages);
         }
-    };
+    }, [currentPage, totalPages]);
 
+    const thisMonthTransactions = useMemo(() => {
+        const now = new Date();
+        return dashboardData.transactions.filter((transaction) => {
+            const createdAt = new Date(transaction.createdAt);
+            return (
+                createdAt.getFullYear() === now.getFullYear() &&
+                createdAt.getMonth() === now.getMonth()
+            );
+        });
+    }, [dashboardData.transactions]);
+
+    /* ========================= RESET ========================= */
     const handleReset = () => {
         setSearch("");
         setUserType("All");
@@ -281,6 +339,8 @@ const RewardDashboard = () => {
         setStatus("All Status");
         setFromDate("");
         setToDate("");
+        setActiveTab("points");
+        setCurrentPage(1);
     };
 
     /* ========================= TOP EARNERS / REDEEMERS ========================= */
@@ -288,7 +348,7 @@ const RewardDashboard = () => {
     const topEarners = useMemo(() => {
         const map = {};
 
-        dashboardData.transactions.forEach((item) => {
+        thisMonthTransactions.forEach((item) => {
             if (!item.user?._id) return;
 
             const id = item.user._id;
@@ -297,18 +357,22 @@ const RewardDashboard = () => {
                 map[id] = { id, name: getUserName(item), points: 0 };
             }
 
-            if (item.rewardType === "POINTS" && item.transactionType === "ADD") {
+            if (
+                item.rewardType === "POINTS" &&
+                item.transactionType === "ADD" &&
+                ["COMPLETED", "RELEASED"].includes(item.status)
+            ) {
                 map[id].points += Number(item.points || 0);
             }
         });
 
         return Object.values(map).sort((a, b) => b.points - a.points).slice(0, 3);
-    }, [dashboardData.transactions]);
+    }, [thisMonthTransactions]);
 
     const topRedeemers = useMemo(() => {
         const map = {};
 
-        dashboardData.transactions.forEach((item) => {
+        thisMonthTransactions.forEach((item) => {
             if (!item.user?._id) return;
 
             const id = item.user._id;
@@ -317,13 +381,17 @@ const RewardDashboard = () => {
                 map[id] = { id, name: getUserName(item), points: 0 };
             }
 
-            if (item.rewardType === "POINTS" && item.transactionType === "DEDUCT") {
+            if (
+                item.rewardType === "POINTS" &&
+                item.transactionType === "DEDUCT" &&
+                item.status === "COMPLETED"
+            ) {
                 map[id].points += Number(item.points || 0);
             }
         });
 
         return Object.values(map).sort((a, b) => b.points - a.points).slice(0, 3);
-    }, [dashboardData.transactions]);
+    }, [thisMonthTransactions]);
 
     /* ========================= SUMMARY ========================= */
 
@@ -335,18 +403,187 @@ const RewardDashboard = () => {
     const totalCash = Number(summary.totalCash || 0);
     const cashIssued = Number(summary.cashIssued || 0);
 
-    const pointsRedeemed = Math.max(pointsIssued - totalPoints, 0);
-    const cashRedeemed = Math.max(cashIssued - totalCash, 0);
+    const pointsRedeemed = Number(summary.pointsRedeemed || 0);
+    const cashRedeemed = Number(summary.cashRedeemed || 0);
 
     const pointsIssuedPercentage =
-        pointsIssued > 0 ? Math.round((pointsIssued / (pointsIssued + pointsRedeemed)) * 100) : 0;
+        pointsIssued + pointsRedeemed > 0
+            ? Math.round((pointsIssued / (pointsIssued + pointsRedeemed)) * 100)
+            : 0;
     const pointsRedeemedPercentage = 100 - pointsIssuedPercentage;
 
     const cashIssuedPercentage =
-        cashIssued > 0 ? Math.round((cashIssued / (cashIssued + cashRedeemed)) * 100) : 0;
+        cashIssued + cashRedeemed > 0
+            ? Math.round((cashIssued / (cashIssued + cashRedeemed)) * 100)
+            : 0;
     const cashRedeemedPercentage = 100 - cashIssuedPercentage;
+    const walletUsers = dashboardData.wallets.filter((wallet) => wallet.userType === walletTab);
+    const selectedWalletTotals = walletUsers.reduce(
+        (totals, wallet) => ({
+            points: totals.points + Number(wallet.currentPoints || 0),
+            cash: totals.cash + Number(wallet.currentCashBalance || 0),
+        }),
+        { points: 0, cash: 0 }
+    );
+    const pendingRedemptionCount = redemptionRequests.filter((request) =>
+        ["PENDING", "UNDER_VERIFICATION"].includes(request.status)
+    ).length;
+
+    const handleApplyFilters = () => {
+        setCurrentPage(1);
+        fetchDashboard();
+    };
+
+    const focusTransactions = (nextTab, nextStatus = "All Status") => {
+        setSearch("");
+        setUserType("All");
+        setSelectedUser("All Users");
+        setTerritory("All Territories");
+        setFromDate("");
+        setToDate("");
+        setActiveTab(nextTab);
+        setStatus(nextStatus);
+        setCurrentPage(1);
+        window.setTimeout(() => {
+            transactionsTableRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+            });
+        }, 0);
+    };
+
+    const handleExportReport = () => {
+        const columns = [
+            "Transaction ID",
+            "Date",
+            "User",
+            "User Type",
+            "Reward Type",
+            "Transaction Type",
+            "Points",
+            "Cash Amount",
+            "Status",
+            "Reference",
+            "Remarks",
+        ];
+        const csvValue = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+        const rows = [
+            columns,
+            ...filteredTransactions.map((item) => [
+                item.transactionId || item.txnId || item._id,
+                item.createdAt ? new Date(item.createdAt).toISOString() : "",
+                getUserName(item),
+                item.userType,
+                item.rewardType,
+                item.transactionType,
+                item.points,
+                item.cashAmount,
+                item.status,
+                item.reference,
+                item.description,
+            ]),
+        ];
+        const blob = new Blob(
+            [`\uFEFF${rows.map((row) => row.map(csvValue).join(",")).join("\r\n")}`],
+            { type: "text/csv;charset=utf-8;" }
+        );
+        const downloadUrl = URL.createObjectURL(blob);
+        const downloadLink = document.createElement("a");
+        downloadLink.href = downloadUrl;
+        downloadLink.download = "reward-transactions.csv";
+        downloadLink.click();
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    };
+
+    const handleRedemptionAction = async (request, action) => {
+        const actionMessages = {
+            APPROVE: "Approve this redemption request?",
+            REJECT: "Reject this redemption request?",
+            PROCESS: "Mark this request as processed? The requested amount will be deducted from the user's wallet.",
+            COMPLETE: "Mark this processed request as completed?",
+        };
+        if (!window.confirm(actionMessages[action])) {
+            return;
+        }
+
+        try {
+            setRedemptionSaving(true);
+            setRedemptionsError("");
+            const token = localStorage.getItem("token");
+            await axios.patch(
+                `${API_BASE_URL}/api/rewards/redemptions/${request.source}/${request._id}/action`,
+                { action },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            await Promise.all([fetchDashboard(), fetchRedemptionRequests()]);
+        } catch (error) {
+            console.error(
+                "Reward redemption action error:",
+                error.response?.data || error.message
+            );
+            const message =
+                error.response?.data?.message || "Failed to update redemption request";
+            setRedemptionsError(message);
+            alert(message);
+        } finally {
+            setRedemptionSaving(false);
+        }
+    };
 
     /* ========================= EDIT TRANSACTION ========================= */
+
+    const handleRewardTransactionAction = async (id, action) => {
+        const actionLabels = {
+            approve: "approve points",
+            release: "release this reward",
+        };
+        if (!window.confirm(`Are you sure you want to ${actionLabels[action]}?`)) {
+            return;
+        }
+
+        try {
+            setLoading(true);
+            const token = localStorage.getItem("token");
+            await axios.post(
+                `${API_BASE_URL}/api/rewards/transactions/${id}/${action}`,
+                {},
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            await fetchDashboard();
+            alert(action === "approve" ? "Points approved" : "Reward released to wallet");
+        } catch (error) {
+            console.error(
+                `Reward transaction ${action} error:`,
+                error.response?.data || error.message
+            );
+            alert(error.response?.data?.message || `Failed to ${action} reward transaction`);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleReverseTransaction = async (id) => {
+        if (!window.confirm("Reverse this transaction and update the user's wallet balance?")) {
+            return;
+        }
+
+        try {
+            setLoading(true);
+            const token = localStorage.getItem("token");
+            await axios.post(
+                `${API_BASE_URL}/api/rewards/transactions/${id}/reverse`,
+                {},
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            await fetchDashboard();
+            alert("Reward transaction reversed");
+        } catch (error) {
+            console.error("Reverse reward transaction error:", error.response?.data || error.message);
+            alert(error.response?.data?.message || "Failed to reverse reward transaction");
+        } finally {
+            setLoading(false);
+        }
+    };
 
     const handleEditSave = async () => {
         if (!editTransaction?._id) return;
@@ -355,42 +592,20 @@ const RewardDashboard = () => {
             setLoading(true);
 
             const payload = {
-                userId:
-                    editTransaction.userId ||
-                    editTransaction.user?._id ||
-                    undefined,
-
-                userType: editTransaction.userType,
-
-                points:
-                    editTransaction.points !== undefined &&
-                        editTransaction.points !== null &&
-                        editTransaction.points !== ""
-                        ? Number(editTransaction.points)
-                        : 0,
-
-                cashAmount:
-                    editTransaction.cashAmount !== undefined &&
-                        editTransaction.cashAmount !== null &&
-                        editTransaction.cashAmount !== ""
-                        ? Number(editTransaction.cashAmount)
-                        : 0,
-
-                status: editTransaction.status,
                 description: editTransaction.description || "",
                 reference: editTransaction.reference || "",
             };
+            const token = localStorage.getItem("token");
 
             await axios.put(
                 `${API_BASE_URL}/api/rewards/transactions/${editTransaction._id}`,
-                payload
+                payload,
+                { headers: { Authorization: `Bearer ${token}` } }
             );
 
-            alert("Reward transaction updated successfully");
-
             setEditTransaction(null);
-
             await fetchDashboard();
+            alert("Reward transaction details updated");
         } catch (error) {
             console.error(
                 "Update reward transaction error:",
@@ -408,21 +623,22 @@ const RewardDashboard = () => {
 
     const handleDeleteTransaction = async (id) => {
         const confirmDelete = window.confirm(
-            "Are you sure you want to delete this reward transaction?"
+            "Delete this unreleased reward transaction?"
         );
 
         if (!confirmDelete) return;
 
         try {
             setLoading(true);
+            const token = localStorage.getItem("token");
 
             await axios.delete(
-                `${API_BASE_URL}/api/rewards/transactions/${id}`
+                `${API_BASE_URL}/api/rewards/transactions/${id}`,
+                { headers: { Authorization: `Bearer ${token}` } }
             );
 
-            alert("Reward transaction deleted successfully");
-
             await fetchDashboard();
+            alert("Reward transaction deleted");
         } catch (error) {
             console.error(
                 "Delete reward transaction error:",
@@ -556,7 +772,7 @@ const RewardDashboard = () => {
                         Add Cash Reward
                     </button>
 
-                    <button className="reward-action-btn">
+                    <button className="reward-action-btn" onClick={handleExportReport}>
                         <Download size={16} />
                         Export Report
                     </button>
@@ -632,6 +848,13 @@ const RewardDashboard = () => {
                 </div>
             </div>
 
+            {dashboardError && (
+                <div className="reward-load-error" role="alert">
+                    {dashboardError}
+                    <button type="button" onClick={fetchDashboard}>Retry</button>
+                </div>
+            )}
+
             {/* MAIN CONTENT */}
             <div className="reward-main-layout">
                 <div className="reward-main-content">
@@ -649,7 +872,10 @@ const RewardDashboard = () => {
 
                         <div className="reward-filter-field">
                             <label>User Type</label>
-                            <select value={userType} onChange={(e) => setUserType(e.target.value)}>
+                            <select value={userType}                             onChange={(e) => {
+                                setUserType(e.target.value);
+                                setSelectedUser("All Users");
+                            }}>
                                 <option value="All">All</option>
                                 <option value="DEALER">Dealer</option>
                                 <option value="PAINTER">Painter</option>
@@ -691,6 +917,8 @@ const RewardDashboard = () => {
                                 <option value="COMPLETED">Completed</option>
                                 <option value="PENDING">Pending</option>
                                 <option value="APPROVED">Approved</option>
+                                <option value="RELEASED">Released</option>
+                                <option value="REVERSED">Reversed</option>
                                 <option value="REJECTED">Rejected</option>
                             </select>
                         </div>
@@ -704,7 +932,7 @@ const RewardDashboard = () => {
                             </div>
                         </div>
 
-                        <button className="reward-filter-btn" onClick={fetchDashboard}>
+                        <button type="button" className="reward-filter-btn" onClick={handleApplyFilters}>
                             <Filter size={14} />
                             Filters
                         </button>
@@ -754,8 +982,8 @@ const RewardDashboard = () => {
                             <Hourglass size={18} />
                             <div>
                                 <span>Pending Redemption</span>
-                                <strong>{formatNumber(summary.pendingRewards)}</strong>
-                                <small>Redemption Requests</small>
+                                <strong>{formatNumber(pendingRedemptionCount)}</strong>
+                                <small>Requests awaiting review</small>
                             </div>
                         </div>
 
@@ -763,8 +991,8 @@ const RewardDashboard = () => {
                             <CalendarDays size={18} />
                             <div>
                                 <span>Expired Points</span>
-                                <strong>0</strong>
-                                <small>Points Will Expire Soon</small>
+                                <strong>—</strong>
+                                <small>Expiry tracking unavailable</small>
                             </div>
                         </div>
                     </div>
@@ -775,20 +1003,10 @@ const RewardDashboard = () => {
                             <h3>Recent Reward Transactions</h3>
                         </div>
 
-                        <div className="reward-table-wrapper">
-                            <table className="reward-table">
+                        <div className="reward-table-wrapper" ref={transactionsTableRef}>
+                            <table className="reward-table reward-transaction-table">
                                 <thead>
                                     <tr>
-                                        <th className="reward-checkbox-column">
-                                            <input
-                                                type="checkbox"
-                                                checked={
-                                                    filteredTransactions.length > 0 &&
-                                                    selectedTransactions.length === filteredTransactions.length
-                                                }
-                                                onChange={handleSelectAll}
-                                            />
-                                        </th>
                                         <th>Txn ID</th>
                                         <th>Date & Time</th>
                                         <th>User Details</th>
@@ -805,27 +1023,19 @@ const RewardDashboard = () => {
                                 <tbody>
                                     {loading ? (
                                         <tr>
-                                            <td colSpan="11" className="empty-cell">
+                                            <td colSpan="10" className="empty-cell">
                                                 Loading...
                                             </td>
                                         </tr>
                                     ) : filteredTransactions.length === 0 ? (
                                         <tr>
-                                            <td colSpan="11" className="empty-cell">
+                                            <td colSpan="10" className="empty-cell">
                                                 No reward transactions found
                                             </td>
                                         </tr>
                                     ) : (
                                         currentTransactions.map((item) => (
                                             <tr key={item._id}>
-                                                <td>
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={selectedTransactions.includes(item._id)}
-                                                        onChange={() => handleSelectTransaction(item._id)}
-                                                    />
-                                                </td>
-
                                                 <td>
                                                     <strong>{item.transactionId || item.txnId || item._id?.slice(-8) || "-"}</strong>
                                                 </td>
@@ -883,26 +1093,75 @@ const RewardDashboard = () => {
 
                                                 <td>
                                                     <div className="table-actions">
-                                                        <button title="View" onClick={() => setViewTransaction(item)}>
+                                                        <button type="button" title="View" onClick={() => setViewTransaction(item)}>
                                                             <Eye size={17} />
                                                         </button>
                                                         <button
+                                                            type="button"
                                                             title="Edit"
                                                             onClick={() =>
                                                                 setEditTransaction({
                                                                     ...item,
-                                                                    editMode: Number(item.cashAmount || 0) > 0 ? "CASH" : "POINTS",
                                                                 })
                                                             }
                                                         >
                                                             <Pencil size={17} />
                                                         </button>
-                                                        <button
-                                                            title="Delete"
-                                                            onClick={() => handleDeleteTransaction(item._id)}
-                                                        >
-                                                            <Trash2 size={17} />
-                                                        </button>
+                                                        {item.rewardType === "POINTS" &&
+                                                            item.transactionType === "ADD" &&
+                                                            item.status === "PENDING" && (
+                                                                <button
+                                                                    type="button"
+                                                                    title="Approve points"
+                                                                    aria-label="Approve points"
+                                                                    disabled={loading}
+                                                                    onClick={() =>
+                                                                        handleRewardTransactionAction(item._id, "approve")
+                                                                    }
+                                                                >
+                                                                    <ArrowUpCircle size={17} />
+                                                                </button>
+                                                            )}
+                                                        {item.transactionType === "ADD" &&
+                                                            ((item.rewardType === "POINTS" && item.status === "APPROVED") ||
+                                                                (item.rewardType === "CASH" &&
+                                                                    ["PENDING", "APPROVED"].includes(item.status))) && (
+                                                                <button
+                                                                    type="button"
+                                                                    title="Release reward"
+                                                                    aria-label="Release reward"
+                                                                    disabled={loading}
+                                                                    onClick={() =>
+                                                                        handleRewardTransactionAction(item._id, "release")
+                                                                    }
+                                                                >
+                                                                    <Wallet size={17} />
+                                                                </button>
+                                                            )}
+                                                        {["COMPLETED", "RELEASED"].includes(item.status) &&
+                                                            ["ADD", "DEDUCT"].includes(item.transactionType) && (
+                                                                <button
+                                                                    type="button"
+                                                                    title="Reverse transaction"
+                                                                    aria-label="Reverse transaction"
+                                                                    disabled={loading}
+                                                                    onClick={() => handleReverseTransaction(item._id)}
+                                                                >
+                                                                    <RotateCcw size={17} />
+                                                                </button>
+                                                            )}
+                                                        {["PENDING", "APPROVED"].includes(item.status) &&
+                                                            item.transactionType === "ADD" && (
+                                                                <button
+                                                                    type="button"
+                                                                    title="Delete unreleased reward"
+                                                                    aria-label="Delete unreleased reward"
+                                                                    disabled={loading}
+                                                                    onClick={() => handleDeleteTransaction(item._id)}
+                                                                >
+                                                                    <Trash2 size={17} />
+                                                                </button>
+                                                            )}
                                                     </div>
                                                 </td>
                                             </tr>
@@ -1024,9 +1283,10 @@ const RewardDashboard = () => {
                         <div className="top-users-card">
                             <div className="card-heading">
                                 <h3>Top Earners (This Month)</h3>
-                                <span>View All</span>
+                                <button type="button" onClick={() => focusTransactions("points")}>View All</button>
                             </div>
 
+                            {topEarners.length === 0 && <div className="redemption-empty">No earnings this month</div>}
                             {topEarners.map((user, index) => (
                                 <div className="top-user-row" key={user.id}>
                                     <b>{index + 1}</b>
@@ -1041,9 +1301,10 @@ const RewardDashboard = () => {
                         <div className="top-users-card">
                             <div className="card-heading">
                                 <h3>Top Redeemers</h3>
-                                <span>View All</span>
+                                <button type="button" onClick={() => focusTransactions("redemption")}>View All</button>
                             </div>
 
+                            {topRedeemers.length === 0 && <div className="redemption-empty">No redemptions this month</div>}
                             {topRedeemers.map((user, index) => (
                                 <div className="top-user-row" key={user.id}>
                                     <b>{index + 1}</b>
@@ -1063,43 +1324,96 @@ const RewardDashboard = () => {
                         <h3>Reward Wallet Summary</h3>
 
                         <div className="wallet-tabs">
-                            <button className="active">Dealer</button>
-                            <button>Painter</button>
+                            <button
+                                type="button"
+                                className={walletTab === "DEALER" ? "active" : ""}
+                                onClick={() => setWalletTab("DEALER")}
+                            >
+                                Dealer
+                            </button>
+                            <button
+                                type="button"
+                                className={walletTab === "PAINTER" ? "active" : ""}
+                                onClick={() => setWalletTab("PAINTER")}
+                            >
+                                Painter
+                            </button>
                         </div>
 
                         <div className="wallet-counts">
                             <div>
-                                <span>Total Dealers</span>
-                                <strong>{dashboardData.wallets.filter((w) => w.userType === "DEALER").length}</strong>
+                                <span>{walletTab === "DEALER" ? "Dealer Wallets" : "Painter Wallets"}</span>
+                                <strong>{walletUsers.length}</strong>
                             </div>
                             <div>
-                                <span>Total Painters</span>
-                                <strong>{dashboardData.wallets.filter((w) => w.userType === "PAINTER").length}</strong>
+                                <span>Lifetime Earned</span>
+                                <strong>{formatNumber(walletUsers.reduce((sum, wallet) => sum + Number(wallet.lifetimeEarnings || 0), 0))}</strong>
                             </div>
                         </div>
 
                         <div className="wallet-balance">
                             <div>
                                 <span>Points Balance</span>
-                                <strong>{formatNumber(totalPoints)}</strong>
+                                <strong>{formatNumber(selectedWalletTotals.points)}</strong>
                             </div>
                             <div>
                                 <span>Cash Balance</span>
-                                <strong>{formatCurrency(totalCash)}</strong>
+                                <strong>{formatCurrency(selectedWalletTotals.cash)}</strong>
                             </div>
                         </div>
 
-                        <button className="view-wallet-btn">View All Wallets</button>
+                        <button
+                            type="button"
+                            className="view-wallet-btn"
+                            onClick={() => setShowWalletsModal(true)}
+                        >
+                            View {walletTab === "DEALER" ? "Dealer" : "Painter"} Wallets
+                        </button>
                     </div>
 
                     {/* RECENT REDEMPTION */}
                     <div className="reward-side-card">
                         <div className="side-card-heading">
                             <h3>Recent Redemption Requests</h3>
-                            <span>View All</span>
+                            <button
+                                type="button"
+                                onClick={() => setShowRedemptionsModal(true)}
+                            >
+                                View All
+                            </button>
                         </div>
 
-                        <div className="redemption-empty">No redemption requests</div>
+                        {redemptionsError ? (
+                            <div className="redemption-empty redemption-error">
+                                {redemptionsError}
+                                <button type="button" onClick={fetchRedemptionRequests}>Retry</button>
+                            </div>
+                        ) : redemptionsLoading ? (
+                            <div className="redemption-empty">Loading requests...</div>
+                        ) : redemptionRequests.length === 0 ? (
+                            <div className="redemption-empty">No redemption requests</div>
+                        ) : (
+                            <div className="recent-redemption-list">
+                                {redemptionRequests.slice(0, 4).map((request) => (
+                                    <div className="recent-redemption-row" key={`${request.source}-${request._id}`}>
+                                        <div>
+                                            <strong>{request.user?.name || "Unknown user"}</strong>
+                                            <small>{request.source} · {request.rewardType} · {request.requestId}</small>
+                                        </div>
+                                        <div className="recent-redemption-amount">
+                                            <strong>
+                                                {request.rewardType === "POINTS"
+                                                    ? `${formatNumber(request.amount)} pts`
+                                                    : formatCurrency(request.amount)}
+                                            </strong>
+                                            <span className={`status-badge ${request.status.toLowerCase()}`}>
+                                                {request.status.replace(/_/g, " ")}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
 
                     {/* QUICK ACTIONS */}
@@ -1107,32 +1421,50 @@ const RewardDashboard = () => {
                         <h3>Quick Actions</h3>
 
                         <div className="quick-actions-grid">
-                            <button onClick={() => setShowAddPointsModal(true)}>
+                            <button type="button" onClick={() => setShowAddPointsModal(true)}>
                                 <Plus size={17} />
                                 <span>Add Points</span>
                             </button>
 
-                            <button onClick={() => setShowCashRewardModal(true)}>
+                            <button type="button" onClick={() => setShowCashRewardModal(true)}>
                                 <Banknote size={17} />
                                 <span>Add Cash Reward</span>
                             </button>
 
-                            <button>
+                            <button
+                                type="button"
+                                onClick={() => focusTransactions("points", "PENDING")}
+                                title={`${formatNumber(Number(summary.pendingRewards || 0))} points pending approval`}
+                            >
                                 <ArrowUpCircle size={17} />
                                 <span>Approve Points</span>
                             </button>
 
-                            <button>
+                            <button
+                                type="button"
+                                onClick={() => focusTransactions("cash")}
+                            >
                                 <Wallet size={17} />
                                 <span>Release Cash</span>
                             </button>
 
-                            <button>
+                            <button
+                                type="button"
+                                onClick={() => focusTransactions("points", "APPROVED")}
+                            >
+                                <Coins size={17} />
+                                <span>Release Points</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => focusTransactions(activeTab)}
+                            >
                                 <Coins size={17} />
                                 <span>Reward Ledger</span>
                             </button>
 
-                            <button>
+                            <button type="button" onClick={handleExportReport}>
                                 <Gift size={17} />
                                 <span>Download Report</span>
                             </button>
@@ -1299,6 +1631,147 @@ const RewardDashboard = () => {
                 </div>
             </section>
 
+            {showWalletsModal && (
+                <div className="reward-modal-overlay" onClick={() => setShowWalletsModal(false)}>
+                    <div className="reward-modal" onClick={(event) => event.stopPropagation()}>
+                        <div className="modal-header">
+                            <h3>{walletTab === "DEALER" ? "Dealer" : "Painter"} Reward Wallets</h3>
+                            <button type="button" onClick={() => setShowWalletsModal(false)} aria-label="Close wallets">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="wallet-list-wrapper">
+                            {walletUsers.length === 0 ? (
+                                <div className="redemption-empty">No {walletTab.toLowerCase()} wallets found</div>
+                            ) : (
+                                <table className="reward-table wallet-list-table">
+                                    <thead>
+                                        <tr>
+                                            <th>User</th>
+                                            <th>Points Balance</th>
+                                            <th>Cash Balance</th>
+                                            <th>Lifetime Earnings</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {walletUsers.map((wallet) => (
+                                            <tr key={wallet._id}>
+                                                <td>
+                                                    <strong>{wallet.user?.name || "Unknown user"}</strong>
+                                                    <small className="wallet-user-contact">
+                                                        {wallet.user?.mobile || wallet.user?.email || ""}
+                                                    </small>
+                                                </td>
+                                                <td>{formatNumber(wallet.currentPoints)}</td>
+                                                <td>{formatCurrency(wallet.currentCashBalance)}</td>
+                                                <td>{formatNumber(wallet.lifetimeEarnings)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {showRedemptionsModal && (
+                <div className="reward-modal-overlay" onClick={() => setShowRedemptionsModal(false)}>
+                    <div className="reward-modal" onClick={(event) => event.stopPropagation()}>
+                        <div className="modal-header">
+                            <h3>Redemption Requests</h3>
+                            <button
+                                type="button"
+                                onClick={() => setShowRedemptionsModal(false)}
+                                aria-label="Close redemption requests"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="wallet-list-wrapper">
+                            {redemptionsError ? (
+                                <div className="redemption-empty redemption-error">
+                                    {redemptionsError}
+                                    <button type="button" onClick={fetchRedemptionRequests}>Retry</button>
+                                </div>
+                            ) : redemptionsLoading ? (
+                                <div className="redemption-empty">Loading requests...</div>
+                            ) : redemptionRequests.length === 0 ? (
+                                <div className="redemption-empty">No redemption requests</div>
+                            ) : (
+                                <table className="reward-table wallet-list-table redemption-request-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Request ID</th>
+                                            <th>User</th>
+                                            <th>Type</th>
+                                            <th>Amount</th>
+                                            <th>Status</th>
+                                            <th>Requested</th>
+                                            <th>Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {redemptionRequests.map((request) => {
+                                            const actionsByStatus = {
+                                                PENDING: ["APPROVE", "REJECT"],
+                                                UNDER_VERIFICATION: ["APPROVE", "REJECT"],
+                                                APPROVED: ["PROCESS", "REJECT"],
+                                                PROCESSED: ["COMPLETE"],
+                                            };
+                                            const actions = actionsByStatus[request.status] || [];
+                                            const actionLabels = {
+                                                APPROVE: "Approve",
+                                                REJECT: "Reject",
+                                                PROCESS: "Mark Processed",
+                                                COMPLETE: "Complete",
+                                            };
+
+                                            return (
+                                                <tr key={`${request.source}-${request._id}`}>
+                                                    <td>{request.requestId || request._id}</td>
+                                                    <td>{request.user?.name || "Unknown user"} ({request.source})</td>
+                                                    <td>{request.rewardType}</td>
+                                                    <td>
+                                                        {request.rewardType === "POINTS"
+                                                            ? `${formatNumber(request.amount)} points`
+                                                            : formatCurrency(request.amount)}
+                                                    </td>
+                                                    <td>
+                                                        <span className={`status-badge ${request.status.toLowerCase()}`}>
+                                                            {request.status.replace(/_/g, " ")}
+                                                        </span>
+                                                    </td>
+                                                    <td>{formatDate(request.createdAt)}</td>
+                                                    <td>
+                                                        <div className="redemption-action-buttons">
+                                                            {actions.map((action) => (
+                                                                <button
+                                                                    key={action}
+                                                                    type="button"
+                                                                    className={action === "REJECT" ? "danger" : ""}
+                                                                    disabled={redemptionSaving}
+                                                                    onClick={() =>
+                                                                        handleRedemptionAction(request, action)
+                                                                    }
+                                                                >
+                                                                    {redemptionSaving ? "Saving..." : actionLabels[action]}
+                                                                </button>
+                                                            ))}
+                                                            {actions.length === 0 && "—"}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* VIEW MODAL */}
             {viewTransaction && (
                 <div className="reward-modal-overlay" onClick={() => setViewTransaction(null)}>
@@ -1376,140 +1849,37 @@ const RewardDashboard = () => {
                         </div>
 
                         <div className="modal-body">
-
-                            {/* USER TYPE */}
+                            <div className="detail-row">
+                                <span>User</span>
+                                <strong>{getUserName(editTransaction)} · {editTransaction.userType}</strong>
+                            </div>
+                            <div className="detail-row">
+                                <span>Reward</span>
+                                <strong>
+                                    {editTransaction.rewardType === "POINTS"
+                                        ? `${formatNumber(editTransaction.points)} points`
+                                        : formatCurrency(editTransaction.cashAmount)}
+                                </strong>
+                            </div>
+                            <div className="detail-row">
+                                <span>Status</span>
+                                <strong>{editTransaction.status}</strong>
+                            </div>
                             <div className="modal-field">
-                                <label>User Type</label>
-
-                                <select
-                                    value={editTransaction.userType || ""}
-                                    onChange={(e) =>
+                                <label>Reference</label>
+                                <input
+                                    type="text"
+                                    value={editTransaction.reference || ""}
+                                    onChange={(event) =>
                                         setEditTransaction({
                                             ...editTransaction,
-                                            userType: e.target.value,
-                                            userId: ""
+                                            reference: event.target.value,
                                         })
                                     }
-                                >
-                                    <option value="">Select User Type</option>
-                                    <option value="DEALER">Dealer</option>
-                                    <option value="PAINTER">Painter</option>
-                                </select>
+                                />
                             </div>
-
-                            {/* SELECT USER */}
-                            <div className="modal-field">
-                                <label>Select User</label>
-
-                                <select
-                                    value={
-                                        editTransaction.user?._id ||
-                                        editTransaction.userId ||
-                                        ""
-                                    }
-                                    onChange={(e) =>
-                                        setEditTransaction({
-                                            ...editTransaction,
-                                            userId: e.target.value
-                                        })
-                                    }
-                                    disabled={usersLoading}
-                                >
-                                    <option value="">
-                                        {usersLoading
-                                            ? "Loading users..."
-                                            : "Select User"}
-                                    </option>
-
-                                    {rewardUsers
-                                        .filter(
-                                            (user) =>
-                                                user.role?.toUpperCase() ===
-                                                editTransaction.userType?.toUpperCase()
-                                        )
-                                        .map((user) => (
-                                            <option
-                                                key={user._id}
-                                                value={user._id}
-                                            >
-                                                {user.name}
-                                            </option>
-                                        ))}
-                                </select>
-                            </div>
-                            {/* POINTS FIELD */}
-                            {editTransaction.editMode === "POINTS" && (
-                                <div className="modal-field">
-                                    <label>Points</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        value={editTransaction.points ?? ""}
-                                        onChange={(e) =>
-                                            setEditTransaction({
-                                                ...editTransaction,
-                                                points: e.target.value,
-                                            })
-                                        }
-                                    />
-                                </div>
-                            )}
-
-                            {/* CASH AMOUNT FIELD */}
-                            {editTransaction.editMode === "CASH" && (
-                                <div className="modal-field">
-                                    <label>Cash Amount (₹)</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        value={editTransaction.cashAmount ?? ""}
-                                        onChange={(e) =>
-                                            setEditTransaction({
-                                                ...editTransaction,
-                                                cashAmount: e.target.value,
-                                            })
-                                        }
-                                    />
-                                </div>
-                            )}
-
-                            {/* STATUS */}
-                            <div className="modal-field">
-                                <label>Status</label>
-
-                                <select
-                                    value={editTransaction.status || ""}
-                                    onChange={(e) =>
-                                        setEditTransaction({
-                                            ...editTransaction,
-                                            status: e.target.value
-                                        })
-                                    }
-                                >
-                                    <option value="">Select Status</option>
-
-                                    <option value="COMPLETED">
-                                        Completed
-                                    </option>
-
-                                    <option value="PENDING">
-                                        Pending
-                                    </option>
-
-                                    <option value="APPROVED">
-                                        Approved
-                                    </option>
-
-                                    <option value="REJECTED">
-                                        Rejected
-                                    </option>
-                                </select>
-                            </div>
-
-                            {/* REMARK */}
                             <div className="modal-field">
                                 <label>Remark</label>
-
                                 <textarea
                                     value={editTransaction.description || ""}
                                     placeholder="Enter remark"
@@ -1579,11 +1949,16 @@ const RewardDashboard = () => {
                                         reference: e.target.reference.value,
                                     });
 
-                                    if (response.data?.success) {
-                                        alert("Points added successfully");
-                                        setShowAddPointsModal(false);
-                                        await fetchDashboard();
+                                    if (!response.data?.success) {
+                                        throw new Error(response.data?.message || "Failed to add points");
                                     }
+                                    alert(
+                                        response.data.transaction?.status === "PENDING"
+                                            ? "Points submitted for approval"
+                                            : "Points added successfully"
+                                    );
+                                    setShowAddPointsModal(false);
+                                    await fetchDashboard();
                                 } catch (error) {
                                     console.error("Add points error:", error.response?.data || error.message);
                                     alert(error.response?.data?.message || "Failed to add points");
@@ -1632,7 +2007,7 @@ const RewardDashboard = () => {
 
                             <div className="reward-form-group">
                                 <label>Points</label>
-                                <input type="number" name="points" min="1" placeholder="Enter points" required />
+                                <input type="number" name="points" min="1" step="1" placeholder="Enter points" required />
                             </div>
 
                             <div className="reward-form-group">
@@ -1641,11 +2016,15 @@ const RewardDashboard = () => {
                             </div>
 
                             <div className="reward-form-group">
+                                <label>Reference (Optional)</label>
+                                <input type="text" name="reference" placeholder="Enter reference ID" />
+                            </div>
+
+                            <div className="reward-form-group">
                                 <label>Status</label>
                                 <select name="status" defaultValue="COMPLETED" required>
                                     <option value="PENDING">Pending</option>
                                     <option value="COMPLETED">Completed</option>
-                                    <option value="FAILED">Failed</option>
                                 </select>
                             </div>
 
@@ -1695,11 +2074,16 @@ const RewardDashboard = () => {
                                         reference: e.target.reference.value,
                                     });
 
-                                    if (response.data?.success) {
-                                        alert("Cash reward added successfully");
-                                        setShowCashRewardModal(false);
-                                        await fetchDashboard();
+                                    if (!response.data?.success) {
+                                        throw new Error(response.data?.message || "Failed to add cash reward");
                                     }
+                                    alert(
+                                        response.data.transaction?.status === "PENDING"
+                                            ? "Cash reward submitted for release"
+                                            : "Cash reward added successfully"
+                                    );
+                                    setShowCashRewardModal(false);
+                                    await fetchDashboard();
                                 } catch (error) {
                                     console.error("Add cash reward error:", error.response?.data || error.message);
                                     alert(error.response?.data?.message || "Failed to add cash reward");
@@ -1739,7 +2123,14 @@ const RewardDashboard = () => {
 
                             <div className="reward-form-group">
                                 <label>Cash Amount (₹)</label>
-                                <input type="number" name="cashAmount" min="1" placeholder="Enter cash amount" required />
+                                <input
+                                    type="number"
+                                    name="cashAmount"
+                                    min="0.01"
+                                    step="0.01"
+                                    placeholder="Enter cash amount"
+                                    required
+                                />
                             </div>
 
                             <div className="reward-form-group">
@@ -1748,11 +2139,15 @@ const RewardDashboard = () => {
                             </div>
 
                             <div className="reward-form-group">
+                                <label>Reference (Optional)</label>
+                                <input type="text" name="reference" placeholder="Enter reference ID" />
+                            </div>
+
+                            <div className="reward-form-group">
                                 <label>Status</label>
                                 <select name="status" defaultValue="COMPLETED" required>
                                     <option value="PENDING">Pending</option>
                                     <option value="COMPLETED">Completed</option>
-                                    <option value="FAILED">Failed</option>
                                 </select>
                             </div>
 

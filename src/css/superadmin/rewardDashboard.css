@@ -1683,3 +1683,177 @@
     width: 100%;
   }
 }
+
+.reward-load-error {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid #f1c7ce;
+  border-radius: 5px;
+  background: #fff3f4;
+  color: #b83245;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 9px;
+}
+
+.reward-load-error button,
+.side-card-heading button,
+.card-heading button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #6d4dc0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.reward-load-error button {
+  font-weight: 700;
+}
+
+.side-card-heading button,
+.card-heading button {
+  white-space: nowrap;
+}
+
+.recent-redemption-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.recent-redemption-row {
+  min-width: 0;
+  padding: 8px 0;
+  border-top: 1px solid #edf0f4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.recent-redemption-row>div:first-child {
+  min-width: 0;
+}
+
+.recent-redemption-row strong,
+.recent-redemption-row small {
+  display: block;
+}
+
+.recent-redemption-row>div:first-child strong {
+  overflow: hidden;
+  color: #34415f;
+  font-size: 8.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-redemption-row small {
+  margin-top: 3px;
+  color: #808aa1;
+  font-size: 7.5px;
+}
+
+.recent-redemption-amount {
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.recent-redemption-amount>strong {
+  margin-bottom: 4px;
+  color: #29365a;
+  font-size: 8px;
+}
+
+.status-badge.under_verification {
+  background: #eaf4ff;
+  color: #1478dc;
+}
+
+.wallet-list-wrapper {
+  max-height: 65vh;
+  overflow: auto;
+  padding: 12px 16px;
+}
+
+.wallet-list-table {
+  min-width: 600px;
+}
+
+.wallet-list-table th:first-child,
+.wallet-list-table td:first-child {
+  width: auto;
+  text-align: left;
+}
+
+.wallet-user-contact {
+  display: block;
+  margin-top: 3px;
+  color: #808aa1;
+  font-size: 8px;
+}
+
+.reward-transaction-table th:first-child,
+.reward-transaction-table td:first-child {
+  width: auto;
+  text-align: left;
+}
+
+.status-badge.released {
+  background: #e7f8ee;
+  color: #15995b;
+}
+
+.status-badge.reversed {
+  background: #ffe9ed;
+  color: #dc3f55;
+}
+
+.redemption-error {
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  color: #b83245;
+}
+
+.redemption-error button {
+  padding: 4px 9px;
+  border: 1px solid #e6a8b1;
+  border-radius: 4px;
+  background: #fff;
+  color: #b83245;
+  font-size: 8px;
+}
+
+.redemption-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.redemption-action-buttons button {
+  padding: 4px 6px;
+  border: 1px solid #bfdfca;
+  border-radius: 4px;
+  background: #f3fbf5;
+  color: #188147;
+  font-size: 7.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.redemption-action-buttons button.danger {
+  border-color: #efc1c7;
+  background: #fff5f6;
+  color: #b83245;
+}
+
+.redemption-action-buttons button:disabled {
+  cursor: wait;
+}
+
+.redemption-request-table {
+  min-width: 860px;
+}
