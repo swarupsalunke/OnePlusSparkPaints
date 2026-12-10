@@ -7,22 +7,14 @@ import {
     Palette,
     RefreshCw,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { getMediaUrl } from "../../utils/mediaUrl";
 import "../../css/dealer/DealerProductCatalogue.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
-const SERVER_URL = API_BASE_URL || "https://oneplussparkpaintsserver.onrender.com";
-
-const getImageUrl = (image) => {
-    if (!image) return "";
-
-    if (image.startsWith("http://") || image.startsWith("https://")) {
-        return image;
-    }
-
-    return `${SERVER_URL}${image.startsWith("/") ? "" : "/"}${image}`;
-};
 
 const DealerProductCatalogue = () => {
+    const navigate = useNavigate();
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -32,22 +24,7 @@ const DealerProductCatalogue = () => {
     const [selectedSubCategory, setSelectedSubCategory] = useState("");
 
     const [selectedProduct, setSelectedProduct] = useState(null);
-    const [showShadeCard, setShowShadeCard] = useState(false);
-
-    // Fixed categories
-    const categories = [
-        "Raw Material",
-        "Packing Material",
-        "Emulsion",
-        "Primer",
-        "Putty",
-        "Enamel",
-        "Texture",
-        "Wood Finish",
-        "Waterproofing",
-        "Accessories",
-        "Work in Progress",
-    ];
+    const categories = [...new Set(products.map((product) => product.category).filter(Boolean))].sort();
 
     const fetchProducts = async () => {
         try {
@@ -68,16 +45,20 @@ const DealerProductCatalogue = () => {
 
             const data = await response.json();
 
-            if (!response.ok) {
+            if (!response.ok || !data.success) {
                 throw new Error(
                     data.message || "Failed to fetch products"
                 );
             }
 
-            setProducts(data.products || data.data || []);
+            if (!Array.isArray(data.products)) {
+                throw new Error("Invalid products response");
+            }
+            setProducts(data.products);
+            setSelectedProduct(null);
         } catch (error) {
             console.error("Fetch products error:", error);
-            setError(error.message);
+            setError(error.message || "Failed to fetch products");
             setProducts([]);
         } finally {
             setLoading(false);
@@ -180,6 +161,7 @@ const DealerProductCatalogue = () => {
 
                     <input
                         type="text"
+                        aria-label="Search products"
                         placeholder="Search product, SKU or barcode..."
                         value={searchTerm}
                         onChange={(e) =>
@@ -189,6 +171,7 @@ const DealerProductCatalogue = () => {
                 </div>
 
                 <select
+                    aria-label="Product category"
                     value={selectedCategory}
                     onChange={handleCategoryChange}
                     className="dealer-product-filter-select"
@@ -205,7 +188,8 @@ const DealerProductCatalogue = () => {
                     ))}
                 </select>
 
-                {/* <select
+                <select
+                    aria-label="Product subcategory"
                     value={selectedSubCategory}
                     onChange={(e) =>
                         setSelectedSubCategory(e.target.value)
@@ -225,12 +209,12 @@ const DealerProductCatalogue = () => {
                             {subCategory}
                         </option>
                     ))}
-                </select> */}
+                </select>
 
                 <button
                     type="button"
                     className="dealer-product-shade-btn"
-                    onClick={() => setShowShadeCard(true)}
+                    onClick={() => navigate("/dealer/download-centre?category=COLOUR_PALETTE")}
                 >
                     <Palette size={17} />
                     Shade Card
@@ -327,9 +311,7 @@ const DealerProductCatalogue = () => {
                                 <div className="dealer-product-catalogue-image">
                                     {product.image ? (
                                         <img
-                                            src={getImageUrl(
-                                                product.image
-                                            )}
+                                            src={getMediaUrl(product.image, API_BASE_URL)}
                                             alt={
                                                 product.productName
                                             }
@@ -390,7 +372,7 @@ const DealerProductCatalogue = () => {
                                             </small>
                                             <strong>
                                                 {formatPrice(
-                                                    product.discountPrice
+                                                    product.discountPrice > 0 ? product.discountPrice : product.mrp
                                                 )}
                                             </strong>
                                         </div>
@@ -423,11 +405,14 @@ const DealerProductCatalogue = () => {
                             setSelectedProduct(null);
                         }
                     }}
+                    onKeyDown={(e) => {
+                        if (e.key === "Escape") setSelectedProduct(null);
+                    }}
                 >
-                    <div className="dealer-product-modal">
+                    <div className="dealer-product-modal" role="dialog" aria-labelledby="dealer-product-modal-title">
                         <div className="dealer-product-modal-header">
                             <div>
-                                <h2>Product Details</h2>
+                                <h2 id="dealer-product-modal-title">Product Details</h2>
                                 <span>
                                     {selectedProduct.productName}
                                 </span>
@@ -435,6 +420,8 @@ const DealerProductCatalogue = () => {
 
                             <button
                                 type="button"
+                                autoFocus
+                                aria-label="Close product details"
                                 onClick={() =>
                                     setSelectedProduct(null)
                                 }
@@ -447,9 +434,7 @@ const DealerProductCatalogue = () => {
                             <div className="dealer-product-modal-image">
                                 {selectedProduct.image ? (
                                     <img
-                                        src={getImageUrl(
-                                            selectedProduct.image
-                                        )}
+                                        src={getMediaUrl(selectedProduct.image, API_BASE_URL)}
                                         alt={
                                             selectedProduct.productName
                                         }
@@ -541,7 +526,7 @@ const DealerProductCatalogue = () => {
                                     <span>Dealer Price</span>
                                     <strong>
                                         {formatPrice(
-                                            selectedProduct.discountPrice
+                                            selectedProduct.discountPrice > 0 ? selectedProduct.discountPrice : selectedProduct.mrp
                                         )}
                                     </strong>
                                 </div>
@@ -579,56 +564,6 @@ const DealerProductCatalogue = () => {
                 </div>
             )}
 
-            {/* Shade Card Modal */}
-            {showShadeCard && (
-                <div
-                    className="dealer-shade-modal-overlay"
-                    onMouseDown={(e) => {
-                        if (e.target === e.currentTarget) {
-                            setShowShadeCard(false);
-                        }
-                    }}
-                >
-                    <div className="dealer-shade-modal">
-                        <div className="dealer-shade-modal-header">
-                            <div>
-                                <h2>Shade Card</h2>
-                                <span>Available shades</span>
-                            </div>
-
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setShowShadeCard(false)
-                                }
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <div className="dealer-shade-empty">
-                            <Palette size={42} />
-
-                            <h3>No Shade Data Found</h3>
-
-                            <p>
-                                Shade card data is not available yet.
-                            </p>
-                        </div>
-
-                        <div className="dealer-shade-modal-footer">
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setShowShadeCard(false)
-                                }
-                            >
-                                Close
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 };

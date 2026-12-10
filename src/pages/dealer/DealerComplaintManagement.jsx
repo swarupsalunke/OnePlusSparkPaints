@@ -1,20 +1,25 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
+import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api.js";
+import { getMediaUrl } from "../../utils/mediaUrl.js";
 import "../../css/dealer/DealerComplaintManagement.css";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const DealerComplaintManagement = () => {
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [complaintType, setComplaintType] = useState("");
+  const [status, setStatus] = useState("");
 
   const [showModal, setShowModal] = useState(false);
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   const [formData, setFormData] = useState({
     complaintType: "",
@@ -24,19 +29,26 @@ const DealerComplaintManagement = () => {
     documents: [],
   });
 
-  const fetchComplaints = async () => {
+  const fetchComplaints = useCallback(async (filters = {}) => {
     try {
       setLoading(true);
+      setLoadError("");
 
       const token = localStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Please log in again to view your complaints.");
+      }
 
       const response = await axios.get(
         `${API_BASE_URL}/api/dealer/complaints`,
         {
           params: {
-            search: search || undefined,
-            fromDate: fromDate || undefined,
-            toDate: toDate || undefined,
+            search: filters.search || undefined,
+            fromDate: filters.fromDate || undefined,
+            toDate: filters.toDate || undefined,
+            complaintType: filters.complaintType || undefined,
+            status: filters.status || undefined,
           },
           headers: {
             Authorization: `Bearer ${token}`,
@@ -44,19 +56,35 @@ const DealerComplaintManagement = () => {
         }
       );
 
-      if (response.data.success) {
-        setComplaints(response.data.complaints || []);
+      if (!response.data?.success) {
+        throw new Error(response.data?.message || "Failed to fetch complaints");
       }
+
+      setComplaints(response.data.complaints || []);
     } catch (error) {
       console.error("Complaint fetch error:", error);
+      const message =
+        error.response?.data?.message ||
+        error.message ||
+        "Failed to load complaints";
+      setLoadError(message);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchComplaints();
-  }, []);
+  }, [fetchComplaints]);
+
+  const applyFilters = () => {
+    if (fromDate && toDate && fromDate > toDate) {
+      toast.error("From Date must be on or before To Date.");
+      return;
+    }
+
+    fetchComplaints({ search, fromDate, toDate, complaintType, status });
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -68,16 +96,40 @@ const DealerComplaintManagement = () => {
   };
 
   const handleImageChange = (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length > 5) {
+      toast.error("You can upload a maximum of 5 images.");
+      e.target.value = "";
+      return;
+    }
+    if (files.some((file) => file.size > 10 * 1024 * 1024)) {
+      toast.error("Each image must be 10 MB or smaller.");
+      e.target.value = "";
+      return;
+    }
+
     setFormData((prev) => ({
       ...prev,
-      images: Array.from(e.target.files),
+      images: files,
     }));
   };
 
   const handleDocumentChange = (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length > 5) {
+      toast.error("You can upload a maximum of 5 documents.");
+      e.target.value = "";
+      return;
+    }
+    if (files.some((file) => file.size > 10 * 1024 * 1024)) {
+      toast.error("Each document must be 10 MB or smaller.");
+      e.target.value = "";
+      return;
+    }
+
     setFormData((prev) => ({
       ...prev,
-      documents: Array.from(e.target.files),
+      documents: files,
     }));
   };
 
@@ -86,8 +138,13 @@ const DealerComplaintManagement = () => {
 
     try {
       setSubmitting(true);
+      setSubmitError("");
 
       const token = localStorage.getItem("token");
+      if (!token) {
+        throw new Error("Please log in again to submit a complaint.");
+      }
+
       const data = new FormData();
 
       data.append("complaintType", formData.complaintType);
@@ -112,21 +169,28 @@ const DealerComplaintManagement = () => {
         }
       );
 
-      if (response.data.success) {
-        setShowModal(false);
-
-        setFormData({
-          complaintType: "",
-          subject: "",
-          description: "",
-          images: [],
-          documents: [],
-        });
-
-        fetchComplaints();
+      if (!response.data?.success) {
+        throw new Error(response.data?.message || "Failed to submit complaint");
       }
+
+      setShowModal(false);
+      setFormData({
+        complaintType: "",
+        subject: "",
+        description: "",
+        images: [],
+        documents: [],
+      });
+      toast.success(response.data.message || "Complaint submitted successfully.");
+      fetchComplaints({ search, fromDate, toDate, complaintType, status });
     } catch (error) {
       console.error("Complaint submit error:", error);
+      const message =
+        error.response?.data?.message ||
+        error.message ||
+        "Failed to submit complaint";
+      setSubmitError(message);
+      toast.error(message);
     } finally {
       setSubmitting(false);
     }
@@ -162,13 +226,7 @@ const DealerComplaintManagement = () => {
   };
 
   const getFileUrl = (filePath) => {
-    if (!filePath) return "";
-
-    if (filePath.startsWith("http://") || filePath.startsWith("https://")) {
-      return filePath;
-    }
-
-    return `${API_BASE_URL}${filePath}`;
+    return getMediaUrl(filePath);
   };
 
   return (
@@ -196,7 +254,7 @@ const DealerComplaintManagement = () => {
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
-                fetchComplaints();
+                applyFilters();
               }
             }}
           />
@@ -208,6 +266,7 @@ const DealerComplaintManagement = () => {
             type="date"
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
+            max={toDate || undefined}
           />
         </div>
 
@@ -217,23 +276,69 @@ const DealerComplaintManagement = () => {
             type="date"
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}
+            min={fromDate || undefined}
           />
         </div>
 
-        <button className="complaint-filter-btn" onClick={fetchComplaints}>
+        <div className="complaint-date-field">
+          <label htmlFor="complaint-type-filter">Complaint Type</label>
+          <select
+            id="complaint-type-filter"
+            value={complaintType}
+            onChange={(e) => setComplaintType(e.target.value)}
+          >
+            <option value="">All Types</option>
+            <option value="PRODUCT">Product</option>
+            <option value="SERVICE">Service</option>
+            <option value="DELIVERY">Delivery</option>
+            <option value="PAYMENT">Payment</option>
+          </select>
+        </div>
+
+        <div className="complaint-date-field">
+          <label htmlFor="complaint-status-filter">Status</label>
+          <select
+            id="complaint-status-filter"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="">All Statuses</option>
+            <option value="SUBMITTED">Submitted</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="RESOLVED">Resolved</option>
+            <option value="CLOSED">Closed</option>
+          </select>
+        </div>
+
+        <button
+          type="button"
+          className="complaint-filter-btn"
+          onClick={applyFilters}
+          disabled={loading}
+        >
           Search
         </button>
 
         <button
+          type="button"
           className="complaint-refresh-btn"
           onClick={() => {
             setSearch("");
             setFromDate("");
             setToDate("");
-            setTimeout(fetchComplaints, 0);
+            setComplaintType("");
+            setStatus("");
+            fetchComplaints({
+              search: "",
+              fromDate: "",
+              toDate: "",
+              complaintType: "",
+              status: "",
+            });
           }}
+          disabled={loading}
         >
-          Refresh
+          Reset Filters
         </button>
       </div>
 
@@ -251,6 +356,10 @@ const DealerComplaintManagement = () => {
 
         {loading ? (
           <div className="complaint-empty">Loading complaints...</div>
+        ) : loadError ? (
+          <div className="complaint-empty" role="alert">
+            {loadError}
+          </div>
         ) : complaints.length === 0 ? (
           <div className="complaint-empty">No complaints found</div>
         ) : (
@@ -317,7 +426,7 @@ const DealerComplaintManagement = () => {
       {showModal && (
         <div
           className="complaint-modal-overlay"
-          onClick={() => setShowModal(false)}
+          onClick={() => !submitting && setShowModal(false)}
         >
           <div
             className="complaint-modal"
@@ -330,14 +439,21 @@ const DealerComplaintManagement = () => {
               </div>
 
               <button
+                type="button"
                 className="complaint-modal-close"
-                onClick={() => setShowModal(false)}
+                onClick={() => !submitting && setShowModal(false)}
+                disabled={submitting}
               >
                 ×
               </button>
             </div>
 
             <form onSubmit={handleSubmit}>
+              {submitError && (
+                <div className="complaint-form-error" role="alert">
+                  {submitError}
+                </div>
+              )}
               <div className="complaint-form-group">
                 <label>Complaint Type</label>
 

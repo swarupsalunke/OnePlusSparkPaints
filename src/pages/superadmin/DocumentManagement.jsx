@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import { API_BASE_URL } from "../../config/api";
 import {
     Upload,
     Download,
@@ -35,7 +36,10 @@ import {
 import "../../css/superadmin/DocumentManagement.css";
 
 
-const API_URL = "https://oneplussparkpaintsserver.onrender.com/api/documents";
+const API_URL = `${API_BASE_URL}/api/documents`;
+const getAuthConfig = () => ({
+    headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+});
 
 const CATEGORY_OPTIONS = [
     {
@@ -215,7 +219,7 @@ const DocumentManagement = () => {
         try {
             setLoading(true);
 
-            const response = await axios.get(API_URL);
+            const response = await axios.get(API_URL, getAuthConfig());
 
             if (response.data?.success) {
                 setDocuments(response.data.documents || []);
@@ -483,7 +487,7 @@ const DocumentManagement = () => {
             formData.append("status", form.status);
             formData.append("description", form.description);
 
-            const response = await axios.post(API_URL, formData);
+            const response = await axios.post(API_URL, formData, getAuthConfig());
 
             if (response.data?.success) {
                 alert("Document uploaded successfully.");
@@ -591,7 +595,8 @@ const DocumentManagement = () => {
 
             const response = await axios.put(
                 `${API_URL}/${selectedDocument._id}`,
-                updateData
+                updateData,
+                getAuthConfig()
             );
 
             if (response.data?.success) {
@@ -681,7 +686,9 @@ const DocumentManagement = () => {
             setOpenMenuId(null);
 
             const response = await axios.put(
-                `${API_URL}/${document._id}/publish`
+                `${API_URL}/${document._id}/publish`,
+                undefined,
+                getAuthConfig()
             );
 
             if (response.data?.success) {
@@ -715,7 +722,9 @@ const DocumentManagement = () => {
             setOpenMenuId(null);
 
             const response = await axios.put(
-                `${API_URL}/${document._id}/disable`
+                `${API_URL}/${document._id}/disable`,
+                undefined,
+                getAuthConfig()
             );
 
             if (response.data?.success) {
@@ -749,7 +758,8 @@ const DocumentManagement = () => {
             setOpenMenuId(null);
 
             const response = await axios.delete(
-                `${API_URL}/${document._id}`
+                `${API_URL}/${document._id}`,
+                getAuthConfig()
             );
 
             if (response.data?.success) {

@@ -33,8 +33,12 @@ const DealerLoyaltyTier = () => {
         );
       }
 
+      if (!result.data) {
+        throw new Error("Loyalty tier data is missing from the response");
+      }
       setData(result.data);
     } catch (err) {
+      console.error("Fetch dealer loyalty tier error:", err);
       setError(err.message || "Failed to load loyalty tier");
     } finally {
       setLoading(false);
@@ -46,7 +50,7 @@ const DealerLoyaltyTier = () => {
   }, []);
 
   const getTierIcon = (level) => {
-    if (Number(level) === 1) return <Award size={32} />;
+    if (!level || Number(level) === 1) return <Award size={32} />;
     if (Number(level) === 2) return <Star size={32} />;
     return <Crown size={32} />;
   };
@@ -75,6 +79,7 @@ const DealerLoyaltyTier = () => {
 
   const currentTier = data?.currentTier;
   const nextTier = data?.nextTier;
+  const hasTiers = data?.tierCount > 0;
   const currentPurchase = Number(data?.currentPurchase || 0);
   const progressPercentage = Number(data?.progressPercentage || 0);
   const achievementPercentage = Number(
@@ -120,6 +125,7 @@ const DealerLoyaltyTier = () => {
         <div>
           <h1>Loyalty Tier</h1>
           <p>Track your loyalty tier, progress and benefits.</p>
+          <p>Tier progress uses non-cancelled orders and the configured minimum purchase. Other qualification rules are not checked automatically.</p>
         </div>
 
         <button
@@ -139,10 +145,11 @@ const DealerLoyaltyTier = () => {
 
           <div className="dealer-tier-content">
             <span>Current Tier</span>
-            <h2>{currentTier?.tierName || "—"}</h2>
+            <h2>{currentTier?.tierName || (hasTiers ? "Not Yet Qualified" : "Not Available")}</h2>
             <p>
-              Level {currentTier?.level || "—"} ·{" "}
-              {currentTier?.tierType || "STANDARD"}
+              {currentTier
+                ? `Level ${currentTier.level} · ${currentTier.tierType || "STANDARD"}`
+                : hasTiers ? "Reach the next tier target to qualify." : "No active dealer tiers are configured."}
             </p>
           </div>
         </div>
@@ -152,13 +159,13 @@ const DealerLoyaltyTier = () => {
           <strong>
             ₹{currentPurchase.toLocaleString("en-IN")}
           </strong>
-          <small>Total eligible order value</small>
+          <small>Total non-cancelled order value</small>
         </div>
 
         <div className="dealer-loyalty-stat-card">
           <span>Achievement</span>
           <strong>{achievementPercentage}%</strong>
-          <small>Current tier achievement</small>
+          <small>{currentTier ? "Current tier achieved" : "No tier achieved yet"}</small>
         </div>
       </div>
 
@@ -169,7 +176,9 @@ const DealerLoyaltyTier = () => {
             <p>
               {nextTier
                 ? "Progress towards your next loyalty tier."
-                : "You are currently at the highest available tier."}
+                : currentTier
+                  ? "You are currently at the highest available tier."
+                  : "No active dealer tiers are currently available."}
             </p>
           </div>
 
@@ -193,7 +202,7 @@ const DealerLoyaltyTier = () => {
 
           <div>
             <span>Next Tier</span>
-            <strong>{nextTier?.tierName || "Highest Tier"}</strong>
+            <strong>{nextTier?.tierName || (currentTier ? "Highest Tier" : "—")}</strong>
           </div>
         </div>
 
@@ -207,7 +216,7 @@ const DealerLoyaltyTier = () => {
         )}
       </div>
 
-      <div className="dealer-tier-benefits-card">
+      {currentTier && <div className="dealer-tier-benefits-card">
         <div className="dealer-section-header">
           <div>
             <h2>Tier Benefits</h2>
@@ -249,7 +258,7 @@ const DealerLoyaltyTier = () => {
           <div>
             <span>Reward Points Multiplier</span>
             <strong>
-              {currentTier?.rewardPointsMultiplier || 1}x
+              {currentTier?.rewardPointsMultiplier ?? 1}x
             </strong>
           </div>
 
@@ -274,7 +283,7 @@ const DealerLoyaltyTier = () => {
             </strong>
           </div>
         </div>
-      </div>
+      </div>}
     </div>
   );
 };

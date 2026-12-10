@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { Eye, Mail, Phone, UserRound } from "lucide-react";
+import { Eye, Mail, Phone, RefreshCw, UserRound } from "lucide-react";
+import { toast } from "sonner";
+import { getMediaUrl } from "../../utils/mediaUrl";
 import "../../css/dealer/DealerPainterEnquiries.css";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "https://oneplussparkpaintsserver.onrender.com";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const DealerPainterEnquiries = () => {
   const [enquiries, setEnquiries] = useState([]);
@@ -11,6 +12,8 @@ const DealerPainterEnquiries = () => {
   const [error, setError] = useState("");
   const [selectedEnquiry, setSelectedEnquiry] = useState(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
 
   const fetchEnquiries = async () => {
     try {
@@ -30,13 +33,17 @@ const DealerPainterEnquiries = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message || "Failed to fetch enquiries"
         );
       }
 
-      setEnquiries(data.enquiries || []);
+      if (!Array.isArray(data.enquiries)) {
+        throw new Error("Invalid enquiries response");
+      }
+      setEnquiries(data.enquiries);
+      setSelectedEnquiry(null);
     } catch (error) {
       console.error("Fetch painter enquiries error:", error);
       setEnquiries([]);
@@ -81,6 +88,7 @@ const DealerPainterEnquiries = () => {
 
   const handleStatusChange = async (newStatus) => {
     if (!selectedEnquiry?._id) return;
+    const enquiryId = selectedEnquiry._id;
 
     try {
       setUpdatingStatus(true);
@@ -88,7 +96,7 @@ const DealerPainterEnquiries = () => {
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        `${API_BASE_URL}/api/dealer/painter-enquiries/${selectedEnquiry._id}/status`,
+        `${API_BASE_URL}/api/dealer/painter-enquiries/${enquiryId}/status`,
         {
           method: "PUT",
           headers: {
@@ -103,23 +111,26 @@ const DealerPainterEnquiries = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message || "Failed to update enquiry status"
         );
       }
 
-      setSelectedEnquiry((prev) => ({
-        ...prev,
-        status: newStatus,
-      }));
+      if (data.enquiry?.status !== newStatus) {
+        throw new Error("Invalid status update response");
+      }
+
+      setSelectedEnquiry((prev) =>
+        prev?._id === enquiryId ? { ...prev, status: data.enquiry.status } : prev
+      );
 
       setEnquiries((prev) =>
         prev.map((item) =>
-          item._id === selectedEnquiry._id
+          item._id === enquiryId
             ? {
                 ...item,
-                status: newStatus,
+                status: data.enquiry.status,
               }
             : item
         )
@@ -130,7 +141,7 @@ const DealerPainterEnquiries = () => {
         error
       );
 
-      alert(
+      toast.error(
         error.message ||
           "Failed to update enquiry status"
       );
@@ -139,6 +150,17 @@ const DealerPainterEnquiries = () => {
     }
   };
 
+  const query = search.trim().toLowerCase();
+  const filteredEnquiries = enquiries.filter((enquiry) => {
+    const matchesSearch = !query || [
+      enquiry.painter?.name,
+      enquiry.painter?.mobile,
+      enquiry.painter?.email,
+      ...(enquiry.products || []).map((item) => item.product?.productName),
+    ].some((value) => String(value || "").toLowerCase().includes(query));
+    return matchesSearch && (!statusFilter || enquiry.status === statusFilter);
+  });
+
   return (
     <div className="dealer-painter-enquiries">
       <div className="dealer-painter-enquiries-header">
@@ -146,6 +168,20 @@ const DealerPainterEnquiries = () => {
           <h1>Painter Enquiries</h1>
           <p>View enquiries received from painters.</p>
         </div>
+        <button type="button" className="dealer-enquiry-refresh-btn" onClick={fetchEnquiries} disabled={loading || updatingStatus}>
+          <RefreshCw size={16} /> Refresh
+        </button>
+      </div>
+
+      <div className="dealer-enquiry-filters">
+        <input aria-label="Search enquiries" placeholder="Search painter, contact or product" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select aria-label="Filter enquiries by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="">All statuses</option>
+          <option value="PENDING">New</option>
+          <option value="ACCEPTED">Accepted</option>
+          <option value="REJECTED">Rejected</option>
+          <option value="CONVERTED_TO_ORDER">Converted</option>
+        </select>
       </div>
 
       {loading ? (
@@ -153,7 +189,10 @@ const DealerPainterEnquiries = () => {
           <p>Loading enquiries...</p>
         </div>
       ) : error ? (
-        <div role="alert" className="dealer-painter-enquiries-empty">{error}</div>
+        <div role="alert" className="dealer-painter-enquiries-empty">
+          <p>{error}</p>
+          <button type="button" className="dealer-enquiry-refresh-btn" onClick={fetchEnquiries}>Try Again</button>
+        </div>
       ) : enquiries.length === 0 ? (
         <div className="dealer-painter-enquiries-empty">
           <UserRound size={42} />
@@ -164,6 +203,8 @@ const DealerPainterEnquiries = () => {
             No enquiries have been received from painters yet.
           </p>
         </div>
+      ) : filteredEnquiries.length === 0 ? (
+        <div className="dealer-painter-enquiries-empty"><p>No enquiries match the selected filters.</p></div>
       ) : (
         <div className="dealer-painter-enquiries-table-wrapper">
           <table className="dealer-painter-enquiries-table">
@@ -180,7 +221,7 @@ const DealerPainterEnquiries = () => {
             </thead>
 
             <tbody>
-              {enquiries.map((enquiry) => {
+              {filteredEnquiries.map((enquiry) => {
                 const totalQuantity = (
                   enquiry.products || []
                 ).reduce(
@@ -197,7 +238,7 @@ const DealerPainterEnquiries = () => {
                           {enquiry.painter?.profileImage ? (
                             <img
                               src={
-                                enquiry.painter.profileImage
+                                getMediaUrl(enquiry.painter.profileImage, API_BASE_URL)
                               }
                               alt={
                                 enquiry.painter?.name ||
@@ -296,9 +337,14 @@ const DealerPainterEnquiries = () => {
           onClick={() =>
             setSelectedEnquiry(null)
           }
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setSelectedEnquiry(null);
+          }}
         >
           <div
             className="dealer-enquiry-modal"
+            role="dialog"
+            aria-labelledby="dealer-enquiry-modal-title"
             onClick={(e) =>
               e.stopPropagation()
             }
@@ -307,11 +353,13 @@ const DealerPainterEnquiries = () => {
               <div>
                 <span>Painter Enquiry</span>
 
-                <h2>Enquiry Details</h2>
+                <h2 id="dealer-enquiry-modal-title">Enquiry Details</h2>
               </div>
 
               <button
                 type="button"
+                autoFocus
+                aria-label="Close enquiry details"
                 onClick={() =>
                   setSelectedEnquiry(null)
                 }
@@ -327,8 +375,7 @@ const DealerPainterEnquiries = () => {
                     ?.profileImage ? (
                     <img
                       src={
-                        selectedEnquiry.painter
-                          .profileImage
+                        getMediaUrl(selectedEnquiry.painter.profileImage, API_BASE_URL)
                       }
                       alt={
                         selectedEnquiry.painter?.name ||
@@ -404,6 +451,7 @@ const DealerPainterEnquiries = () => {
                   <span>Status</span>
 
                   <select
+                    aria-label="Enquiry status"
                     className="dealer-enquiry-status-select"
                     value={
                       selectedEnquiry.status ||
@@ -440,6 +488,7 @@ const DealerPainterEnquiries = () => {
                   Updating status...
                 </div>
               )}
+              <p>Marking an enquiry as Converted only updates its status; it does not create an order.</p>
 
               <div className="dealer-enquiry-products">
                 <h3>Product Details</h3>

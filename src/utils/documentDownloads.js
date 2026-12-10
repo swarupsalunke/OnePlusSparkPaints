@@ -1,10 +1,10 @@
 import axios from "axios";
 import { API_BASE_URL } from "../config/api";
 
-export const fetchDocumentBlob = async (documentId) => {
+export const fetchDocumentBlob = async (documentId, baseUrl = API_BASE_URL) => {
     const token = localStorage.getItem("token");
     const response = await axios.get(
-        `${API_BASE_URL}/api/documents/${encodeURIComponent(documentId)}/download`,
+        `${baseUrl}/api/documents/${encodeURIComponent(documentId)}/download`,
         {
             headers: {
                 Authorization: `Bearer ${token}`,

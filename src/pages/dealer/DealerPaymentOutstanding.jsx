@@ -23,12 +23,15 @@ const DealerPaymentOutstanding = () => {
   });
 
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState("ALL");
+  const [search, setSearch] = useState("");
   const [selectedTransaction, setSelectedTransaction] = useState(null);
 
   const fetchPaymentOutstanding = async () => {
     try {
       setLoading(true);
+      setError("");
 
       const token = localStorage.getItem("token");
 
@@ -41,11 +44,23 @@ const DealerPaymentOutstanding = () => {
         }
       );
 
-      if (response.data.success) {
-        setData(response.data);
+      const result = response.data;
+      const summaryFields = [
+        "totalInvoiceAmount", "totalPayments", "totalOutstanding",
+        "totalCreditBalance", "invoiceCount", "paymentCount", "outstandingCount",
+      ];
+      if (!result?.success || !result.summary ||
+        !summaryFields.every((key) => Number.isFinite(result.summary[key])) ||
+        !["invoices", "payments", "outstanding", "creditTransactions", "transactions"].every(
+          (key) => Array.isArray(result[key])
+        )) {
+        throw new Error(result?.message || "Invalid payment data response");
       }
+      setData(result);
+      setSelectedTransaction(null);
     } catch (error) {
       console.error("Payment outstanding fetch error:", error);
+      setError(error.response?.data?.message || error.message || "Failed to load payment details");
     } finally {
       setLoading(false);
     }
@@ -88,7 +103,15 @@ const DealerPaymentOutstanding = () => {
     }
   };
 
-  const transactions = getTabData();
+  const query = search.trim().toLowerCase();
+  const transactions = getTabData().filter((transaction) =>
+    !query || [
+      transaction.transactionId,
+      transaction.description,
+      transaction.invoice,
+      transaction.status,
+    ].some((value) => String(value || "").toLowerCase().includes(query))
+  );
 
   if (loading) {
     return (
@@ -98,12 +121,23 @@ const DealerPaymentOutstanding = () => {
     );
   }
 
+  if (error) {
+    return (
+      <div className="dealer-payment-page">
+        <div className="payment-loading" role="alert">
+          <p>{error}</p>
+          <button type="button" className="payment-refresh-btn" onClick={fetchPaymentOutstanding}>Try Again</button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="dealer-payment-page">
       <div className="dealer-payment-header">
         <div>
           <h1>Payment & Outstanding</h1>
-          <p>View your payments, invoices and outstanding amounts</p>
+          <p>View your payments, invoices and outstanding amounts. Outstanding is based on recorded statuses; payments are not applied automatically.</p>
         </div>
 
         <button
@@ -190,6 +224,13 @@ const DealerPaymentOutstanding = () => {
               ? "Outstanding"
               : "Credit Balance"}
           </h2>
+          <input
+            type="search"
+            aria-label="Search transactions"
+            placeholder="Search ID, description, invoice or status"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
 
         {transactions.length === 0 ? (
@@ -264,15 +305,20 @@ const DealerPaymentOutstanding = () => {
         <div
           className="payment-modal-overlay"
           onClick={() => setSelectedTransaction(null)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setSelectedTransaction(null);
+          }}
         >
           <div
             className="payment-details-modal"
+            role="dialog"
+            aria-labelledby="payment-modal-title"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="payment-modal-header">
-              <h2>Transaction Details</h2>
+              <h2 id="payment-modal-title">Transaction Details</h2>
 
-              <button onClick={() => setSelectedTransaction(null)}>
+              <button autoFocus aria-label="Close transaction details" onClick={() => setSelectedTransaction(null)}>
                 ×
               </button>
             </div>

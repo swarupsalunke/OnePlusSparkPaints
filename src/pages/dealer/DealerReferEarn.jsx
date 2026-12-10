@@ -8,6 +8,8 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 const DealerReferEarn = () => {
   const [referrals, setReferrals] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [showShareCard, setShowShareCard] = useState(false);
   const [selectedReferral, setSelectedReferral] = useState(null);
@@ -36,6 +38,7 @@ const DealerReferEarn = () => {
   const fetchReferrals = async () => {
     try {
       setLoading(true);
+      setLoadError("");
 
       const token = localStorage.getItem("token");
 
@@ -48,14 +51,13 @@ const DealerReferEarn = () => {
         }
       );
 
-      if (response.data.success) {
-        setReferrals(response.data.referrals || []);
+      if (!response.data?.success || !Array.isArray(response.data.referrals)) {
+        throw new Error(response.data?.message || "Invalid referral response");
       }
+      setReferrals(response.data.referrals);
     } catch (error) {
       console.error("Referral fetch error:", error);
-      toast.error(
-        error.response?.data?.message || "Failed to load referrals"
-      );
+      setLoadError(error.response?.data?.message || error.message || "Failed to load referrals");
     } finally {
       setLoading(false);
     }
@@ -74,8 +76,10 @@ const DealerReferEarn = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
 
     try {
+      setSubmitting(true);
       const token = localStorage.getItem("token");
 
       const response = await axios.post(
@@ -88,7 +92,7 @@ const DealerReferEarn = () => {
         }
       );
 
-      if (response.data.success) {
+      if (response.data?.success && response.data.referral?.referralCode) {
         const newReferral = response.data.referral;
 
         toast.success("Referral created successfully");
@@ -106,55 +110,48 @@ const DealerReferEarn = () => {
         setSelectedReferral(newReferral);
         setShowShareCard(true);
 
-        fetchReferrals();
+        await fetchReferrals();
+      } else {
+        throw new Error(response.data?.message || "Invalid referral response");
       }
     } catch (error) {
       console.error("Create referral error:", error);
       toast.error(
-        error.response?.data?.message || "Failed to create referral"
+        error.response?.data?.message || error.message || "Failed to create referral"
       );
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const getReferralLink = (referral) => {
-    if (!referral?.referralCode) return "";
-
-    return `${window.location.origin}/refer/${referral.referralCode}`;
-  };
-
-  const handleCopyLink = async () => {
+  const handleCopyCode = async () => {
     if (!selectedReferral) return;
 
-    const referralLink = getReferralLink(selectedReferral);
-
     try {
-      await navigator.clipboard.writeText(referralLink);
+      await navigator.clipboard.writeText(selectedReferral.referralCode);
       setCopied(true);
 
-      toast.success("Referral link copied successfully");
+      toast.success("Referral code copied successfully");
 
       setTimeout(() => {
         setCopied(false);
       }, 2000);
     } catch (error) {
-      console.error("Copy referral link error:", error);
-      toast.error("Failed to copy referral link");
+      console.error("Copy referral code error:", error);
+      toast.error("Failed to copy referral code");
     }
   };
 
   const handleWhatsAppShare = () => {
     if (!selectedReferral) return;
 
-    const referralLink = getReferralLink(selectedReferral);
-
-    const message = `Join OnePlus Spark through my referral link and get exciting rewards:
-${referralLink}`;
+    const message = `OnePlus Spark referral code: ${selectedReferral.referralCode}`;
 
     const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(
       message
     )}`;
 
-    window.open(whatsappUrl, "_blank");
+    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
   };
 
   const handleExistingReferralShare = (referral) => {
@@ -177,7 +174,7 @@ ${referralLink}`;
       <div className="refer-earn-header">
         <div>
           <h1>Refer & Earn</h1>
-          <p>Refer people and earn exciting rewards</p>
+          <p>Submit referrals and track their recorded status and rewards.</p>
         </div>
 
         <button
@@ -214,14 +211,20 @@ ${referralLink}`;
             <p>Your created referrals</p>
           </div>
 
-          <span className="refer-count">
-            {referrals.length} Referrals
-          </span>
+          <div>
+            <button type="button" className="refer-table-share-btn" onClick={fetchReferrals} disabled={loading}>Refresh</button>{" "}
+            {!loadError && <span className="refer-count">{referrals.length} Referrals</span>}
+          </div>
         </div>
 
         {loading ? (
           <div className="refer-empty">
             Loading referrals...
+          </div>
+        ) : loadError ? (
+          <div className="refer-empty" role="alert">
+            <p>{loadError}</p>
+            <button type="button" className="refer-table-share-btn" onClick={fetchReferrals}>Try Again</button>
           </div>
         ) : referrals.length === 0 ? (
           <div className="refer-empty">
@@ -238,6 +241,7 @@ ${referralLink}`;
                   <th>Mobile</th>
                   <th>Referral Code</th>
                   <th>Reward</th>
+                  <th>Status</th>
                   <th>Date</th>
                   <th>Share</th>
                 </tr>
@@ -261,8 +265,11 @@ ${referralLink}`;
                     </td>
 
                     <td>
-                      {referral.rewardPoints} Points
+                      {referral.rewardStatus === "CREDITED"
+                        ? `${referral.rewardPoints} Points credited`
+                        : (referral.rewardStatus || "PENDING").replaceAll("_", " ")}
                     </td>
+                    <td>{(referral.status || "PENDING").replaceAll("_", " ")}</td>
 
                     <td>
                       {formatDate(referral.createdAt)}
@@ -271,6 +278,7 @@ ${referralLink}`;
                     <td>
                       <button
                         className="refer-table-share-btn"
+                        disabled={!referral.referralCode}
                         onClick={() =>
                           handleExistingReferralShare(
                             referral
@@ -291,11 +299,11 @@ ${referralLink}`;
       {/* ================= CREATE REFERRAL MODAL ================= */}
 
       {showModal && (
-        <div className="refer-modal-overlay">
-          <div className="refer-modal">
+        <div className="refer-modal-overlay" onKeyDown={(e) => { if (e.key === "Escape" && !submitting) setShowModal(false); }}>
+          <div className="refer-modal" role="dialog" aria-labelledby="create-referral-title">
             <div className="refer-modal-header">
               <div>
-                <h2>Create Referral</h2>
+                <h2 id="create-referral-title">Create Referral</h2>
                 <p>
                   Enter the details of the person you want
                   to refer
@@ -304,6 +312,10 @@ ${referralLink}`;
 
               <button
                 className="refer-modal-close"
+                type="button"
+                aria-label="Close create referral"
+                autoFocus
+                disabled={submitting}
                 onClick={() => setShowModal(false)}
               >
                 ×
@@ -315,6 +327,7 @@ ${referralLink}`;
                 <label>Category</label>
 
                 <select
+                  aria-label="Category"
                   name="category"
                   value={formData.category}
                   onChange={handleChange}
@@ -340,6 +353,7 @@ ${referralLink}`;
 
                 <input
                   type="text"
+                  aria-label="Name"
                   name="referredName"
                   value={formData.referredName}
                   onChange={handleChange}
@@ -353,6 +367,7 @@ ${referralLink}`;
 
                 <input
                   type="tel"
+                  aria-label="Mobile"
                   name="referredMobile"
                   value={formData.referredMobile}
                   onChange={handleChange}
@@ -366,6 +381,7 @@ ${referralLink}`;
 
                 <input
                   type="email"
+                  aria-label="Email"
                   name="referredEmail"
                   value={formData.referredEmail}
                   onChange={handleChange}
@@ -377,6 +393,7 @@ ${referralLink}`;
                 <label>Remarks</label>
 
                 <textarea
+                  aria-label="Remarks"
                   name="remarks"
                   value={formData.remarks}
                   onChange={handleChange}
@@ -388,8 +405,9 @@ ${referralLink}`;
               <button
                 type="submit"
                 className="refer-submit-btn"
+                disabled={submitting}
               >
-                Create Referral
+                {submitting ? "Creating..." : "Create Referral"}
               </button>
             </form>
           </div>
@@ -399,10 +417,13 @@ ${referralLink}`;
       {/* ================= SHARE REFERRAL CARD ================= */}
 
       {showShareCard && selectedReferral && (
-        <div className="refer-share-overlay">
-          <div className="refer-share-card">
+        <div className="refer-share-overlay" onKeyDown={(e) => { if (e.key === "Escape") setShowShareCard(false); }}>
+          <div className="refer-share-card" role="dialog" aria-labelledby="share-referral-title">
             <button
               className="refer-share-close"
+              type="button"
+              autoFocus
+              aria-label="Close share referral"
               onClick={() => setShowShareCard(false)}
             >
               ×
@@ -421,13 +442,12 @@ ${referralLink}`;
             </div>
 
             <div className="refer-share-content">
-              <h2>Refer & Earn</h2>
+              <h2 id="share-referral-title">Refer & Earn</h2>
 
               <h3>Grow Together</h3>
 
               <p>
-                Share your referral link and earn
-                exciting rewards.
+                Share this referral code. Registration and automatic reward credit are not yet connected.
               </p>
             </div>
 
@@ -437,17 +457,17 @@ ${referralLink}`;
               </span>
 
               <span className="refer-link-text">
-                {getReferralLink(selectedReferral)}
+                {selectedReferral.referralCode}
               </span>
             </div>
 
             <div className="refer-share-actions">
               <button
                 className="refer-copy-btn"
-                onClick={handleCopyLink}
+                onClick={handleCopyCode}
               >
                 <span>⧉</span>
-                {copied ? "Copied" : "Copy Link"}
+                {copied ? "Copied" : "Copy Code"}
               </button>
 
               <button

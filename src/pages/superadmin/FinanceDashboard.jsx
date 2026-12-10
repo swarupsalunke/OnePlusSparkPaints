@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
+import { API_BASE_URL } from "../../config/api";
 import {
   Search,
   Filter,
@@ -27,7 +28,7 @@ import {
 
 import "../../css/superadmin/financeDashboard.css";
 
-const API_URL = "https://oneplussparkpaintsserver.onrender.com/api/finance";
+const API_URL = `${API_BASE_URL}/api/finance`;
 const getAuthConfig = () => {
   const token = localStorage.getItem("token");
   return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
@@ -126,6 +127,7 @@ const FinanceDashboard = () => {
 
 
   const [dealers, setDealers] = useState([]);
+  const [dealerError, setDealerError] = useState("");
   const [chartPeriod, setChartPeriod] = useState("Daily");
   const importInputRef = useRef(null);
   const transactionsSectionRef = useRef(null);
@@ -167,6 +169,7 @@ const FinanceDashboard = () => {
     paymentMode: "BANK_TRANSFER",
     invoice: "",
     vendor: "",
+    assignedTo: "",
   });
 
   const [invoiceForm, setInvoiceForm] = useState({
@@ -177,6 +180,7 @@ const FinanceDashboard = () => {
     amount: "",
     invoice: "",
     vendor: "",
+    assignedTo: "",
   });
 
   const [expenseForm, setExpenseForm] = useState({
@@ -228,14 +232,16 @@ const FinanceDashboard = () => {
   };
   const fetchDealers = async () => {
     try {
+      setDealerError("");
       const response = await axios.get(
-        "https://oneplussparkpaintsserver.onrender.com/api/users",
+        `${API_BASE_URL}/api/users`,
         getAuthConfig()
       );
 
-      const userList = Array.isArray(response.data.users)
-        ? response.data.users
-        : [];
+      if (!Array.isArray(response.data.users)) {
+        throw new Error("Invalid dealer list response");
+      }
+      const userList = response.data.users;
 
       const dealerList = userList.filter(
         (user) =>
@@ -246,6 +252,7 @@ const FinanceDashboard = () => {
     } catch (error) {
       console.error("Fetch dealers error:", error);
       setDealers([]);
+      setDealerError(error.response?.data?.message || error.message || "Failed to load dealers");
     }
   };
 
@@ -483,6 +490,7 @@ const FinanceDashboard = () => {
         paymentMode: "BANK_TRANSFER",
         invoice: "",
         vendor: "",
+        assignedTo: "",
       });
 
       await refreshData();
@@ -555,6 +563,7 @@ const FinanceDashboard = () => {
         amount: "",
         invoice: "",
         vendor: "",
+        assignedTo: "",
       });
       await refreshData();
     } catch (err) {
@@ -1950,6 +1959,14 @@ const FinanceDashboard = () => {
                     onChange={(event) => setInvoiceForm({ ...invoiceForm, vendor: event.target.value })}
                   />
                 </div>
+                <div className="form-group">
+                  <label htmlFor="invoice-dealer">Assign Dealer</label>
+                  <select id="invoice-dealer" value={invoiceForm.assignedTo} onChange={(event) => setInvoiceForm({ ...invoiceForm, assignedTo: event.target.value })}>
+                    <option value="">No dealer</option>
+                    {dealers.map((dealer) => <option key={dealer._id} value={dealer._id}>{dealer.name} - {dealer.email}</option>)}
+                  </select>
+                  {dealerError && <p role="alert">{dealerError} <button type="button" onClick={fetchDealers}>Retry</button></p>}
+                </div>
               </div>
 
               <div className="finance-modal-footer">
@@ -2086,6 +2103,14 @@ const FinanceDashboard = () => {
                     value={incomeForm.vendor}
                     onChange={(e) => setIncomeForm({ ...incomeForm, vendor: e.target.value })}
                   />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="income-dealer">Assign Dealer</label>
+                  <select id="income-dealer" value={incomeForm.assignedTo} onChange={(event) => setIncomeForm({ ...incomeForm, assignedTo: event.target.value })}>
+                    <option value="">No dealer</option>
+                    {dealers.map((dealer) => <option key={dealer._id} value={dealer._id}>{dealer.name} - {dealer.email}</option>)}
+                  </select>
+                  {dealerError && <p role="alert">{dealerError} <button type="button" onClick={fetchDealers}>Retry</button></p>}
                 </div>
               </div>
 

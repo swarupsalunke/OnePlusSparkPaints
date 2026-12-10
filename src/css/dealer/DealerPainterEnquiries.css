@@ -8,6 +8,40 @@
 
 .dealer-painter-enquiries-header {
   margin-bottom: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dealer-enquiry-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.dealer-enquiry-filters input,
+.dealer-enquiry-filters select,
+.dealer-enquiry-refresh-btn {
+  padding: 10px 12px;
+  border: 1px solid #dbe2ea;
+  border-radius: 7px;
+  background: #fff;
+  color: #334155;
+}
+
+.dealer-enquiry-filters input {
+  flex: 1;
+  min-width: 200px;
+}
+
+.dealer-enquiry-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
 }
 
 .dealer-painter-enquiries-header h1 {

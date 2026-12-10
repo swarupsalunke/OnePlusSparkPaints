@@ -1,23 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { CalendarDays, Download, Eye, FileText, RefreshCw, Tag, ArrowLeft, } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { downloadSchemePdf, getSchemeFileUrl, SCHEME_API_BASE_URL } from "../../utils/dealerSchemeMedia";
 import "../../css/dealer/DealerOffers.css";
 
-const API_BASE_URL =
-    import.meta.env.VITE_API_URL || "https://oneplussparkpaintsserver.onrender.com";
-
-const SERVER_URL = API_BASE_URL;
-
-const getFileUrl = (filePath) => {
-    if (!filePath) return "";
-
-    if (filePath.startsWith("http://") || filePath.startsWith("https://")) {
-        return filePath;
-    }
-
-    return `${SERVER_URL}${filePath.startsWith("/") ? "" : "/"}${filePath}`;
-};
-
 const DealerOffers = () => {
+    const navigate = useNavigate();
     const [offers, setOffers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -29,7 +17,7 @@ const DealerOffers = () => {
             setError("");
 
             const token = localStorage.getItem("token");
-            const response = await fetch(`${API_BASE_URL}/api/schemes/dealer/active`, {
+            const response = await fetch(`${SCHEME_API_BASE_URL}/api/schemes/dealer/active`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
             const result = await response.json();
@@ -38,7 +26,11 @@ const DealerOffers = () => {
                 throw new Error(result.message || "Failed to fetch offers");
             }
 
-            const dealerOffers = (result.schemes || []).filter(
+            if (!Array.isArray(result.schemes)) {
+                throw new Error("Invalid offers response");
+            }
+
+            const dealerOffers = result.schemes.filter(
                 (scheme) =>
                     (scheme.applicableTo === "DEALERS" ||
                         scheme.applicableTo === "BOTH") &&
@@ -46,6 +38,7 @@ const DealerOffers = () => {
             );
 
             setOffers(dealerOffers);
+            setSelectedOffer(null);
         } catch (err) {
             setError(err.message || "Failed to load offers");
         } finally {
@@ -64,6 +57,7 @@ const DealerOffers = () => {
             day: "2-digit",
             month: "short",
             year: "numeric",
+            timeZone: "UTC",
         });
     };
 
@@ -75,31 +69,6 @@ const DealerOffers = () => {
         };
 
         return labels[type] || type;
-    };
-
-    const downloadPdf = async (pdf, offerName) => {
-        try {
-            const response = await fetch(getFileUrl(pdf));
-
-            if (!response.ok) {
-                throw new Error("PDF download failed");
-            }
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = `${offerName || "offer"}.pdf`;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-
-            window.URL.revokeObjectURL(url);
-        } catch (error) {
-            console.error("Offer PDF download error:", error);
-            window.open(getFileUrl(pdf), "_blank");
-        }
     };
 
     if (loading) {
@@ -124,7 +93,7 @@ const DealerOffers = () => {
                 <div className="dealer-offers-header-actions">
                     <button
                         className="dealer-offers-back-btn"
-                        onClick={() => window.location.href = "/dealer/schemes"}
+                        onClick={() => navigate("/dealer/schemes")}
                     >
                         <ArrowLeft size={17} />
                         Back
@@ -162,7 +131,7 @@ const DealerOffers = () => {
                             <div className="dealer-offer-banner">
                                 {offer.banner ? (
                                     <img
-                                        src={getFileUrl(offer.banner)}
+                                        src={getSchemeFileUrl(offer.banner)}
                                         alt={offer.schemeName}
                                     />
                                 ) : (
@@ -224,7 +193,7 @@ const DealerOffers = () => {
                                         <button
                                             className="dealer-offer-download-btn"
                                             onClick={() =>
-                                                downloadPdf(offer.pdf, offer.schemeName)
+                                                downloadSchemePdf(offer.pdf, offer.schemeName)
                                             }
                                         >
                                             <Download size={16} />
@@ -246,21 +215,24 @@ const DealerOffers = () => {
                             setSelectedOffer(null);
                         }
                     }}
+                    onKeyDown={(e) => {
+                        if (e.key === "Escape") setSelectedOffer(null);
+                    }}
                 >
-                    <div className="dealer-offer-modal">
+                    <div className="dealer-offer-modal" role="dialog" aria-labelledby="dealer-offer-title">
                         <div className="dealer-offer-modal-header">
                             <div>
-                                <h2>{selectedOffer.schemeName}</h2>
+                                <h2 id="dealer-offer-title">{selectedOffer.schemeName}</h2>
                                 <span>{selectedOffer.schemeId}</span>
                             </div>
 
-                            <button onClick={() => setSelectedOffer(null)}>×</button>
+                            <button autoFocus aria-label="Close offer details" onClick={() => setSelectedOffer(null)}>×</button>
                         </div>
 
                         {selectedOffer.banner && (
                             <img
                                 className="dealer-offer-modal-banner"
-                                src={getFileUrl(selectedOffer.banner)}
+                                src={getSchemeFileUrl(selectedOffer.banner)}
                                 alt={selectedOffer.schemeName}
                             />
                         )}
@@ -310,7 +282,7 @@ const DealerOffers = () => {
                                 <button
                                     className="dealer-offer-download-btn"
                                     onClick={() =>
-                                        downloadPdf(
+                                        downloadSchemePdf(
                                             selectedOffer.pdf,
                                             selectedOffer.schemeName
                                         )

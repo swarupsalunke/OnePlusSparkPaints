@@ -78,7 +78,8 @@ const DownloadCentre = () => {
             setError("");
 
             const response = await axios.get(
-                `${API_BASE_URL}/api/documents/sales-executive`
+                `${API_BASE_URL}/api/documents/sales-executive`,
+                { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }
             );
 
             setDocuments(response.data.documents || []);

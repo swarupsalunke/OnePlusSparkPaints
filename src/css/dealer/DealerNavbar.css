@@ -117,16 +117,6 @@
   margin-top: 2px
 }
 
-.dealer-navbar-loyalty {
-  padding: 5px 10px;
-  border-radius: 15px;
-  background: #f3f4f6;
-  color: #374151;
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap
-}
-
 .dealer-navbar-icon-btn {
   width: 40px;
   height: 40px;
@@ -168,10 +158,6 @@
     max-width: 130px
   }
 
-  .dealer-navbar-loyalty {
-    padding: 4px 8px;
-    font-size: 10px
-  }
 }
 
 @media(max-width:560px) {
@@ -202,10 +188,6 @@
   .dealer-navbar-profile-image {
     width: 36px;
     height: 36px
-  }
-
-  .dealer-navbar-loyalty {
-    display: none
   }
 
   .dealer-navbar-right {

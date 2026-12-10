@@ -20,10 +20,12 @@ const DealerPurchaseAnalytics = () => {
   });
 
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const fetchAnalytics = async () => {
     try {
       setLoading(true);
+      setError("");
 
       const token = localStorage.getItem("token");
 
@@ -36,11 +38,17 @@ const DealerPurchaseAnalytics = () => {
         }
       );
 
-      if (response.data.success) {
-        setData(response.data);
+      const result = response.data;
+      const fields = ["monthlyPurchase", "annualPurchase", "totalPurchase", "orderFrequency", "rewardPointsEarned", "cashbackEarned"];
+      if (!result?.success || !result.summary ||
+        !fields.every((field) => Number.isFinite(result.summary[field])) ||
+        !["productWisePurchase", "categoryWisePurchase", "purchaseTrend"].every((field) => Array.isArray(result[field]))) {
+        throw new Error(result?.message || "Invalid analytics response");
       }
+      setData(result);
     } catch (error) {
       console.error("Purchase analytics fetch error:", error);
+      setError(error.response?.data?.message || error.message || "Failed to load purchase analytics");
     } finally {
       setLoading(false);
     }
@@ -55,7 +63,6 @@ const DealerPurchaseAnalytics = () => {
 
   const formatDate = (date) =>
     new Date(date).toLocaleDateString("en-IN", {
-      day: "2-digit",
       month: "short",
       year: "numeric",
     });
@@ -121,6 +128,17 @@ const DealerPurchaseAnalytics = () => {
     );
   }
 
+  if (error) {
+    return (
+      <div className="dealer-purchase-analytics">
+        <div className="purchase-loading" role="alert">
+          <p>{error}</p>
+          <button type="button" className="purchase-refresh-btn" onClick={fetchAnalytics}>Try Again</button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="dealer-purchase-analytics">
 
@@ -129,7 +147,7 @@ const DealerPurchaseAnalytics = () => {
       <div className="purchase-analytics-header">
         <div>
           <h1>Purchase Analytics</h1>
-          <p>Track your purchase performance and order activity</p>
+          <p>Non-cancelled orders are included. Older orders without a saved category use the product's current category.</p>
         </div>
 
         <button
@@ -191,7 +209,7 @@ const DealerPurchaseAnalytics = () => {
                           (amount / maxMonthlyPurchase) * 100,
                           5
                         )
-                      : 5;
+                      : 0;
 
                   return (
                     <div

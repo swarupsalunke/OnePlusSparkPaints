@@ -1,21 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { CalendarDays, Download, Eye, FileText, RefreshCw, ArrowRight, } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { downloadSchemePdf, getSchemeFileUrl, SCHEME_API_BASE_URL } from "../../utils/dealerSchemeMedia";
 import "../../css/dealer/DealerSchemes.css";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "";
-const SERVER_URL = API_BASE_URL || "https://oneplussparkpaintsserver.onrender.com";
-
-const getFileUrl = (filePath) => {
-    if (!filePath) return "";
-
-    if (filePath.startsWith("http://") || filePath.startsWith("https://")) {
-        return filePath;
-    }
-
-    return `${SERVER_URL}${filePath.startsWith("/") ? "" : "/"}${filePath}`;
-};
-
 const DealerSchemes = () => {
+    const navigate = useNavigate();
     const [schemes, setSchemes] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -27,7 +17,7 @@ const DealerSchemes = () => {
             setError("");
 
             const token = localStorage.getItem("token");
-            const response = await fetch(`${API_BASE_URL}/api/schemes/dealer/active`, {
+            const response = await fetch(`${SCHEME_API_BASE_URL}/api/schemes/dealer/active`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
             const result = await response.json();
@@ -36,13 +26,18 @@ const DealerSchemes = () => {
                 throw new Error(result.message || "Failed to fetch schemes");
             }
 
-            const dealerSchemes = (result.schemes || []).filter(
+            if (!Array.isArray(result.schemes)) {
+                throw new Error("Invalid schemes response");
+            }
+
+            const dealerSchemes = result.schemes.filter(
                 (scheme) =>
                     scheme.applicableTo === "DEALERS" ||
                     scheme.applicableTo === "BOTH"
             );
 
             setSchemes(dealerSchemes);
+            setSelectedScheme(null);
         } catch (err) {
             setError(err.message || "Failed to load schemes");
         } finally {
@@ -61,6 +56,7 @@ const DealerSchemes = () => {
             day: "2-digit",
             month: "short",
             year: "numeric",
+            timeZone: "UTC",
         });
     };
 
@@ -72,31 +68,6 @@ const DealerSchemes = () => {
         };
 
         return labels[type] || type;
-    };
-
-    const downloadPdf = async (pdf, schemeName) => {
-        try {
-            const response = await fetch(getFileUrl(pdf));
-
-            if (!response.ok) {
-                throw new Error("PDF download failed");
-            }
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = `${schemeName || "scheme"}.pdf`;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-
-            window.URL.revokeObjectURL(url);
-        } catch (error) {
-            console.error("PDF download error:", error);
-            window.open(getFileUrl(pdf), "_blank");
-        }
     };
 
     if (loading) {
@@ -120,7 +91,7 @@ const DealerSchemes = () => {
 
                 <div className="dealer-schemes-header-actions">
                     <button className="dealer-schemes-refresh-btn" onClick={fetchSchemes}><RefreshCw size={17} /> Refresh</button>
-                    <button className="dealer-schemes-offer-btn" onClick={() => window.location.href = "/dealer/offers"}><span>Offers</span><ArrowRight size={17} /></button>
+                    <button className="dealer-schemes-offer-btn" onClick={() => navigate("/dealer/offers")}><span>Offers</span><ArrowRight size={17} /></button>
                 </div>
             </div>
 
@@ -146,7 +117,7 @@ const DealerSchemes = () => {
                             <div className="dealer-scheme-banner">
                                 {scheme.banner ? (
                                     <img
-                                        src={getFileUrl(scheme.banner)}
+                                        src={getSchemeFileUrl(scheme.banner)}
                                         alt={scheme.schemeName}
                                     />
                                 ) : (
@@ -208,7 +179,7 @@ const DealerSchemes = () => {
                                         <button
                                             className="dealer-scheme-download-btn"
                                             onClick={() =>
-                                                downloadPdf(scheme.pdf, scheme.schemeName)
+                                                downloadSchemePdf(scheme.pdf, scheme.schemeName)
                                             }
                                         >
                                             <Download size={16} />
@@ -230,21 +201,24 @@ const DealerSchemes = () => {
                             setSelectedScheme(null);
                         }
                     }}
+                    onKeyDown={(e) => {
+                        if (e.key === "Escape") setSelectedScheme(null);
+                    }}
                 >
-                    <div className="dealer-scheme-modal">
+                    <div className="dealer-scheme-modal" role="dialog" aria-labelledby="dealer-scheme-title">
                         <div className="dealer-scheme-modal-header">
                             <div>
-                                <h2>{selectedScheme.schemeName}</h2>
+                                <h2 id="dealer-scheme-title">{selectedScheme.schemeName}</h2>
                                 <span>{selectedScheme.schemeId}</span>
                             </div>
 
-                            <button onClick={() => setSelectedScheme(null)}>×</button>
+                            <button autoFocus aria-label="Close scheme details" onClick={() => setSelectedScheme(null)}>×</button>
                         </div>
 
                         {selectedScheme.banner && (
                             <img
                                 className="dealer-scheme-modal-banner"
-                                src={getFileUrl(selectedScheme.banner)}
+                                src={getSchemeFileUrl(selectedScheme.banner)}
                                 alt={selectedScheme.schemeName}
                             />
                         )}
@@ -292,7 +266,7 @@ const DealerSchemes = () => {
                                 <button
                                     className="dealer-scheme-download-btn"
                                     onClick={() =>
-                                        downloadPdf(
+                                        downloadSchemePdf(
                                             selectedScheme.pdf,
                                             selectedScheme.schemeName
                                         )

@@ -4,15 +4,18 @@ import {
   Download,
   FileText,
   Image as ImageIcon,
-  FileSpreadsheet,
   File,
   Eye,
   X,
   FolderOpen,
+  RefreshCw,
 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { fetchDocumentBlob, getDownloadErrorMessage, saveBlob } from "../../utils/documentDownloads";
 import "../../css/dealer/DealerDownloadCentre.css";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "https://oneplussparkpaintsserver.onrender.com";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const DOCUMENT_CATEGORIES = [
   { value: "BROCHURE", label: "Product Brochure" },
@@ -72,20 +75,26 @@ const formatDate = (date) => {
 };
 
 const DealerDownloadCentre = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [documents, setDocuments] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [downloadingId, setDownloadingId] = useState(null);
   const [selectedDocument, setSelectedDocument] = useState(null);
+  const categoryParam = searchParams.get("category");
+  const selectedCategory = DOCUMENT_CATEGORIES.some((category) => category.value === categoryParam)
+    ? categoryParam
+    : "";
 
   const fetchDocuments = async () => {
     try {
       setLoading(true);
+      setLoadError("");
 
       const token = localStorage.getItem("token");
 
-      const response = await fetch(`${API_BASE_URL}/api/documents`, {
+      const response = await fetch(`${API_BASE_URL}/api/documents/dealer`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -93,14 +102,19 @@ const DealerDownloadCentre = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(data.message || "Failed to fetch documents");
       }
 
-      setDocuments(data.documents || []);
+      if (!Array.isArray(data.documents)) {
+        throw new Error("Invalid documents response");
+      }
+      setDocuments(data.documents);
+      setSelectedDocument(null);
     } catch (error) {
       console.error("Error fetching documents:", error);
       setDocuments([]);
+      setLoadError(error.message || "Failed to fetch documents");
     } finally {
       setLoading(false);
     }
@@ -127,6 +141,7 @@ const DealerDownloadCentre = () => {
       const searchMatch = search
         ? document.documentName?.toLowerCase().includes(search) ||
           document.description?.toLowerCase().includes(search) ||
+          document.customCategory?.toLowerCase().includes(search) ||
           getCategoryLabel(document.category)
             .toLowerCase()
             .includes(search)
@@ -145,53 +160,27 @@ const DealerDownloadCentre = () => {
     try {
       setDownloadingId(document._id);
 
-      const token = localStorage.getItem("token");
-
-      const response = await fetch(
-        `${API_BASE_URL}/api/documents/${document._id}/download`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.message || "Download failed");
-      }
-
-      const blob = await response.blob();
-
-      const blobUrl = window.URL.createObjectURL(blob);
-      const link = window.document.createElement("a");
-
-      link.href = blobUrl;
-      link.download = document.fileName || document.documentName;
-
-      window.document.body.appendChild(link);
-      link.click();
-      link.remove();
-
-      window.URL.revokeObjectURL(blobUrl);
-
-      fetchDocuments();
+      const blob = await fetchDocumentBlob(document._id, API_BASE_URL);
+      saveBlob(blob, document.fileName || document.documentName);
     } catch (error) {
       console.error("Download error:", error);
-      alert(error.message || "Unable to download document");
+      toast.error(await getDownloadErrorMessage(error, "Unable to download document"));
     } finally {
       setDownloadingId(null);
     }
   };
 
   const handleCategoryClick = (category) => {
-    setSelectedCategory((current) =>
-      current === category ? "" : category
-    );
+    const params = new URLSearchParams(searchParams);
+    if (selectedCategory === category) params.delete("category");
+    else params.set("category", category);
+    setSearchParams(params);
   };
 
   const clearFilters = () => {
-    setSelectedCategory("");
+    const params = new URLSearchParams(searchParams);
+    params.delete("category");
+    setSearchParams(params);
     setSearchTerm("");
   };
 
@@ -207,6 +196,9 @@ const DealerDownloadCentre = () => {
             Access and download available product and business documents.
           </p>
         </div>
+        <button type="button" className="dealer-download-clear-btn" onClick={fetchDocuments} disabled={loading}>
+          <RefreshCw size={16} /> Refresh
+        </button>
       </div>
 
       <div className="dealer-download-search">
@@ -214,6 +206,7 @@ const DealerDownloadCentre = () => {
 
         <input
           type="text"
+          aria-label="Search documents"
           placeholder="Search documents..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
@@ -223,6 +216,7 @@ const DealerDownloadCentre = () => {
           <button
             type="button"
             className="dealer-download-clear-search"
+            aria-label="Clear search"
             onClick={() => setSearchTerm("")}
           >
             <X size={18} />
@@ -257,6 +251,7 @@ const DealerDownloadCentre = () => {
                 selectedCategory === category.value ? "active" : ""
               }`}
               onClick={() => handleCategoryClick(category.value)}
+              aria-pressed={selectedCategory === category.value}
             >
               <div className="dealer-category-icon">
                 <FolderOpen size={24} />
@@ -268,7 +263,15 @@ const DealerDownloadCentre = () => {
         </div>
       </section>
 
-      {hasFilter && (
+      {loadError && !loading && (
+        <div className="dealer-download-empty" role="alert">
+          <h3>Unable to Load Documents</h3>
+          <p>{loadError}</p>
+          <button type="button" className="dealer-download-clear-btn" onClick={fetchDocuments}>Try Again</button>
+        </div>
+      )}
+
+      {hasFilter && !loadError && (
         <section className="dealer-documents-section">
           <div className="dealer-download-section-header">
             <div>
@@ -279,8 +282,7 @@ const DealerDownloadCentre = () => {
               </h2>
 
               <p>
-                {filteredDocuments.length} document
-                {filteredDocuments.length !== 1 ? "s" : ""} available
+                {!loading && `${filteredDocuments.length} document${filteredDocuments.length !== 1 ? "s" : ""} available`}
               </p>
             </div>
           </div>
@@ -317,7 +319,9 @@ const DealerDownloadCentre = () => {
 
                   <div className="dealer-document-content">
                     <span className="dealer-document-category">
-                      {getCategoryLabel(document.category)}
+                      {document.category === "CUSTOM" && document.customCategory
+                        ? document.customCategory
+                        : getCategoryLabel(document.category)}
                     </span>
 
                     <h3>{document.documentName}</h3>
@@ -354,7 +358,7 @@ const DealerDownloadCentre = () => {
                       type="button"
                       className="dealer-document-download-btn"
                       onClick={() => handleDownload(document)}
-                      disabled={downloadingId === document._id}
+                      disabled={downloadingId !== null}
                     >
                       <Download size={17} />
 
@@ -370,7 +374,9 @@ const DealerDownloadCentre = () => {
         </section>
       )}
 
-      {!hasFilter && !loading && (
+      {!hasFilter && loading && <div className="dealer-download-empty">Loading documents...</div>}
+
+      {!hasFilter && !loading && !loadError && (
         <div className="dealer-download-initial">
           <FolderOpen size={48} />
           <h3>Please Select a Category or Search Item</h3>
@@ -385,19 +391,26 @@ const DealerDownloadCentre = () => {
         <div
           className="dealer-document-modal-overlay"
           onClick={() => setSelectedDocument(null)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setSelectedDocument(null);
+          }}
         >
           <div
             className="dealer-document-modal"
+            role="dialog"
+            aria-labelledby="dealer-document-modal-title"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="dealer-document-modal-header">
               <div>
                 <span>Document Details</span>
-                <h2>{selectedDocument.documentName}</h2>
+                <h2 id="dealer-document-modal-title">{selectedDocument.documentName}</h2>
               </div>
 
               <button
                 type="button"
+                autoFocus
+                aria-label="Close document details"
                 onClick={() => setSelectedDocument(null)}
               >
                 <X size={22} />
@@ -408,7 +421,9 @@ const DealerDownloadCentre = () => {
               <div className="dealer-detail-row">
                 <span>Category</span>
                 <strong>
-                  {getCategoryLabel(selectedDocument.category)}
+                  {selectedDocument.category === "CUSTOM" && selectedDocument.customCategory
+                    ? selectedDocument.customCategory
+                    : getCategoryLabel(selectedDocument.category)}
                 </strong>
               </div>
 
@@ -465,7 +480,7 @@ const DealerDownloadCentre = () => {
                 type="button"
                 className="dealer-document-download-btn"
                 onClick={() => handleDownload(selectedDocument)}
-                disabled={downloadingId === selectedDocument._id}
+                disabled={downloadingId !== null}
               >
                 <Download size={17} />
                 {downloadingId === selectedDocument._id

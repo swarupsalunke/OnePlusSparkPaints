@@ -26,8 +26,11 @@ import {
 import "../../css/superadmin/loyaltyTierManagement.css";
 
 
-const API_URL = "https://oneplussparkpaintsserver.onrender.com/api/loyalty-tiers";
+const API_URL = `${import.meta.env.VITE_API_URL || ""}/api/loyalty-tiers`;
 const PRODUCT_POINTS_URL = `${API_URL}/product-points`;
+const authHeaders = () => ({
+    Authorization: `Bearer ${localStorage.getItem("token")}`,
+});
 
 const initialForm = {
     tierName: "",
@@ -123,7 +126,7 @@ const LoyaltyTierManagement = () => {
             setLoading(true);
             setError("");
 
-            const response = await fetch(API_URL);
+            const response = await fetch(API_URL, { headers: authHeaders() });
             const data = await response.json();
 
             if (!response.ok || !data.success) {
@@ -144,7 +147,7 @@ const LoyaltyTierManagement = () => {
 
     const fetchTierTypes = async () => {
         try {
-            const response = await fetch(`${API_URL}/types`);
+            const response = await fetch(`${API_URL}/types`, { headers: authHeaders() });
             const data = await response.json();
 
             if (!response.ok || !data.success) {
@@ -198,6 +201,7 @@ const LoyaltyTierManagement = () => {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
+                    ...authHeaders(),
                 },
                 body: JSON.stringify({
                     typeName: typeName.trim(),
@@ -229,7 +233,7 @@ const LoyaltyTierManagement = () => {
 
     const fetchStats = async () => {
         try {
-            const response = await fetch(`${API_URL}/stats`);
+            const response = await fetch(`${API_URL}/stats`, { headers: authHeaders() });
             const data = await response.json();
 
             if (!response.ok || !data.success) {
@@ -641,6 +645,7 @@ const LoyaltyTierManagement = () => {
                 method,
                 headers: {
                     "Content-Type": "application/json",
+                    ...authHeaders(),
                 },
                 body: JSON.stringify(payload),
             });
@@ -691,6 +696,7 @@ const LoyaltyTierManagement = () => {
                 `${API_URL}/${tier._id}`,
                 {
                     method: "DELETE",
+                    headers: authHeaders(),
                 }
             );
 
@@ -733,6 +739,7 @@ const LoyaltyTierManagement = () => {
                     method: "PATCH",
                     headers: {
                         "Content-Type": "application/json",
+                        ...authHeaders(),
                     },
                     body: JSON.stringify({
                         status: newStatus,

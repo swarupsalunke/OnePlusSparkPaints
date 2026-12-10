@@ -9,7 +9,6 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const DealerNavbar = ({ onMenuClick }) => {
   const [profile, setProfile] = useState(null);
-  const [loyaltyTier, setLoyaltyTier] = useState("");
 
   const token = localStorage.getItem("token");
 
@@ -32,35 +31,8 @@ const DealerNavbar = ({ onMenuClick }) => {
     }
   };
 
-  const fetchLoyaltyTier = async () => {
-    try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/dealer/loyalty-tier`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      const data = await response.json();
-
-      console.log("Loyalty API Response:", data);
-
-      if (response.ok) {
-        const tierName = data?.data?.currentTier?.tierName || "";
-setLoyaltyTier(tierName);
-
-        setLoyaltyTier(tierName);
-      }
-    } catch (error) {
-      console.error("Loyalty tier fetch error:", error);
-    }
-  };
-
   if (token) {
     fetchProfile();
-    fetchLoyaltyTier();
   }
 }, [token]);
 
@@ -101,9 +73,6 @@ setLoyaltyTier(tierName);
             <span>{profile?.businessName || "Business Name"}</span>
           </div>
 
-          <span className="dealer-navbar-loyalty">
-            {loyaltyTier || "Loading..."}
-          </span>
         </div>
 
         <NotificationBell

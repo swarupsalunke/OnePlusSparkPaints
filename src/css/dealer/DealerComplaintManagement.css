@@ -71,7 +71,8 @@
 }
 
 .complaint-search-box input,
-.complaint-date-field input {
+.complaint-date-field input,
+.complaint-date-field select {
     width: 100%;
     height: 42px;
     border: 1px solid #d1d5db;
@@ -90,6 +91,7 @@
 
 .complaint-search-box input:focus,
 .complaint-date-field input:focus,
+.complaint-date-field select:focus,
 .complaint-form-group input:focus,
 .complaint-form-group select:focus,
 .complaint-form-group textarea:focus {
@@ -396,6 +398,16 @@
     margin-top: 6px;
     color: #6b7280;
     font-size: 11px;
+}
+
+.complaint-form-error {
+    margin: 0 22px;
+    padding: 11px 12px;
+    border: 1px solid #fecaca;
+    border-radius: 7px;
+    background: #fef2f2;
+    color: #b91c1c;
+    font-size: 13px;
 }
 
 .complaint-modal-actions {
