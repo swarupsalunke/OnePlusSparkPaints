@@ -31,7 +31,7 @@ const PainterSidebar = ({ isOpen, onClose }) => {
     {
       label: "Rewards",
       icon: Gift,
-      path: "/painter/rewards",
+      path: "/painter/reward-dashboard",
     },
     {
       label: "Reward Redemption",
@@ -46,7 +46,7 @@ const PainterSidebar = ({ isOpen, onClose }) => {
     {
       label: "Schemes & Offers",
       icon: Target,
-      path: "/painter/schemes-offers",
+      path: "/painter/scheme-listing",
     },
     {
       label: "Notifications & Alerts",
@@ -163,21 +163,6 @@ const PainterSidebar = ({ isOpen, onClose }) => {
       path: "/painter/manual-code-entry",
     },
     {
-      label: "Scan Result",
-      icon: QrCode,
-      path: "/painter/scan-result",
-    },
-    {
-      label: "Invalid QR Popup",
-      icon: QrCode,
-      path: "/painter/invalid-qr",
-    },
-    {
-      label: "Duplicate QR Popup",
-      icon: QrCode,
-      path: "/painter/duplicate-qr",
-    },
-    {
       label: "Scan History",
       icon: QrCode,
       path: "/painter/scan-history",
@@ -248,19 +233,9 @@ const PainterSidebar = ({ isOpen, onClose }) => {
       path: "/painter/redeem-rewards",
     },
     {
-      label: "Redemption Request",
-      icon: FileText,
-      path: "/painter/redemption-request",
-    },
-    {
       label: "Redemption History",
       icon: FileText,
       path: "/painter/redemption-history",
-    },
-    {
-      label: "Redemption Status",
-      icon: Award,
-      path: "/painter/redemption-status",
     },
   ];
 

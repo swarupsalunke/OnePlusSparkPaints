@@ -7,10 +7,9 @@ import {
   WalletCards,
 } from "lucide-react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 
 import "../../css/painter/PainterRewardDashboard.css";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const PainterRewardDashboard = () => {
   const [dashboardData, setDashboardData] = useState({
@@ -19,6 +18,9 @@ const PainterRewardDashboard = () => {
       cashRewards: 0,
       pendingRewards: 0,
       lifetimeRewards: 0,
+      pendingCreditCount: 0,
+      lifetimePointsEarned: 0,
+      lifetimeCashEarned: 0,
     },
     monthlyRewards: [],
     rewardSplit: {
@@ -65,6 +67,9 @@ const PainterRewardDashboard = () => {
             cashRewards: 0,
             pendingRewards: 0,
             lifetimeRewards: 0,
+            pendingCreditCount: 0,
+            lifetimePointsEarned: 0,
+            lifetimeCashEarned: 0,
           },
           monthlyRewards: data.monthlyRewards || [],
           rewardSplit: data.rewardSplit || {
@@ -104,25 +109,23 @@ const PainterRewardDashboard = () => {
     1
   );
 
-  const splitTotal =
-    Number(rewardSplit.points) +
-    Number(rewardSplit.cash) +
-    Number(rewardSplit.pending);
-
-  const pointsPercentage =
-    splitTotal > 0
-      ? (Number(rewardSplit.points) / splitTotal) * 100
-      : 0;
-
-  const cashPercentage =
-    splitTotal > 0
-      ? (Number(rewardSplit.cash) / splitTotal) * 100
-      : 0;
-
-  const pendingPercentage =
-    splitTotal > 0
-      ? (Number(rewardSplit.pending) / splitTotal) * 100
-      : 0;
+  const pointsPercentage = Math.max(
+    0,
+    Math.min(100, Number(rewardSplit.points) || 0)
+  );
+  const cashPercentage = Math.max(
+    0,
+    Math.min(100 - pointsPercentage, Number(rewardSplit.cash) || 0)
+  );
+  const pendingPercentage = Math.max(
+    0,
+    Math.min(
+      100 - pointsPercentage - cashPercentage,
+      Number(rewardSplit.pending) || 0
+    )
+  );
+  const hasRewardSplit =
+    pointsPercentage + cashPercentage + pendingPercentage > 0;
 
   return (
     <div className="painter-reward-dashboard">
@@ -184,13 +187,14 @@ const PainterRewardDashboard = () => {
           </div>
 
           <div className="painter-reward-card-content">
-            <span>Pending Rewards</span>
+            <span>Pending Credits</span>
 
             <strong>
               {loading
                 ? "..."
-                : summary.pendingRewards}
+                : summary.pendingCreditCount}
             </strong>
+            <small>Awaiting release</small>
           </div>
         </div>
 
@@ -200,13 +204,16 @@ const PainterRewardDashboard = () => {
           </div>
 
           <div className="painter-reward-card-content">
-            <span>Lifetime Rewards</span>
+            <span>Lifetime Earnings</span>
 
             <strong>
               {loading
                 ? "..."
-                : summary.lifetimeRewards}
+                : `${Number(summary.lifetimePointsEarned || 0).toLocaleString("en-IN")} pts`}
             </strong>
+            <small>
+              ₹{Number(summary.lifetimeCashEarned || 0).toLocaleString("en-IN")} cash earned
+            </small>
           </div>
         </div>
 
@@ -291,7 +298,7 @@ const PainterRewardDashboard = () => {
           <div className="painter-reward-panel-header">
             <div>
               <h2>Reward Split</h2>
-              <p>Reward distribution</p>
+              <p>Reward credit mix and pending credits</p>
             </div>
 
             <Award size={20} />
@@ -303,7 +310,7 @@ const PainterRewardDashboard = () => {
               className="painter-reward-donut"
               style={{
                 background:
-                  splitTotal > 0
+                  hasRewardSplit
                     ? `conic-gradient(
                         #2563eb 0% ${pointsPercentage}%,
                         #16a34a ${pointsPercentage}% ${
@@ -313,18 +320,20 @@ const PainterRewardDashboard = () => {
                         #f59e0b ${
                           pointsPercentage +
                           cashPercentage
-                        }% 100%
+                        }% ${
+                          pointsPercentage +
+                          cashPercentage +
+                          pendingPercentage
+                        }%
                       )`
                     : "#e5e7eb",
               }}
             >
               <div className="painter-reward-donut-center">
                 <strong>
-                  {splitTotal > 0
-                    ? Math.round(splitTotal)
-                    : 0}
+                  {hasRewardSplit ? "100%" : "0%"}
                 </strong>
-                <span>Total</span>
+                <span>Share</span>
               </div>
             </div>
 
@@ -337,7 +346,7 @@ const PainterRewardDashboard = () => {
                 </div>
 
                 <strong>
-                  {rewardSplit.points || 0}
+                  {pointsPercentage.toFixed(1)}%
                 </strong>
               </div>
 
@@ -348,7 +357,7 @@ const PainterRewardDashboard = () => {
                 </div>
 
                 <strong>
-                  {rewardSplit.cash || 0}
+                  {cashPercentage.toFixed(1)}%
                 </strong>
               </div>
 
@@ -359,7 +368,7 @@ const PainterRewardDashboard = () => {
                 </div>
 
                 <strong>
-                  {rewardSplit.pending || 0}
+                  {pendingPercentage.toFixed(1)}%
                 </strong>
               </div>
 

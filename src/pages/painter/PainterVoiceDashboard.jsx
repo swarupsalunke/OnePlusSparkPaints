@@ -10,9 +10,9 @@ import {
     Headphones,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterVoiceDashboard.css";
-
-const API_BASE = "https://oneplussparkpaintsserver.onrender.com";
 
 const PainterVoiceDashboard = () => {
     const navigate = useNavigate();
@@ -20,15 +20,10 @@ const PainterVoiceDashboard = () => {
     const [loading, setLoading] = useState(true);
 
     const [stats, setStats] = useState({
-        openSubmissions: 0,
-        resolved: 0,
-        rewardsEarned: 0,
-        myVideos: 0,
-    });
-
-    const [user, setUser] = useState({
-        name: "Painter",
-        location: "",
+        openSubmissions: null,
+        resolved: null,
+        rewardsEarned: null,
+        myVideos: null,
     });
 
     useEffect(() => {
@@ -41,22 +36,8 @@ const PainterVoiceDashboard = () => {
 
             const token = localStorage.getItem("token");
 
-            const userData = JSON.parse(
-                localStorage.getItem("user") || "{}"
-            );
-
-            const painterName = userData?.name || "Painter";
-
-            setUser({
-                name: painterName,
-                location:
-                    userData?.city ||
-                    userData?.location ||
-                    "",
-            });
-
-            const feedbackResponse = await fetch(
-                `${API_BASE}/api/feedback`,
+            const historyResponse = await fetch(
+                `${API_BASE_URL}/api/painter/voice-history`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,
@@ -64,46 +45,40 @@ const PainterVoiceDashboard = () => {
                 }
             );
 
-            const feedbackData = await feedbackResponse.json();
-
-            const allFeedbacks = feedbackData.success
-                ? feedbackData.feedbacks || []
-                : [];
-
-            const myFeedbacks = allFeedbacks.filter(
-                (feedback) =>
-                    String(feedback.painter || "")
-                        .trim()
-                        .toLowerCase() ===
-                    String(painterName)
-                        .trim()
-                        .toLowerCase()
-            );
-
-            const openSubmissions = myFeedbacks.filter(
-                (feedback) =>
+            const historyData = await historyResponse.json();
+            if (!historyResponse.ok || !historyData.success) {
+                throw new Error(historyData.message || "Failed to load submission history");
+            }
+            const history = historyData.history || [];
+            const openSubmissions = history.filter(
+                (item) =>
                     [
                         "OPEN",
                         "ASSIGNED",
                         "UNDER_REVIEW",
-                    ].includes(feedback.status)
+                    ].includes(item.status)
             ).length;
 
-            const resolved = myFeedbacks.filter(
-                (feedback) =>
-                    feedback.status === "RESOLVED" ||
-                    feedback.status === "CLOSED"
+            const resolved = history.filter(
+                (item) =>
+                    item.status === "RESOLVED" ||
+                    item.status === "CLOSED"
             ).length;
 
-            const myVideos = myFeedbacks.filter(
-                (feedback) => Boolean(feedback.video)
+            const myVideos = history.filter(
+                (item) => item.type === "Video"
             ).length;
 
-            let rewardsEarned = 0;
+            setStats((previous) => ({
+                ...previous,
+                openSubmissions,
+                resolved,
+                myVideos,
+            }));
 
             try {
                 const rewardResponse = await fetch(
-                    `${API_BASE}/api/painter/reward-dashboard`,
+                    `${API_BASE_URL}/api/painter/reward-dashboard`,
                     {
                         headers: {
                             Authorization: `Bearer ${token}`,
@@ -114,29 +89,26 @@ const PainterVoiceDashboard = () => {
                 const rewardData =
                     await rewardResponse.json();
 
-                if (rewardData.success) {
-                    rewardsEarned = Number(
-                        rewardData.summary?.lifetimeEarnings || 0
-                    );
+                if (!rewardResponse.ok || !rewardData.success) {
+                    throw new Error(rewardData.message || "Failed to load rewards");
                 }
+                setStats((previous) => ({
+                    ...previous,
+                    rewardsEarned: Number(rewardData.summary?.lifetimeRewards || 0),
+                }));
             } catch (rewardError) {
                 console.error(
                     "Reward dashboard error:",
                     rewardError
                 );
+                toast.error(rewardError.message || "Failed to load rewards");
             }
-
-            setStats({
-                openSubmissions,
-                resolved,
-                rewardsEarned,
-                myVideos,
-            });
         } catch (error) {
             console.error(
                 "Voice dashboard fetch error:",
                 error
             );
+            toast.error(error.message || "Failed to load submission history");
         } finally {
             setLoading(false);
         }
@@ -205,7 +177,7 @@ const PainterVoiceDashboard = () => {
                             <strong>
                                 {loading
                                     ? "..."
-                                    : stats.openSubmissions}
+                                    : stats.openSubmissions ?? "—"}
                             </strong>
                             <small>Awaiting review</small>
                         </div>
@@ -221,9 +193,9 @@ const PainterVoiceDashboard = () => {
                             <strong>
                                 {loading
                                     ? "..."
-                                    : stats.resolved}
+                                    : stats.resolved ?? "—"}
                             </strong>
-                            <small>This year</small>
+                            <small>All time</small>
                         </div>
                     </div>
 
@@ -235,14 +207,13 @@ const PainterVoiceDashboard = () => {
                         <div>
                             <span>Rewards Earned</span>
                             <strong>
-                                ₹
                                 {loading
                                     ? "..."
-                                    : stats.rewardsEarned.toLocaleString(
+                                    : stats.rewardsEarned?.toLocaleString(
                                         "en-IN"
-                                    )}
+                                    ) ?? "—"}
                             </strong>
-                            <small>From milestones</small>
+                            <small>Lifetime rewards</small>
                         </div>
                     </div>
 
@@ -256,7 +227,7 @@ const PainterVoiceDashboard = () => {
                             <strong>
                                 {loading
                                     ? "..."
-                                    : stats.myVideos}
+                                    : stats.myVideos ?? "—"}
                             </strong>
                             <small>Uploaded</small>
                         </div>

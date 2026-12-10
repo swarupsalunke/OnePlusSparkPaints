@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Eye, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { getMediaUrl } from "../../utils/mediaUrl";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterQuickShop.css";
 
 const PainterQuickShop = () => {
@@ -18,14 +19,9 @@ const PainterQuickShop = () => {
     const [message, setMessage] = useState("");
     const [enquiryLoading, setEnquiryLoading] = useState(false);
 
-    const API_URL = "https://oneplussparkpaintsserver.onrender.com/api";
-    const SERVER_URL = "https://oneplussparkpaintsserver.onrender.com";
+    const API_URL = `${API_BASE_URL}/api`;
 
-    useEffect(() => {
-        fetchProducts();
-    }, []);
-
-    const fetchProducts = async () => {
+    const fetchProducts = useCallback(async () => {
         try {
             setLoading(true);
 
@@ -39,15 +35,21 @@ const PainterQuickShop = () => {
 
             const data = await response.json();
 
-            if (response.ok && data.success) {
-                setProducts(data.products || []);
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || "Failed to fetch products");
             }
+            setProducts(data.products || []);
         } catch (error) {
             console.error("Quick Shop products error:", error);
+            toast.error(error.message || "Unable to load products");
         } finally {
             setLoading(false);
         }
-    };
+    }, [API_URL]);
+
+    useEffect(() => {
+        fetchProducts();
+    }, [fetchProducts]);
 
     const handleViewProduct = (product) => {
         setSelectedProduct(product);
@@ -69,14 +71,19 @@ const PainterQuickShop = () => {
     const handleSubmitEnquiry = async (e) => {
         e.preventDefault();
 
-      if (!enquiryProduct?._id) {
-    toast.error("Product information is missing.");
-    return;
-}
+        if (!enquiryProduct?._id) {
+            toast.error("Product information is missing.");
+            return;
+        }
+
+        const requestedQuantity = Number(quantity);
+        if (!Number.isInteger(requestedQuantity) || requestedQuantity < 1) {
+            toast.error("Please enter a valid quantity.");
+            return;
+        }
 
         try {
             setEnquiryLoading(true);
-            
 
             const token = localStorage.getItem("token");
 
@@ -88,7 +95,7 @@ const PainterQuickShop = () => {
                 },
                 body: JSON.stringify({
                     product: enquiryProduct._id,
-                    quantity: Number(quantity),
+                    quantity: requestedQuantity,
                     message,
                 }),
             });
@@ -96,18 +103,18 @@ const PainterQuickShop = () => {
             const data = await response.json();
 
             if (response.ok && data.success) {
-    toast.success("Product enquiry submitted successfully.");
-    setQuantity(1);
-    setMessage("");
-} else {
-    toast.error(
-        data.message || "Failed to submit product enquiry."
-    );
-}
+                toast.success("Product enquiry submitted successfully.");
+                setQuantity(1);
+                setMessage("");
+                setShowEnquiryModal(false);
+                setEnquiryProduct(null);
+            } else {
+                toast.error(data.message || "Failed to submit product enquiry.");
+            }
         } catch (error) {
-    console.error("Enquiry error:", error);
-    toast.error("Unable to connect to server.");
-} finally {
+            console.error("Enquiry error:", error);
+            toast.error("Unable to connect to server.");
+        } finally {
             setEnquiryLoading(false);
         }
     };

@@ -65,6 +65,47 @@
     width: 100%;
 }
 
+.painter-product-image-card {
+    min-width: 0;
+}
+
+.painter-product-image-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 10px;
+}
+
+.painter-product-image-actions strong {
+    overflow: hidden;
+    color: #172033;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.painter-product-image-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex-shrink: 0;
+    padding: 8px 11px;
+    border: 0;
+    border-radius: 7px;
+    background: #f47b20;
+    color: #ffffff;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.painter-product-image-actions button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 /* =========================================
    Product Image Box
 ========================================= */

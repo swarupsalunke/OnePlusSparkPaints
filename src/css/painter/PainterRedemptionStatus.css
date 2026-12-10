@@ -21,7 +21,34 @@
 ===================================================== */
 
 .painter-redemption-status-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 64px;
+}
+
+.painter-redemption-status-refresh {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #2563eb;
+  border-radius: 7px;
+  background: #2563eb;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.painter-redemption-status-refresh:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.painter-redemption-status-refresh:hover:not(:disabled) {
+  background: #1d4ed8;
 }
 
 .painter-redemption-status-header h1 {
@@ -291,8 +318,14 @@
   font-size: 13px;
 }
 
+.painter-redemption-status-error h2 {
+  margin: 0;
+  color: #172033;
+}
+
 .painter-redemption-status-error p {
   margin: 0;
+  color: #dc2626;
 }
 
 .painter-redemption-status-error button {
@@ -311,8 +344,22 @@
   cursor: pointer;
 }
 
-.painter-redemption-status-error button:hover {
+.painter-redemption-status-error button:not(.painter-redemption-status-history-btn):hover {
   background: #1d4ed8;
+}
+
+.painter-redemption-status-error .painter-redemption-status-history-btn {
+  height: 40px;
+  margin: 0;
+  background: #ffffff;
+  color: #172033;
+}
+
+.painter-redemption-status-rejected {
+  margin: 38px 0;
+  color: #dc2626;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 /* =====================================================

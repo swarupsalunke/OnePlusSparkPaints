@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, CalendarDays, CheckCircle2, Download } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -11,18 +11,38 @@ const PainterSchemeDetails = () => {
   const { id } = useParams();
 
   const [scheme, setScheme] = useState(null);
+  const [claimProgress, setClaimProgress] = useState(null);
+  const [claimProgressError, setClaimProgressError] = useState("");
+  const [claimSubmitting, setClaimSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!id) {
-      setLoading(false);
-      return;
+  const fetchClaimProgress = useCallback(async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(
+        `${API_URL}/api/painter/schemes/${id}/progress`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to fetch claim progress");
+      }
+      setClaimProgress(data);
+      setClaimProgressError("");
+    } catch (error) {
+      console.error("Fetch scheme claim progress error:", error);
+      setClaimProgress(null);
+      setClaimProgressError(error.message || "Failed to load claim progress");
+      toast.error(error.message || "Failed to load claim progress");
     }
-
-    fetchSchemeDetails();
   }, [id]);
 
-  const fetchSchemeDetails = async () => {
+  const fetchSchemeDetails = useCallback(async () => {
     try {
       setLoading(true);
 
@@ -40,13 +60,14 @@ const PainterSchemeDetails = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message || "Failed to fetch scheme details"
         );
       }
 
       setScheme(data.scheme);
+      await fetchClaimProgress();
     } catch (error) {
       console.error("Fetch scheme details error:", error);
 
@@ -55,6 +76,46 @@ const PainterSchemeDetails = () => {
       );
     } finally {
       setLoading(false);
+    }
+  }, [fetchClaimProgress, id]);
+
+  useEffect(() => {
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+
+    fetchSchemeDetails();
+  }, [fetchSchemeDetails, id]);
+
+  const handleSubmitClaim = async () => {
+    if (!claimProgress?.canClaim || claimSubmitting) return;
+
+    try {
+      setClaimSubmitting(true);
+      const token = localStorage.getItem("token");
+      const response = await fetch(
+        `${API_URL}/api/painter/schemes/${id}/claims`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({}),
+        }
+      );
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to submit scheme claim");
+      }
+      toast.success(data.message || "Claim submitted for admin review");
+      await fetchClaimProgress();
+    } catch (error) {
+      console.error("Submit scheme claim error:", error);
+      toast.error(error.message || "Failed to submit scheme claim");
+    } finally {
+      setClaimSubmitting(false);
     }
   };
 
@@ -228,7 +289,11 @@ const PainterSchemeDetails = () => {
               <div className="painter-scheme-info-item">
                 <span>Eligibility</span>
                 <strong>
-                  {getApplicableText(scheme.applicableTo)}
+                  {scheme.eligibilityRequirement === "KYC_APPROVED"
+                    ? "Approved KYC required"
+                    : scheme.eligibilityRequirement === "ACTIVE_PAINTER"
+                      ? "Active registered painter"
+                      : getApplicableText(scheme.applicableTo)}
                 </strong>
               </div>
 
@@ -304,15 +369,34 @@ const PainterSchemeDetails = () => {
 
             <h2>Target & Reward</h2>
 
-            <div className="painter-scheme-target-empty">
-
-              <strong>--</strong>
-
-              <span>
-                Target and reward details are not available.
-              </span>
-
-            </div>
+            {claimProgressError ? (
+              <div className="painter-scheme-target-empty">
+                {claimProgressError}
+              </div>
+            ) : claimProgress?.configurationAvailable === false ? (
+              <div className="painter-scheme-target-empty">
+                {claimProgress.configurationMessage}
+              </div>
+            ) : (
+              <>
+                <div className="painter-scheme-target-empty">
+                  <strong>
+                    {claimProgress?.progress || 0}/{scheme.scanTarget || "--"}
+                  </strong>
+                  <span>Unique valid product scans</span>
+                  <strong>
+                    {scheme.schemeType === "REWARD"
+                      ? `${scheme.rewardAmount} points`
+                      : scheme.schemeType === "CASHBACK"
+                        ? `₹${scheme.rewardAmount}`
+                        : "Manual discount entitlement"}
+                  </strong>
+                </div>
+                {claimProgress?.eligibilityMessage && (
+                  <p>{claimProgress.eligibilityMessage}</p>
+                )}
+              </>
+            )}
 
           </div>
 
@@ -342,9 +426,42 @@ const PainterSchemeDetails = () => {
           <button
             type="button"
             className="painter-scheme-start-btn"
+            onClick={handleSubmitClaim}
+            disabled={!claimProgress?.canClaim || claimSubmitting}
           >
-            Start Earning
+            {claimSubmitting
+              ? "Submitting..."
+              : claimProgress?.canClaim
+                ? "Submit Claim for Review"
+                : claimProgressError
+                  ? "Progress Unavailable"
+                  : claimProgress?.configurationAvailable === false
+                    ? "Claims Unavailable"
+                    : claimProgress?.eligible === false
+                      ? "Approved KYC Required"
+                      : claimProgress?.available === false
+                        ? "Claim Pending or Approved"
+                        : `Scan ${scheme.scanTarget || "the required number of"} valid codes`}
           </button>
+
+          {claimProgress?.claims?.length > 0 && (
+            <div className="painter-scheme-claim-history">
+              <h2>Claim History</h2>
+              {claimProgress.claims.map((claim) => (
+                <div key={claim._id}>
+                  <strong>{claim.status}</strong>
+                  <span>
+                    {new Date(claim.createdAt).toLocaleDateString("en-IN")}
+                  </span>
+                  {claim.history?.map((entry, index) => (
+                    <p key={`${claim._id}-${index}`}>
+                      {entry.status}: {entry.note || "No review note"}
+                    </p>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
 
         </div>
 

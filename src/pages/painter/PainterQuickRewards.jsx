@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Gift, IndianRupee, Clock, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
+import { useNavigate } from "react-router-dom";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterQuickRewards.css";
 
-const API_URL = import.meta.env.VITE_API_URL || "https://oneplussparkpaintsserver.onrender.com/api";
-
 const PainterQuickRewards = () => {
+  const navigate = useNavigate();
   const [summary, setSummary] = useState({
     availablePoints: 0,
     cashRewards: 0,
@@ -21,7 +22,7 @@ const PainterQuickRewards = () => {
 
       const token = localStorage.getItem("token");
 
-      const response = await fetch(`${API_URL}/api/painter/rewards`, {
+      const response = await fetch(`${API_BASE_URL}/api/painter/rewards`, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -30,7 +31,7 @@ const PainterQuickRewards = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(data.message || "Failed to fetch rewards");
       }
 
@@ -40,7 +41,9 @@ const PainterQuickRewards = () => {
         pendingRewards: data.summary?.pendingRewards || 0,
       });
 
-      setRecentRewards(data.recentRewards || []);
+      setRecentRewards(
+        Array.isArray(data.recentRewards) ? data.recentRewards : []
+      );
     } catch (err) {
       console.error("Fetch painter rewards error:", err);
       toast.error(err.message || "Failed to load rewards");
@@ -86,6 +89,7 @@ const PainterQuickRewards = () => {
         <button
           type="button"
           className="painter-rewards-redeem-btn"
+          onClick={() => navigate("/painter/redeem-rewards")}
         >
           <Gift size={17} />
           Redeem Rewards

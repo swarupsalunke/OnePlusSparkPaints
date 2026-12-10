@@ -1,21 +1,22 @@
 import React, { useEffect, useState } from "react";
 import {
   Wallet,
+  Clock3,
   IndianRupee,
   TrendingUp,
   ArrowDownLeft,
   ArrowUpRight,
 } from "lucide-react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterRewardWallet.css";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const PainterRewardWallet = () => {
   const [wallet, setWallet] = useState({
     currentPoints: 0,
     currentCashBalance: 0,
-    lifetimeEarnings: 0,
+    lifetimePointsEarned: 0,
+    lifetimeCashEarned: 0,
   });
 
   const [transactions, setTransactions] = useState([]);
@@ -28,7 +29,7 @@ const PainterRewardWallet = () => {
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        `${API_BASE_URL}/api/painter/reward-wallet`,
+        `${API_BASE_URL}/api/painter/wallet-ledger`,
         {
           method: "GET",
           headers: {
@@ -39,23 +40,22 @@ const PainterRewardWallet = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message || "Failed to fetch reward wallet"
         );
       }
 
       setWallet({
-        currentPoints: data.wallet?.currentPoints || 0,
-        currentCashBalance:
-          data.wallet?.currentCashBalance || 0,
-        lifetimeEarnings:
-          data.wallet?.lifetimeEarnings || 0,
+        currentPoints: data.summary?.currentPoints || 0,
+        currentCashBalance: data.summary?.cashBalance || 0,
+        lifetimePointsEarned: data.summary?.lifetimePointsEarned || 0,
+        lifetimeCashEarned: data.summary?.lifetimeCashEarned || 0,
       });
 
       setTransactions(
-        Array.isArray(data.transactions)
-          ? data.transactions
+        Array.isArray(data.ledger)
+          ? data.ledger.slice(-10).reverse()
           : []
       );
     } catch (err) {
@@ -87,7 +87,7 @@ const PainterRewardWallet = () => {
       return transaction.description;
     }
 
-    if (transaction.reference) {
+    if (transaction.reference && transaction.reference !== "-") {
       return `Reward - ${transaction.reference}`;
     }
 
@@ -159,9 +159,11 @@ const PainterRewardWallet = () => {
           <div className="painter-reward-wallet-card-content">
             <span>Lifetime Earnings</span>
             <strong>
-              {wallet.lifetimeEarnings.toLocaleString("en-IN")}
+              {Number(wallet.lifetimePointsEarned).toLocaleString("en-IN")} pts
             </strong>
-            <small>Total Earnings</small>
+            <small>
+              ₹{Number(wallet.lifetimeCashEarned).toLocaleString("en-IN")} cash earned
+            </small>
           </div>
         </div>
       </div>
@@ -200,29 +202,34 @@ const PainterRewardWallet = () => {
               <tbody>
                 {transactions.map((transaction) => {
                   const isCredit =
-                    transaction.transactionType === "ADD" ||
-                    transaction.transactionType === "APPROVE" ||
-                    transaction.transactionType === "RELEASE";
+                    transaction.points > 0 || transaction.cash > 0;
+                  const isDebit =
+                    transaction.points < 0 || transaction.cash < 0;
+                  const iconType = isCredit
+                    ? "credit"
+                    : isDebit
+                    ? "debit"
+                    : "pending";
 
                   return (
-                    <tr key={transaction._id}>
+                    <tr key={transaction.id}>
                       <td>
-                        {formatDate(transaction.createdAt)}
+                        {formatDate(transaction.date)}
                       </td>
 
                       <td>
                         <div className="painter-reward-wallet-transaction-info">
                           <div
                             className={`painter-reward-wallet-transaction-icon ${
-                              isCredit
-                                ? "credit"
-                                : "debit"
+                              iconType
                             }`}
                           >
                             {isCredit ? (
                               <ArrowDownLeft size={16} />
-                            ) : (
+                            ) : isDebit ? (
                               <ArrowUpRight size={16} />
+                            ) : (
+                              <Clock3 size={16} />
                             )}
                           </div>
 
@@ -233,7 +240,7 @@ const PainterRewardWallet = () => {
                               )}
                             </strong>
 
-                            {transaction.reference && (
+                            {transaction.reference && transaction.reference !== "-" && (
                               <span>
                                 Ref: {transaction.reference}
                               </span>
@@ -247,20 +254,24 @@ const PainterRewardWallet = () => {
                           className={
                             transaction.points > 0
                               ? "painter-reward-wallet-credit"
+                              : transaction.points < 0
+                              ? "painter-reward-wallet-debit"
                               : ""
                           }
                         >
                           {transaction.points > 0
                             ? `+${transaction.points}`
+                            : transaction.points < 0
+                            ? transaction.points
                             : "-"}
                         </span>
                       </td>
 
                       <td>
-                        {transaction.cashAmount > 0
-                          ? `₹${Number(
-                              transaction.cashAmount
-                            ).toLocaleString("en-IN")}`
+                        {transaction.cash > 0
+                          ? `+₹${Number(transaction.cash).toLocaleString("en-IN")}`
+                          : transaction.cash < 0
+                          ? `-₹${Math.abs(Number(transaction.cash)).toLocaleString("en-IN")}`
                           : "-"}
                       </td>
 

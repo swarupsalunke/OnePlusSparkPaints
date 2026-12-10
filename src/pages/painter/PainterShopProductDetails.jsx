@@ -73,17 +73,6 @@ const PainterShopProductDetails = () => {
         });
     };
 
-    const handleSubmitEnquiry = () => {
-        if (!product || !quantity) return;
-
-        navigate("/painter/shop-submit-enquiry", {
-            state: {
-                product,
-                quantity,
-            },
-        });
-    };
-
     /* SIDEBAR SE DIRECT PAGE OPEN */
     if (!id) {
         return (

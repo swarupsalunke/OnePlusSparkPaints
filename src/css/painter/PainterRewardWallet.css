@@ -200,6 +200,11 @@
   color: #dc2626;
 }
 
+.painter-reward-wallet-transaction-icon.pending {
+  background: #fffbeb;
+  color: #d97706;
+}
+
 .painter-reward-wallet-transaction-info > div:last-child {
   min-width: 0;
 }
@@ -229,6 +234,11 @@
 .painter-reward-wallet-credit {
   font-weight: 700;
   color: #059669;
+}
+
+.painter-reward-wallet-debit {
+  font-weight: 700;
+  color: #dc2626;
 }
 
 /* =========================

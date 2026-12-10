@@ -10,7 +10,7 @@ const PainterInvalidQR = () => {
   const data = location.state || {};
 
   const handleScanAnother = () => {
-    navigate("/painter/barcode-scanner");
+    navigate("/painter/quick-scan");
   };
 
   return (

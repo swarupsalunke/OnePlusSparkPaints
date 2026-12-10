@@ -12,6 +12,7 @@ const PainterOffersListing = () => {
 
   const [offers, setOffers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const getOfferTypeLabel = (type) => {
     const labels = {
@@ -49,14 +50,15 @@ const PainterOffersListing = () => {
           }
         );
 
-        if (response.data?.success) {
-          setOffers(response.data.offers || []);
-        } else {
-          setOffers([]);
-          toast.error("Failed to load offers.");
+        if (!response.data?.success) {
+          throw new Error(response.data?.message || "Failed to load offers.");
         }
+
+        setOffers(response.data.offers || []);
+        setLoadError("");
       } catch (err) {
         console.error("Fetch painter offers error:", err);
+        setLoadError(err.response?.data?.message || "Failed to load offers.");
 
         toast.error(
           err.response?.data?.message || "Failed to load offers."
@@ -94,7 +96,12 @@ const PainterOffersListing = () => {
         </div>
       </div>
 
-      {offers.length === 0 ? (
+      {loadError ? (
+        <div className="painter-offers-empty">
+          <h3>Offers could not be loaded</h3>
+          <p>{loadError}</p>
+        </div>
+      ) : offers.length === 0 ? (
         <div className="painter-offers-empty">
           <Gift size={38} />
           <h3>No Offers Available</h3>

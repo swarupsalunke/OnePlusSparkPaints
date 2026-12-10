@@ -6,14 +6,17 @@ import {
   X,
   RefreshCw,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Html5Qrcode,
   Html5QrcodeSupportedFormats,
 } from "html5-qrcode";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterQuickScan.css";
 
 const PainterQuickScan = () => {
+  const navigate = useNavigate();
   const [showManualInput, setShowManualInput] = useState(false);
   const [manualCode, setManualCode] = useState("");
   const [loading, setLoading] = useState(false);
@@ -23,9 +26,6 @@ const PainterQuickScan = () => {
   const scannerRef = useRef(null);
   const scannerRunningRef = useRef(false);
   const processingScanRef = useRef(false);
-
-  const API_URL =
-    import.meta.env.VITE_API_URL || "https://oneplussparkpaintsserver.onrender.com/api";
 
   // ==========================================
   // SUBMIT SCAN TO BACKEND
@@ -42,50 +42,46 @@ const PainterQuickScan = () => {
 
       const token = localStorage.getItem("token");
 
+      const isQrCode = scanType === "QR";
       const response = await fetch(
-        `${API_URL}/api/painter/barcode-scan`,
+        `${API_BASE_URL}/api/painter/${isQrCode ? "manual-code" : "barcode-scan"}`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({
-            scanCode: scanCode.trim(),
-            scanType,
-          }),
+          body: JSON.stringify(
+            isQrCode
+              ? { verificationCode: scanCode.trim() }
+              : { scanCode: scanCode.trim(), scanType }
+          ),
         }
       );
 
       const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to process scan.");
+      }
 
-      if (data.scanStatus === "VALID") {
-        toast.success("Product scanned successfully.");
-
+      const status = data.scanStatus || data.verificationStatus;
+      if (status === "VALID") {
         setManualCode("");
         setShowManualInput(false);
-
         await stopCamera();
-      } else if (data.scanStatus === "DUPLICATE") {
-        toast.error(
-          data.message || "This code has already been scanned."
-        );
-
+        navigate("/painter/scan-result", { state: data });
+      } else if (status === "DUPLICATE") {
         await stopCamera();
-      } else if (data.scanStatus === "INVALID") {
-        toast.error(
-          data.message ||
-            "Invalid barcode. Product could not be verified."
-        );
+        navigate("/painter/duplicate-qr", { state: data });
+      } else if (status === "INVALID") {
+        await stopCamera();
+        navigate("/painter/invalid-qr", { state: data });
       } else {
-        toast.error(
-          data.message || "Failed to process scan."
-        );
+        throw new Error(data.message || "Failed to process scan.");
       }
     } catch (error) {
       console.error("Scan submission error:", error);
-
-      toast.error("Unable to connect to server.");
+      toast.error(error.message || "Unable to connect to server.");
 
       await stopCamera();
     } finally {
@@ -289,10 +285,7 @@ const PainterQuickScan = () => {
       return;
     }
 
-    await submitScan(
-      manualCode,
-      "BARCODE"
-    );
+    await submitScan(manualCode, "QR");
   };
 
   // ==========================================

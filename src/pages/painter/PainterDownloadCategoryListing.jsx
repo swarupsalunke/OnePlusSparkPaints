@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import {
     FileText,
@@ -9,12 +9,19 @@ import {
     Megaphone,
     Download,
     Search,
+    FilePlus2,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+    fetchDocumentBlob,
+    getDownloadErrorMessage,
+    saveBlob,
+} from "../../utils/documentDownloads";
+import { API_BASE_URL } from "../../config/api";
 
 import "../../css/painter/PainterDownloadCategoryListing.css";
 
-const API_URL = "https://oneplussparkpaintsserver.onrender.com/api/painter/documents/categories";
+const API_URL = `${API_BASE_URL}/api/painter/documents/categories`;
 
 const CATEGORY_ICONS = {
     BROCHURE: BookOpen,
@@ -22,45 +29,34 @@ const CATEGORY_ICONS = {
     PRICE_LIST: FileSpreadsheet,
     PRODUCT_CATALOGUE: FileText,
     TECHNICAL_DATA_SHEET: FileText,
-    SAFETY_DATA_SHEET: ShieldCheck,
     WARRANTY: ShieldCheck,
     APPLICATION_GUIDE: BookOpen,
     MARKETING_MATERIALS: Megaphone,
-};
-
-const CATEGORY_LABELS = {
-    BROCHURE: "Product Brochure",
-    COLOUR_PALETTE: "Colour Palette",
-    PRICE_LIST: "Price List",
-    PRODUCT_CATALOGUE: "Product Catalogue",
-    TECHNICAL_DATA_SHEET: "Technical Data Sheet",
-    SAFETY_DATA_SHEET: "Safety Data Sheet",
-    WARRANTY: "Warranty",
-    APPLICATION_GUIDE: "Application Guide",
-    MARKETING_MATERIALS: "Marketing Material",
+    CUSTOM: FilePlus2,
 };
 
 const PainterDownloadCategoryListing = () => {
     const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const [search, setSearch] = useState("");
+    const [downloadingId, setDownloadingId] = useState(null);
 
-    const fetchCategories = async () => {
+    const fetchCategories = useCallback(async () => {
         try {
             setLoading(true);
-
-            const token = localStorage.getItem("token");
+            setLoadError("");
 
             const response = await axios.get(API_URL, {
                 headers: {
-                    Authorization: `Bearer ${token}`,
+                    Authorization: `Bearer ${localStorage.getItem("token")}`,
                 },
             });
 
             if (response.data?.success) {
                 setCategories(response.data.categories || []);
             } else {
-                setCategories([]);
+                throw new Error(response.data?.message || "Failed to load document categories.");
             }
         } catch (error) {
             console.error(
@@ -69,89 +65,47 @@ const PainterDownloadCategoryListing = () => {
             );
 
             setCategories([]);
+            const message = error.response?.data?.message || error.message || "Failed to load document categories.";
+            setLoadError(message);
+            toast.error(message);
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         fetchCategories();
-    }, []);
+    }, [fetchCategories]);
 
     const handleDownload = async (document) => {
         if (!document?._id) return;
 
         try {
-            const token = localStorage.getItem("token");
-
-            const response = await axios.get(
-                `https://oneplussparkpaintsserver.onrender.com/api/documents/${document._id}/download`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                    responseType: "blob",
-                }
-            );
-
-            const blob = new Blob([response.data]);
-
-            const url = window.URL.createObjectURL(blob);
-
-            const link = window.document.createElement("a");
-
-            link.href = url;
-            link.download =
+            setDownloadingId(document._id);
+            const blob = await fetchDocumentBlob(document._id);
+            saveBlob(
+                blob,
                 document.fileName ||
                 document.documentName ||
-                "document";
-
-            window.document.body.appendChild(link);
-
-            link.click();
-
-            window.document.body.removeChild(link);
-
-            window.URL.revokeObjectURL(url);
-
-            await fetchCategories();
+                "document"
+            );
         } catch (error) {
             console.error("Download document error:", error);
-
-            toast.error(
-                error?.response?.data?.message ||
-                "Failed to download document."
-            );
+            toast.error(await getDownloadErrorMessage(error, "Failed to download document."));
+        } finally {
+            setDownloadingId(null);
         }
     };
 
-    const filteredCategories = categories.filter((category) =>
-        category.label
-            ?.toLowerCase()
-            .includes(search.toLowerCase())
-    );
-
-    const allCategories = Object.keys(CATEGORY_LABELS).map(
-        (categoryValue) => {
-            const existingCategory = categories.find(
-                (item) => item.value === categoryValue
-            );
-
-            return {
-                value: categoryValue,
-                label:
-                    existingCategory?.label ||
-                    CATEGORY_LABELS[categoryValue],
-                documents: existingCategory?.documents || [],
-            };
-        }
-    );
-
-    const searchedCategories = allCategories.filter((category) =>
-        category.label
-            .toLowerCase()
-            .includes(search.toLowerCase())
-    );
+    const searchedCategories = categories.filter((category) => {
+        const query = search.trim().toLowerCase();
+        return (
+            category.label?.toLowerCase().includes(query) ||
+            category.documents?.some((document) =>
+                document.documentName?.toLowerCase().includes(query)
+            )
+        );
+    });
 
     return (
         <div className="painter-download-category-page">
@@ -179,6 +133,10 @@ const PainterDownloadCategoryListing = () => {
             {loading ? (
                 <div className="painter-download-category-loading">
                     Loading categories...
+                </div>
+            ) : loadError ? (
+                <div className="painter-download-category-empty" role="alert">
+                    {loadError}
                 </div>
             ) : (
                 <div className="painter-download-category-grid">
@@ -224,15 +182,15 @@ const PainterDownloadCategoryListing = () => {
                                                         </strong>
 
                                                         <span>
-                                                            {
-                                                                document.fileType
-                                                            }
+                                                            {document.customCategory || document.fileType}
                                                         </span>
                                                     </div>
 
                                                     <button
                                                         type="button"
-                                                        title="Download"
+                                                        title={`Download ${document.documentName}`}
+                                                        aria-label={`Download ${document.documentName}`}
+                                                        disabled={downloadingId === document._id}
                                                         onClick={() =>
                                                             handleDownload(
                                                                 document
@@ -242,6 +200,9 @@ const PainterDownloadCategoryListing = () => {
                                                         <Download
                                                             size={16}
                                                         />
+                                                        {downloadingId === document._id && (
+                                                            <span className="sr-only">Downloading</span>
+                                                        )}
                                                     </button>
                                                 </div>
                                             )
@@ -254,7 +215,7 @@ const PainterDownloadCategoryListing = () => {
                 </div>
             )}
 
-            {!loading &&
+            {!loading && !loadError &&
                 searchedCategories.length === 0 && (
                     <div className="painter-download-category-empty">
                         No document categories found.

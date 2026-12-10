@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Check, RefreshCw } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterRedemptionStatus.css";
-
-const API_URL = import.meta.env.VITE_API_URL || "";
 
 const PainterRedemptionStatus = () => {
   const location = useLocation();
@@ -12,24 +11,31 @@ const PainterRedemptionStatus = () => {
 
   const [redemption, setRedemption] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const requestSequence = useRef(0);
 
-  const requestId = location.state?.requestId;
+  const requestId =
+    new URLSearchParams(location.search).get("requestId") ||
+    location.state?.requestId;
 
-  const fetchRedemptionStatus = async () => {
+  const fetchRedemptionStatus = useCallback(async () => {
+    const sequence = ++requestSequence.current;
+
     try {
       setLoading(true);
+      setError("");
+      setRedemption(null);
 
       if (!requestId) {
-        toast.error(
-          "No redemption request selected. Please submit a redemption request first to view its status."
-        );
+        setError("No redemption request selected. Submit a request or choose one from your history.");
+        setLoading(false);
         return;
       }
 
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        `${API_URL}/api/painter/redemption-status/${requestId}`,
+        `${API_BASE_URL}/api/painter/redemption-status/${encodeURIComponent(requestId)}`,
         {
           method: "GET",
           headers: {
@@ -40,11 +46,19 @@ const PainterRedemptionStatus = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message ||
             "Failed to fetch redemption status"
         );
+      }
+
+      if (!data.redemption || typeof data.redemption !== "object") {
+        throw new Error("Redemption status response is invalid");
+      }
+
+      if (sequence !== requestSequence.current) {
+        return;
       }
 
       setRedemption(data.redemption);
@@ -54,18 +68,23 @@ const PainterRedemptionStatus = () => {
         err
       );
 
-      toast.error(
-        err.message ||
-          "Failed to load redemption status"
-      );
+      if (sequence === requestSequence.current) {
+        setError(err.message || "Failed to load redemption status");
+        toast.error(err.message || "Failed to load redemption status");
+      }
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, [requestId]);
 
   useEffect(() => {
     fetchRedemptionStatus();
-  }, [requestId]);
+    return () => {
+      requestSequence.current += 1;
+    };
+  }, [fetchRedemptionStatus]);
 
   const statusSteps = [
     {
@@ -154,11 +173,20 @@ const PainterRedemptionStatus = () => {
       <div className="painter-redemption-status-container">
 
         <div className="painter-redemption-status-header">
-          <h1>Redemption Status</h1>
-
-          <p>
-            Oneplus Spark PAINTS • Painter experience
-          </p>
+          <div>
+            <h1>Redemption Status</h1>
+            <p>Oneplus Spark PAINTS • Painter experience</p>
+          </div>
+          <button
+            type="button"
+            className="painter-redemption-status-refresh"
+            onClick={fetchRedemptionStatus}
+            disabled={!requestId || loading}
+            aria-label="Refresh redemption status"
+            title="Refresh status"
+          >
+            <RefreshCw size={17} />
+          </button>
         </div>
 
         {loading ? (
@@ -190,46 +218,37 @@ const PainterRedemptionStatus = () => {
               {formatAmount()}
             </div>
 
-            <div className="painter-redemption-status-timeline">
+            {redemption.status === "REJECTED" ? (
+              <p className="painter-redemption-status-rejected">
+                This redemption request was rejected. Contact support if you need more information.
+              </p>
+            ) : (
+              <div className="painter-redemption-status-timeline">
+                {statusSteps.map((step, index) => {
+                  const isCompleted = currentStepIndex >= index;
+                  const isCurrent = currentStepIndex === index;
 
-              {statusSteps.map((step, index) => {
-                const isCompleted =
-                  currentStepIndex >= index;
+                  return (
+                    <div
+                      className={`painter-redemption-status-step ${
+                        isCompleted ? "completed" : ""
+                      } ${isCurrent ? "current" : ""}`}
+                      key={step.key}
+                    >
+                      <div className="painter-redemption-status-step-marker">
+                        {isCompleted ? <Check size={12} strokeWidth={3} /> : null}
+                      </div>
 
-                const isCurrent =
-                  currentStepIndex === index;
+                      {index < statusSteps.length - 1 && (
+                        <div className="painter-redemption-status-step-line" />
+                      )}
 
-                return (
-                  <div
-                    className={`painter-redemption-status-step ${
-                      isCompleted ? "completed" : ""
-                    } ${
-                      isCurrent ? "current" : ""
-                    }`}
-                    key={step.key}
-                  >
-                    <div className="painter-redemption-status-step-marker">
-                      {isCompleted ? (
-                        <Check
-                          size={12}
-                          strokeWidth={3}
-                        />
-                      ) : null}
+                      <span>{step.label}</span>
                     </div>
-
-                    {index <
-                      statusSteps.length - 1 && (
-                      <div className="painter-redemption-status-step-line" />
-                    )}
-
-                    <span>
-                      {step.label}
-                    </span>
-                  </div>
-                );
-              })}
-
-            </div>
+                  );
+                })}
+              </div>
+            )}
 
             <button
               type="button"
@@ -244,7 +263,30 @@ const PainterRedemptionStatus = () => {
             </button>
 
           </div>
-        ) : null}
+        ) : (
+          <div className="painter-redemption-status-card">
+            <div className="painter-redemption-status-error" role="alert">
+              <h2>Request status unavailable</h2>
+              <p>{error || "The redemption request could not be found."}</p>
+              {requestId && (
+                <button
+                  type="button"
+                  onClick={fetchRedemptionStatus}
+                  disabled={loading}
+                >
+                  Retry
+                </button>
+              )}
+              <button
+                type="button"
+                className="painter-redemption-status-history-btn"
+                onClick={() => navigate("/painter/redemption-history")}
+              >
+                View Redemption History
+              </button>
+            </div>
+          </div>
+        )}
 
       </div>
     </div>

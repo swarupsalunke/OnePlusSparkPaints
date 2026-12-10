@@ -1,27 +1,30 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterRewardAnalytics.css";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "";
+const EMPTY_ANALYTICS = {
+  monthlyRewards: [],
+  monthlyScans: [],
+  averageRewardPerScan: 0,
+  redemptionRate: 0,
+  bestMonth: {
+    month: "-",
+    year: null,
+    rewardsEarned: 0,
+  },
+};
 
 const PainterRewardAnalytics = () => {
-  const [analytics, setAnalytics] = useState({
-    monthlyRewards: [],
-    monthlyScans: [],
-    averageRewardPerScan: 0,
-    redemptionRate: 0,
-    bestMonth: {
-      month: "-",
-      year: null,
-      rewardsEarned: 0,
-    },
-  });
-
+  const [analytics, setAnalytics] = useState(EMPTY_ANALYTICS);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const fetchRewardAnalytics = async () => {
+  const fetchRewardAnalytics = useCallback(async () => {
     try {
       setLoading(true);
+      setError("");
 
       const token = localStorage.getItem("token");
 
@@ -37,39 +40,41 @@ const PainterRewardAnalytics = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message || "Failed to fetch reward analytics"
         );
       }
 
-      setAnalytics(
-        data.analytics || {
-          monthlyRewards: [],
-          monthlyScans: [],
-          averageRewardPerScan: 0,
-          redemptionRate: 0,
-          bestMonth: {
-            month: "-",
-            year: null,
-            rewardsEarned: 0,
-          },
-        }
-      );
+      const result = data.analytics || {};
+      setAnalytics({
+        ...EMPTY_ANALYTICS,
+        ...result,
+        monthlyRewards: Array.isArray(result.monthlyRewards)
+          ? result.monthlyRewards
+          : [],
+        monthlyScans: Array.isArray(result.monthlyScans)
+          ? result.monthlyScans
+          : [],
+        bestMonth: {
+          ...EMPTY_ANALYTICS.bestMonth,
+          ...(result.bestMonth || {}),
+        },
+      });
     } catch (err) {
       console.error("Reward analytics error:", err);
-
+      setError(err.message || "Failed to load reward analytics");
       toast.error(
         err.message || "Failed to load reward analytics"
       );
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchRewardAnalytics();
-  }, []);
+  }, [fetchRewardAnalytics]);
 
   const getMaxValue = (data, key) => {
     if (!data || data.length === 0) {
@@ -77,7 +82,8 @@ const PainterRewardAnalytics = () => {
     }
 
     return Math.max(
-      ...data.map((item) => Number(item[key] || 0))
+      ...data.map((item) => Math.max(0, Number(item[key]) || 0)),
+      0
     );
   };
 
@@ -86,7 +92,7 @@ const PainterRewardAnalytics = () => {
       return 0;
     }
 
-    return Math.max((value / maxValue) * 100, 8);
+    return Math.min(100, Math.max((value / maxValue) * 100, 8));
   };
 
   if (loading) {
@@ -119,7 +125,26 @@ const PainterRewardAnalytics = () => {
             Track your reward performance and activity
           </p>
         </div>
+        <button
+          type="button"
+          className="painter-reward-analytics-refresh"
+          onClick={fetchRewardAnalytics}
+          disabled={loading}
+          aria-label="Refresh reward analytics"
+          title="Refresh"
+        >
+          <RefreshCw size={17} className={loading ? "spinning" : ""} />
+        </button>
       </div>
+
+      {error && (
+        <div className="painter-reward-analytics-error-banner" role="alert">
+          <span>{error}</span>
+          <button type="button" onClick={fetchRewardAnalytics} disabled={loading}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Charts */}
       <div className="painter-reward-analytics-charts">
@@ -129,13 +154,7 @@ const PainterRewardAnalytics = () => {
 
           <div className="painter-reward-analytics-chart">
             <div className="painter-reward-analytics-bars">
-              {analytics.monthlyRewards.map((item) => {
-                const isLast =
-                  item ===
-                  analytics.monthlyRewards[
-                    analytics.monthlyRewards.length - 1
-                  ];
-
+              {analytics.monthlyRewards.length > 0 ? analytics.monthlyRewards.map((item, index) => {
                 return (
                   <div
                     className="painter-reward-analytics-bar-item"
@@ -144,11 +163,11 @@ const PainterRewardAnalytics = () => {
                     <div className="painter-reward-analytics-bar-area">
                       <div
                         className={`painter-reward-analytics-bar ${
-                          isLast ? "active" : ""
+                          index === analytics.monthlyRewards.length - 1 ? "active" : ""
                         }`}
                         style={{
                           height: `${getBarHeight(
-                            item.rewardsEarned,
+                            Number(item.rewardsEarned) || 0,
                             rewardsMax
                           )}%`,
                         }}
@@ -159,7 +178,11 @@ const PainterRewardAnalytics = () => {
                     <span>{item.month}</span>
                   </div>
                 );
-              })}
+              }) : (
+                <p className="painter-reward-analytics-empty">
+                  No reward data for the last six months.
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -170,13 +193,7 @@ const PainterRewardAnalytics = () => {
 
           <div className="painter-reward-analytics-chart">
             <div className="painter-reward-analytics-bars">
-              {analytics.monthlyScans.map((item) => {
-                const isLast =
-                  item ===
-                  analytics.monthlyScans[
-                    analytics.monthlyScans.length - 1
-                  ];
-
+              {analytics.monthlyScans.length > 0 ? analytics.monthlyScans.map((item, index) => {
                 return (
                   <div
                     className="painter-reward-analytics-bar-item"
@@ -185,11 +202,11 @@ const PainterRewardAnalytics = () => {
                     <div className="painter-reward-analytics-bar-area">
                       <div
                         className={`painter-reward-analytics-bar ${
-                          isLast ? "active" : ""
+                          index === analytics.monthlyScans.length - 1 ? "active" : ""
                         }`}
                         style={{
                           height: `${getBarHeight(
-                            item.scans,
+                            Number(item.scans) || 0,
                             scansMax
                           )}%`,
                         }}
@@ -198,11 +215,15 @@ const PainterRewardAnalytics = () => {
                     </div>
 
                     <span>
-                      {item.month.charAt(0)}
+                      {item.month}
                     </span>
                   </div>
                 );
-              })}
+              }) : (
+                <p className="painter-reward-analytics-empty">
+                  No successful scans for the last six months.
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -220,7 +241,7 @@ const PainterRewardAnalytics = () => {
             <span>Avg. Reward / Scan</span>
 
             <strong>
-              {analytics.averageRewardPerScan} pts
+              {Number(analytics.averageRewardPerScan || 0).toLocaleString("en-IN")} pts
             </strong>
 
             <small>Last 30 days</small>
@@ -237,7 +258,9 @@ const PainterRewardAnalytics = () => {
             <span>Redemption Rate</span>
 
             <strong>
-              {analytics.redemptionRate}%
+              {Number(analytics.redemptionRate || 0).toLocaleString("en-IN", {
+                maximumFractionDigits: 2,
+              })}%
             </strong>
 
             <small>
@@ -262,6 +285,7 @@ const PainterRewardAnalytics = () => {
             </strong>
 
             <small>
+              {analytics.bestMonth?.year ? `${analytics.bestMonth.year} · ` : ""}
               {analytics.bestMonth?.rewardsEarned || 0}{" "}
               points earned
             </small>

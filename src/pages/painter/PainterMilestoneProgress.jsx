@@ -50,8 +50,8 @@ const PainterMilestoneProgress = () => {
       return "+500";
     }
 
-    if (milestone.title === "Platinum Tier") {
-      return "Premium benefits";
+    if (milestone.type === "LOYALTY_TIER") {
+      return "Top tier rewards";
     }
 
     return "";

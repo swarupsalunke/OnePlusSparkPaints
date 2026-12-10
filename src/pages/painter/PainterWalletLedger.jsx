@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterWalletLedger.css";
-
-const API_URL = import.meta.env.VITE_API_URL || "https://oneplussparkpaintsserver.onrender.com";
 
 const PainterWalletLedger = () => {
   const [summary, setSummary] = useState({
@@ -22,7 +21,7 @@ const PainterWalletLedger = () => {
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        `${API_URL}/api/painter/wallet-ledger`,
+        `${API_BASE_URL}/api/painter/wallet-ledger`,
         {
           method: "GET",
           headers: {
@@ -33,7 +32,7 @@ const PainterWalletLedger = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message || "Failed to fetch wallet ledger"
         );
@@ -103,12 +102,14 @@ const PainterWalletLedger = () => {
 
             <div className="painter-wallet-ledger-summary-card">
               <span>Lifetime Earned</span>
-              <strong>{summary.lifetimeEarned}</strong>
+              <strong>{Number(summary.lifetimePointsEarned || 0).toLocaleString("en-IN")} pts</strong>
+              <small>₹{Number(summary.lifetimeCashEarned || 0).toLocaleString("en-IN")} cash</small>
             </div>
 
             <div className="painter-wallet-ledger-summary-card">
               <span>Redeemed</span>
-              <strong>{summary.redeemed}</strong>
+              <strong>{Number(summary.redeemedPoints || 0).toLocaleString("en-IN")} pts</strong>
+              <small>₹{Number(summary.redeemedCash || 0).toLocaleString("en-IN")} cash</small>
             </div>
           </div>
 
@@ -133,7 +134,8 @@ const PainterWalletLedger = () => {
                       <th>Description</th>
                       <th>Points</th>
                       <th>Cash</th>
-                      <th>Balance</th>
+                      <th>Points Balance</th>
+                      <th>Cash Balance</th>
                     </tr>
                   </thead>
 
@@ -174,7 +176,9 @@ const PainterWalletLedger = () => {
                             : "-"}
                         </td>
 
-                        <td>{item.balance ?? 0}</td>
+                        <td>{Number(item.pointsBalance || 0).toLocaleString("en-IN")}</td>
+
+                        <td>₹{Number(item.cashBalance || 0).toLocaleString("en-IN")}</td>
                       </tr>
                     ))}
                   </tbody>

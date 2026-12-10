@@ -1,46 +1,51 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { getMediaUrl } from "../../utils/mediaUrl";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterDownloadProductListing.css";
 
-const API_URL = "https://oneplussparkpaintsserver.onrender.com/api/painter/products";
-const SERVER_URL = "https://oneplussparkpaintsserver.onrender.com";
+const API_URL = `${API_BASE_URL}/api/painter/products`;
 
 const PainterDownloadProductListing = () => {
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
 
     const navigate = useNavigate();
 
-    const fetchProducts = async () => {
+    const fetchProducts = useCallback(async () => {
         try {
             setLoading(true);
-
-            const token = localStorage.getItem("token");
+            setLoadError("");
 
             const response = await axios.get(API_URL, {
                 headers: {
-                    Authorization: `Bearer ${token}`,
+                    Authorization: `Bearer ${localStorage.getItem("token")}`,
                 },
             });
 
             if (response.data?.success) {
                 setProducts(response.data.products || []);
             } else {
-                setProducts([]);
+                throw new Error(response.data?.message || "Failed to load products.");
             }
         } catch (error) {
             console.error("Fetch painter products error:", error);
             setProducts([]);
+            setLoadError(
+                error.response?.data?.message ||
+                error.message ||
+                "Failed to load products."
+            );
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         fetchProducts();
-    }, []);
+    }, [fetchProducts]);
 
     const handleView = (product) => {
         navigate(`/painter/download-product-details/${product._id}`);
@@ -58,6 +63,13 @@ const PainterDownloadProductListing = () => {
             {loading ? (
                 <div className="painter-product-listing-loading">
                     Loading products...
+                </div>
+            ) : loadError ? (
+                <div className="painter-product-listing-empty" role="alert">
+                    <p>{loadError}</p>
+                    <button type="button" onClick={fetchProducts}>
+                        Retry
+                    </button>
                 </div>
             ) : products.length === 0 ? (
                 <div className="painter-product-listing-empty">

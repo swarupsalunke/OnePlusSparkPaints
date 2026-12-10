@@ -10,6 +10,7 @@ const PainterSchemeListing = () => {
 
   const [schemes, setSchemes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     fetchSchemes();
@@ -30,13 +31,15 @@ const PainterSchemeListing = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(data.message || "Failed to fetch schemes");
       }
 
       setSchemes(data.schemes || []);
+      setLoadError("");
     } catch (error) {
       console.error("Fetch painter schemes error:", error);
+      setLoadError(error.message || "Failed to load schemes");
 
       toast.error(
         error.message || "Failed to load schemes"
@@ -66,6 +69,12 @@ const PainterSchemeListing = () => {
       <div className="painter-scheme-page-header">
         <h1>Scheme Listing</h1>
         <p>Oneplus Spark PAINTS • Painter experience</p>
+        <button
+          type="button"
+          onClick={() => navigate("/painter/scheme-claims")}
+        >
+          My Scheme Claims
+        </button>
       </div>
 
       {loading && (
@@ -74,7 +83,11 @@ const PainterSchemeListing = () => {
         </div>
       )}
 
-      {!loading && schemes.length === 0 && (
+      {!loading && loadError && (
+        <div className="painter-scheme-message">{loadError}</div>
+      )}
+
+      {!loading && !loadError && schemes.length === 0 && (
         <div className="painter-scheme-message">
           No active schemes available.
         </div>
@@ -111,15 +124,35 @@ const PainterSchemeListing = () => {
                 </p>
 
                 <div className="painter-scheme-achievement">
+                  {(() => {
+                    const progress = scheme.claimProgress || {};
+                    const target = Number(progress.scanTarget || 0);
+                    const achieved = Number(progress.progress || 0);
+                    const percentage = target
+                      ? Math.min((achieved / target) * 100, 100)
+                      : 0;
 
-                  <div className="painter-scheme-achievement-header">
-                    <span>Achievement</span>
-                    <span>--</span>
-                  </div>
+                    return (
+                      <>
+                        <div className="painter-scheme-achievement-header">
+                          <span>Valid scans</span>
+                          <span>{target ? `${achieved}/${target}` : "Not configured"}</span>
+                        </div>
 
-                  <div className="painter-scheme-progress">
-                    <div className="painter-scheme-progress-fill"></div>
-                  </div>
+                        <div className="painter-scheme-progress">
+                          <div
+                            className="painter-scheme-progress-fill"
+                            style={{ width: `${percentage}%` }}
+                          ></div>
+                        </div>
+                        {progress.claimStatus && (
+                          <small>
+                            Latest claim: {progress.claimStatus.toLowerCase()}
+                          </small>
+                        )}
+                      </>
+                    );
+                  })()}
 
                 </div>
 

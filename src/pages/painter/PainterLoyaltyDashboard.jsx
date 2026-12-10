@@ -62,16 +62,6 @@ const PainterLoyaltyDashboard = () => {
     Math.max(0, loyalty?.achievementPercentage || 0)
   );
 
-  // Figma requires these three fixed tiers
-  const tierNames = ["Silver", "Gold", "Platinum"];
-
-  const getTierData = (tierName) => {
-    return tiers.find(
-      (tier) =>
-        tier.tierName?.toLowerCase() === tierName.toLowerCase()
-    );
-  };
-
   if (loading) {
     return (
       <div className="painter-loyalty-dashboard">
@@ -116,7 +106,9 @@ const PainterLoyaltyDashboard = () => {
             </div>
           ) : (
             <div className="painter-tier-progress-text">
-              Current tier achieved
+              {tiers.length > 0
+                ? "Current tier achieved"
+                : "No active painter tiers are configured"}
             </div>
           )}
 
@@ -158,11 +150,9 @@ const PainterLoyaltyDashboard = () => {
 
           <div className="painter-tier-list">
 
-            {tierNames.map((tierName, index) => {
-              const tier = getTierData(tierName);
-
+            {tiers.length > 0 ? tiers.map((tier, index) => {
               const isCurrent =
-                tierName.toLowerCase() ===
+                tier.tierName?.toLowerCase() ===
                 currentTierName.toLowerCase();
 
               return (
@@ -172,7 +162,7 @@ const PainterLoyaltyDashboard = () => {
                       ? "painter-tier-item-active"
                       : ""
                   }`}
-                  key={tierName}
+                  key={tier.id || tier.tierName}
                 >
 
                   {/* Number */}
@@ -184,28 +174,26 @@ const PainterLoyaltyDashboard = () => {
                   <div className="painter-tier-info">
 
                     <h3>
-                      {tierName}
+                      {tier.tierName}
                     </h3>
 
                     <span className="painter-tier-range">
-                      {tier
-                        ? tier.minPurchase ?? "-"
-                        : "-"}
+                      {tier.minPoints} to {tier.maxPoints} points
                     </span>
 
                     <p>
-                      {tier
-                        ? tier.tierType === "PREMIUM"
-                          ? "Premium rewards"
-                          : "Standard rewards"
-                        : "-"}
+                      {tier.description || tier.tierType || "Loyalty tier"}
                     </p>
 
                   </div>
 
                 </div>
               );
-            })}
+            }) : (
+              <div className="painter-tier-empty">
+                No active painter tiers are configured.
+              </div>
+            )}
 
           </div>
         </div>

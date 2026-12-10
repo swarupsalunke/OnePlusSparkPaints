@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Award,
   Bell,
@@ -10,6 +10,7 @@ import {
   User,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 import "../../css/painter/PainterDashboard.css";
 
 const PainterDashboard = () => {
@@ -31,11 +32,7 @@ const PainterDashboard = () => {
   const API_URL =
     import.meta.env.VITE_API_URL || "https://oneplussparkpaintsserver.onrender.com";
 
-  useEffect(() => {
-    fetchDashboard();
-  }, []);
-
-  const fetchDashboard = async () => {
+  const fetchDashboard = useCallback(async () => {
     try {
       setLoading(true);
 
@@ -52,15 +49,21 @@ const PainterDashboard = () => {
 
       const data = await response.json();
 
-      if (response.ok && data.success) {
-        setDashboardData(data);
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to fetch painter dashboard");
       }
+      setDashboardData(data);
     } catch (error) {
       console.error("Painter dashboard error:", error);
+      toast.error(error.message || "Unable to load painter dashboard");
     } finally {
       setLoading(false);
     }
-  };
+  }, [API_URL]);
+
+  useEffect(() => {
+    fetchDashboard();
+  }, [fetchDashboard]);
 
   const {
     painter,
@@ -122,13 +125,14 @@ const PainterDashboard = () => {
           </p>
         </div>
 
-        <button
-          type="button"
+        <Link
+          to="/painter/notifications"
           className="painter-notification-btn"
           title="Notifications"
+          aria-label="View notifications"
         >
           <Bell size={18} />
-        </button>
+        </Link>
       </div>
 
       {/* ==========================================

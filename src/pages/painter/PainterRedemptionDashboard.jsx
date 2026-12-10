@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Coins,
   IndianRupee,
@@ -6,12 +6,12 @@ import {
   CheckCircle2,
   ArrowRight,
   Gift,
+  RefreshCw,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterRedemptionDashboard.css";
-
-const API_URL = import.meta.env.VITE_API_URL || "";
 
 const PainterRedemptionDashboard = () => {
   const navigate = useNavigate();
@@ -22,20 +22,25 @@ const PainterRedemptionDashboard = () => {
       cashRewards: 0,
       pending: 0,
       redeemed: 0,
+      pendingRequestCount: 0,
+      completedRequestCount: 0,
     },
     recentRedemptions: [],
   });
 
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [hasLoaded, setHasLoaded] = useState(false);
 
-  const fetchDashboard = async () => {
+  const fetchDashboard = useCallback(async () => {
     try {
       setLoading(true);
+      setError("");
 
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        `${API_URL}/api/painter/redemption-dashboard`,
+        `${API_BASE_URL}/api/painter/redemption-dashboard`,
         {
           method: "GET",
           headers: {
@@ -46,7 +51,7 @@ const PainterRedemptionDashboard = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message || "Failed to fetch redemption dashboard"
         );
@@ -60,10 +65,14 @@ const PainterRedemptionDashboard = () => {
             data.summary?.cashRewards || 0,
           pending: data.summary?.pending || 0,
           redeemed: data.summary?.redeemed || 0,
+          pendingRequestCount: data.summary?.pendingRequestCount || 0,
+          completedRequestCount: data.summary?.completedRequestCount || 0,
         },
-        recentRedemptions:
-          data.recentRedemptions || [],
+        recentRedemptions: Array.isArray(data.recentRedemptions)
+          ? data.recentRedemptions
+          : [],
       });
+      setHasLoaded(true);
     } catch (err) {
       console.error(
         "Redemption Dashboard Error:",
@@ -74,14 +83,15 @@ const PainterRedemptionDashboard = () => {
         err.message ||
           "Failed to load redemption dashboard"
       );
+      setError(err.message || "Failed to load redemption dashboard");
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchDashboard();
-  }, []);
+  }, [fetchDashboard]);
 
   const formatNumber = (value) => {
     return Number(value || 0).toLocaleString("en-IN");
@@ -107,11 +117,30 @@ const PainterRedemptionDashboard = () => {
     );
   }
 
+  if (error && !hasLoaded) {
+    return (
+      <div className="painter-redemption-page">
+        <div className="painter-redemption-container">
+          <div className="painter-redemption-header">
+            <div>
+              <h1>Reward Redemption</h1>
+              <p>Redeem your reward points and cash rewards</p>
+            </div>
+          </div>
+          <div className="painter-redemption-error-banner" role="alert">
+            <span>{error}</span>
+            <button type="button" onClick={fetchDashboard} disabled={loading}>
+              Retry
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const {
     availablePoints,
     cashRewards,
-    pending,
-    redeemed,
   } = dashboardData.summary;
 
   return (
@@ -127,7 +156,29 @@ const PainterRedemptionDashboard = () => {
               rewards
             </p>
           </div>
+          <button
+            type="button"
+            className="painter-redemption-refresh"
+            onClick={fetchDashboard}
+            disabled={loading}
+            aria-label="Refresh redemption dashboard"
+            title="Refresh"
+          >
+            <RefreshCw size={17} />
+          </button>
         </div>
+
+        {error && (
+          <div className="painter-redemption-error-banner" role="alert">
+            <span>
+              {error}
+              {hasLoaded && " Showing the last successfully loaded data."}
+            </span>
+            <button type="button" onClick={fetchDashboard} disabled={loading}>
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* SUMMARY CARDS */}
         <div className="painter-redemption-summary-grid">
@@ -164,9 +215,9 @@ const PainterRedemptionDashboard = () => {
             </div>
 
             <div>
-              <span>Pending</span>
+              <span>Pending Requests</span>
               <strong>
-                {formatNumber(pending)}
+                {formatNumber(dashboardData.summary.pendingRequestCount)}
               </strong>
             </div>
           </div>
@@ -177,9 +228,9 @@ const PainterRedemptionDashboard = () => {
             </div>
 
             <div>
-              <span>Redeemed</span>
+              <span>Completed Requests</span>
               <strong>
-                {formatNumber(redeemed)}
+                {formatNumber(dashboardData.summary.completedRequestCount)}
               </strong>
             </div>
           </div>
@@ -281,6 +332,7 @@ const PainterRedemptionDashboard = () => {
                   <th>Type</th>
                   <th>Amount</th>
                   <th>Status</th>
+                  <th>Action</th>
                 </tr>
               </thead>
 
@@ -321,13 +373,28 @@ const PainterRedemptionDashboard = () => {
                             {redemption.status || "-"}
                           </span>
                         </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="painter-redemption-view-status"
+                            disabled={!redemption.requestId}
+                            onClick={() =>
+                              navigate(
+                                `/painter/redemption-status?requestId=${encodeURIComponent(redemption.requestId)}`,
+                                { state: { requestId: redemption.requestId } }
+                              )
+                            }
+                          >
+                            View status
+                          </button>
+                        </td>
                       </tr>
                     )
                   )
                 ) : (
                   <tr>
                     <td
-                      colSpan="4"
+                      colSpan="5"
                       className="painter-redemption-empty"
                     >
                       No redemption requests found.

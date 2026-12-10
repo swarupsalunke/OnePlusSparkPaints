@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterRewardTransactionHistory.css";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const PainterRewardTransactionHistory = () => {
   const [history, setHistory] = useState([]);
@@ -26,7 +25,7 @@ const PainterRewardTransactionHistory = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message ||
             "Failed to fetch reward transaction history"

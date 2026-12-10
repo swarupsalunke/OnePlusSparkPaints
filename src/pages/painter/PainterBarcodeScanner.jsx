@@ -1,10 +1,9 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ScanLine,
   Camera,
   Keyboard,
   History,
-  ShieldCheck,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -17,13 +16,15 @@ const PainterBarcodeScanner = () => {
 
   const [scanCode, setScanCode] = useState("");
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
 
   const scanOptions = [
     {
       number: "1",
-      title: "Camera Flash",
-      description: "Enable torch for low light",
+      title: "Camera Scan",
+      description: "Open QR and barcode camera scanner",
       icon: Camera,
+      action: () => navigate("/painter/quick-scan"),
     },
     {
       number: "2",
@@ -39,21 +40,20 @@ const PainterBarcodeScanner = () => {
       icon: History,
       action: () => navigate("/painter/scan-history"),
     },
-    {
-      number: "4",
-      title: "Fraud Protection",
-      description: "Duplicate & fake QR checks",
-      icon: ShieldCheck,
-    },
   ];
 
   const handleCaptureVerify = async () => {
+    if (submittingRef.current) {
+      return;
+    }
+
     if (!scanCode.trim()) {
       toast.error("Please enter or scan a barcode.");
       return;
     }
 
     try {
+      submittingRef.current = true;
       setLoading(true);
 
       const token = localStorage.getItem("token");
@@ -75,7 +75,7 @@ const PainterBarcodeScanner = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message || "Failed to verify barcode"
         );
@@ -98,6 +98,7 @@ const PainterBarcodeScanner = () => {
       console.error("Barcode verification error:", err);
       toast.error(err.message || "Failed to verify barcode");
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -118,7 +119,13 @@ const PainterBarcodeScanner = () => {
         <div className="painter-barcode-scanner-card">
           <h2>Barcode Scanner</h2>
 
-          <div className="painter-barcode-scan-area">
+          <form
+            className="painter-barcode-scan-area"
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleCaptureVerify();
+            }}
+          >
             <div className="painter-barcode-lines">
               <span></span>
               <span></span>
@@ -130,28 +137,29 @@ const PainterBarcodeScanner = () => {
             <input
               type="text"
               value={scanCode}
+              autoComplete="off"
               onChange={(e) => {
                 setScanCode(e.target.value);
               }}
+              aria-label="Barcode"
               placeholder="Scan barcode"
               className="painter-barcode-input"
+              disabled={loading}
             />
-          </div>
+            <button
+              type="submit"
+              className="painter-barcode-capture-btn"
+              disabled={loading || !scanCode.trim()}
+            >
+              <ScanLine size={15} />
 
-          <button
-            type="button"
-            className="painter-barcode-capture-btn"
-            onClick={handleCaptureVerify}
-            disabled={loading}
-          >
-            <ScanLine size={15} />
-
-            <span>
-              {loading
-                ? "Verifying..."
-                : "Capture & Verify"}
-            </span>
-          </button>
+              <span>
+                {loading
+                  ? "Verifying..."
+                  : "Capture & Verify"}
+              </span>
+            </button>
+          </form>
         </div>
 
         {/* Scan Options */}
@@ -168,7 +176,6 @@ const PainterBarcodeScanner = () => {
                   className="painter-barcode-option-item"
                   key={option.number}
                   onClick={option.action}
-                  disabled={!option.action}
                 >
                   <div className="painter-barcode-option-number">
                     {option.number}

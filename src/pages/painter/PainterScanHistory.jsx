@@ -139,7 +139,10 @@ const PainterScanHistory = () => {
                     </td>
 
                     <td>
-                      {item.reward ?? 0}
+                      {item.rewardPoints ?? item.reward ?? 0} pts
+                      {Number(item.cashReward) > 0 && (
+                        <small> + ₹{Number(item.cashReward).toLocaleString("en-IN")}</small>
+                      )}
                     </td>
 
                     <td>

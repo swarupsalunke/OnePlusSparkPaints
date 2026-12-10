@@ -25,7 +25,57 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 16px;
     margin-bottom: 24px;
+}
+
+.painter-redemption-refresh,
+.painter-redemption-error-banner button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #2563eb;
+    border-radius: 7px;
+    background: #2563eb;
+    color: #ffffff;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.painter-redemption-refresh {
+    width: 38px;
+    height: 38px;
+}
+
+.painter-redemption-refresh:disabled,
+.painter-redemption-error-banner button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.painter-redemption-refresh:hover:not(:disabled),
+.painter-redemption-error-banner button:hover:not(:disabled),
+.painter-redemption-view-status:hover:not(:disabled) {
+    background: #1d4ed8;
+}
+
+.painter-redemption-error-banner {
+    margin-bottom: 18px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    background: #fef2f2;
+    color: #b91c1c;
+    font-size: 13px;
+}
+
+.painter-redemption-error-banner button {
+    min-height: 34px;
+    padding: 0 12px;
 }
 
 .painter-redemption-header h1 {
@@ -269,6 +319,22 @@
     text-align: left;
     border-bottom: 1px solid #eef1f5;
     white-space: nowrap;
+}
+
+.painter-redemption-view-status {
+    padding: 7px 10px;
+    border: 1px solid #2563eb;
+    border-radius: 6px;
+    background: #2563eb;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.painter-redemption-view-status:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 .painter-redemption-table th {

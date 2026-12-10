@@ -24,6 +24,7 @@ import LeadManagement from "./pages/superadmin/LeadManagement";
 import QRManagement from "./pages/superadmin/QRManagement";
 import RewardDashboard from "./pages/superadmin/RewardDashboard";
 import SchemeManagement from "./pages/superadmin/SchemeManagement";
+import PainterSchemeClaimManagement from "./pages/superadmin/PainterSchemeClaimManagement";
 import FinanceDashboard from "./pages/superadmin/FinanceDashboard";
 import Reports from "./pages/superadmin/Reports";
 import SystemSettings from "./pages/superadmin/SystemSettings";
@@ -55,7 +56,7 @@ import PainterLayout from "./layouts/PainterLayout";
 import PainterQuickScan from "./pages/painter/PainterQuickScan";
 import PainterQuickShop from "./pages/painter/PainterQuickShop";
 import PainterQuickRewards from "./pages/painter/PainterQuickRewards";
-import PainterNotifications from "./pages/painter/PainterMonthlyRewardSummary.jsx";
+import PainterMonthlyRewardSummary from "./pages/painter/PainterMonthlyRewardSummary";
 import PainterNotificationCentre from "./pages/painter/PainterNotificationCentre";
 import PainterBarcodeScanner from "./pages/painter/PainterBarcodeScanner";
 import PainterManualCodeEntry from "./pages/painter/PainterManualCodeEntry";
@@ -82,6 +83,7 @@ import PainterTierProgress from "./pages/painter/PainterTierProgress";
 import PainterTierBenefits from "./pages/painter/PainterTierBenefits";
 import PainterSchemeListing from "./pages/painter/PainterSchemeListing";
 import PainterSchemeDetails from "./pages/painter/PainterSchemeDetails";
+import PainterSchemeClaimHistory from "./pages/painter/PainterSchemeClaimHistory";
 import PainterSchemePdfPreview from "./pages/painter/PainterSchemePdfPreview";
 import PainterOffersListing from "./pages/painter/PainterOffersListing";
 import PainterOfferDetails from "./pages/painter/PainterOfferDetails";
@@ -212,6 +214,7 @@ const App = () => {
         <Route path="/qr-management" element={<DashboardLayout><QRManagement /></DashboardLayout>} />
         <Route path="/reward-dashboard" element={<DashboardLayout><RewardDashboard /></DashboardLayout>} />
         <Route path="/scheme-management" element={<DashboardLayout><SchemeManagement /></DashboardLayout>} />
+        <Route path="/scheme-claims" element={<DashboardLayout><PainterSchemeClaimManagement /></DashboardLayout>} />
         <Route path="/finance-dashboard" element={<DashboardLayout><FinanceDashboard /></DashboardLayout>} />
         <Route path="/reports" element={<DashboardLayout><Reports /></DashboardLayout>} />
         <Route path="/system-settings" element={<DashboardLayout><SystemSettings /></DashboardLayout>} />
@@ -243,7 +246,7 @@ const App = () => {
         <Route path="/painter/quick-scan" element={<PainterLayout><PainterQuickScan /></PainterLayout>} />
         <Route path="/painter/quick-shop" element={<PainterLayout><PainterQuickShop /></PainterLayout>} />
         <Route path="/painter/quick-rewards" element={<PainterLayout><PainterQuickRewards /></PainterLayout>} />
-        <Route path="/painter/monthly-reward-summary" element={<PainterLayout><PainterNotifications /></PainterLayout>} />
+        <Route path="/painter/monthly-reward-summary" element={<PainterLayout><PainterMonthlyRewardSummary /></PainterLayout>} />
         <Route path="/painter/notifications" element={<PainterLayout><PainterNotificationCentre /></PainterLayout>} />
         <Route path="/painter/barcode-scanner" element={<PainterLayout><PainterBarcodeScanner /></PainterLayout>} />
         <Route path="/painter/manual-code-entry" element={<PainterLayout><PainterManualCodeEntry /></PainterLayout>} />
@@ -269,6 +272,7 @@ const App = () => {
         <Route path="/painter/tier-progress" element={<PainterLayout><PainterTierProgress /></PainterLayout>} />
         <Route path="/painter/tier-benefits" element={<PainterLayout><PainterTierBenefits /></PainterLayout>} />
         <Route path="/painter/scheme-listing" element={<PainterLayout><PainterSchemeListing /></PainterLayout>} />
+        <Route path="/painter/scheme-claims" element={<PainterLayout><PainterSchemeClaimHistory /></PainterLayout>} />
         <Route path="/painter/scheme-details" element={<PainterLayout><PainterSchemeDetails /></PainterLayout>} />
         <Route path="/painter/scheme-details/:id" element={<PainterLayout><PainterSchemeDetails /></PainterLayout>} />
         <Route path="/painter/scheme-pdf-preview" element={<PainterLayout><PainterSchemePdfPreview /></PainterLayout>} />

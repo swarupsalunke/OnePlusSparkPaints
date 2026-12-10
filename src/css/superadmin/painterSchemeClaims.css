@@ -1,0 +1,78 @@
+.painter-scheme-claims-page {
+  padding: 24px;
+}
+
+.painter-scheme-claims-header,
+.painter-scheme-claim-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.painter-scheme-claims-header {
+  margin-bottom: 20px;
+}
+
+.painter-scheme-claims-header h1,
+.painter-scheme-claim-top h2 {
+  margin: 0;
+}
+
+.painter-scheme-claims-list {
+  display: grid;
+  gap: 16px;
+}
+
+.painter-scheme-claim-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.painter-scheme-claim-card dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.painter-scheme-claim-card dt {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.painter-scheme-claim-card dd {
+  margin: 4px 0 0;
+}
+
+.painter-scheme-claim-review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.painter-scheme-claim-review textarea {
+  flex: 1 1 280px;
+  min-height: 60px;
+}
+
+.painter-scheme-claim-review button,
+.painter-scheme-claims-header select {
+  padding: 9px 14px;
+}
+
+.painter-scheme-claim-review button + button {
+  margin-left: 8px;
+}
+
+.painter-scheme-claims-empty {
+  padding: 24px;
+}
+
+@media (max-width: 640px) {
+  .painter-scheme-claims-page {
+    padding: 16px;
+  }
+}

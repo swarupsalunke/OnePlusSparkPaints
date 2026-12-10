@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterRewardLedger.css";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const PainterRewardLedger = () => {
   const [ledger, setLedger] = useState([]);
@@ -26,7 +25,7 @@ const PainterRewardLedger = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message || "Failed to fetch reward ledger"
         );
@@ -94,52 +93,50 @@ const PainterRewardLedger = () => {
               <thead>
                 <tr>
                   <th>Date</th>
-                  <th>Reference</th>
-                  <th>Type</th>
-                  <th>Credit</th>
-                  <th>Debit</th>
-                  <th>Balance</th>
+                  <th>Description</th>
+                  <th>Points</th>
+                  <th>Cash</th>
+                  <th>Points Balance</th>
+                  <th>Cash Balance</th>
                 </tr>
               </thead>
 
               <tbody>
                 {ledger.map((entry) => (
-                  <tr key={entry._id}>
+                  <tr key={entry.id}>
                     <td>{formatDate(entry.date)}</td>
 
                     <td>
-                      <span className="painter-reward-ledger-reference">
-                        {entry.reference || "-"}
-                      </span>
+                      {entry.description || entry.reference || "-"}
                     </td>
 
-                    <td>{entry.type || "-"}</td>
-
                     <td>
-                      {entry.credit > 0 ? (
+                      {entry.points > 0 ? (
                         <span className="painter-reward-ledger-credit">
-                          +{entry.credit}
+                          +{entry.points}
                         </span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-
-                    <td>
-                      {entry.debit > 0 ? (
+                      ) : entry.points < 0 ? (
                         <span className="painter-reward-ledger-debit">
-                          {entry.debit}
+                          {entry.points}
                         </span>
-                      ) : (
-                        "—"
-                      )}
+                      ) : "—"
+                      }
                     </td>
 
                     <td>
-                      <strong className="painter-reward-ledger-balance">
-                        {entry.balance}
-                      </strong>
+                      {entry.cash > 0 ? (
+                        <span className="painter-reward-ledger-credit">
+                          +₹{Number(entry.cash).toLocaleString("en-IN")}
+                        </span>
+                      ) : entry.cash < 0 ? (
+                        <span className="painter-reward-ledger-debit">
+                          -₹{Math.abs(Number(entry.cash)).toLocaleString("en-IN")}
+                        </span>
+                      ) : "—"}
                     </td>
+
+                    <td><strong className="painter-reward-ledger-balance">{entry.pointsBalance}</strong></td>
+                    <td><strong className="painter-reward-ledger-balance">₹{Number(entry.cashBalance || 0).toLocaleString("en-IN")}</strong></td>
                   </tr>
                 ))}
               </tbody>

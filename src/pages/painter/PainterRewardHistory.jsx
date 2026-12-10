@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterRewardHistory.css";
-
-const API_URL = import.meta.env.VITE_API_URL || "https://oneplussparkpaintsserver.onrender.com";
 
 const PainterRewardHistory = () => {
   const [history, setHistory] = useState([]);
@@ -15,7 +14,7 @@ const PainterRewardHistory = () => {
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        `${API_URL}/api/painter/reward-history`,
+        `${API_BASE_URL}/api/painter/reward-history`,
         {
           method: "GET",
           headers: {
@@ -26,7 +25,7 @@ const PainterRewardHistory = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message || "Failed to fetch reward history"
         );

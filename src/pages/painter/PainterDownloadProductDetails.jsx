@@ -1,17 +1,19 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { getMediaUrl } from "../../utils/mediaUrl";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import { Download, FileText } from "lucide-react";
 import "../../css/painter/PainterDownloadProductDetails.css";
 import { toast } from "sonner";
 import { API_BASE_URL } from "../../config/api";
+import {
+    fetchDocumentBlob,
+    getDownloadErrorMessage,
+    saveBlob,
+} from "../../utils/documentDownloads";
 
 const PRODUCT_API = `${API_BASE_URL}/api/painter/products`;
 const DOCUMENT_API = `${API_BASE_URL}/api/painter/documents/categories`;
-const DOWNLOAD_API = `${API_BASE_URL}/api/documents`;
-const SERVER_URL = API_BASE_URL;
-
 
 const DOCUMENT_TYPES = [
     {
@@ -34,22 +36,29 @@ const DOCUMENT_TYPES = [
 
 const PainterDownloadProductDetails = () => {
     const { id } = useParams();
+    const navigate = useNavigate();
 
     const [product, setProduct] = useState(null);
     const [documents, setDocuments] = useState({});
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
+    const [documentsError, setDocumentsError] = useState("");
     const [downloadingId, setDownloadingId] = useState(null);
 
-    const fetchProductDetails = async () => {
+    const fetchProductDetails = useCallback(async () => {
         if (!id) {
             setProduct(null);
             setDocuments({});
+            setLoadError("");
+            setDocumentsError("");
             setLoading(false);
             return;
         }
 
         try {
             setLoading(true);
+            setLoadError("");
+            setDocumentsError("");
 
             const token = localStorage.getItem("token");
 
@@ -59,27 +68,35 @@ const PainterDownloadProductDetails = () => {
                 },
             };
 
-            const [productResponse, documentResponse] =
-                await Promise.all([
-                    axios.get(
-                        `${PRODUCT_API}/${id}`,
-                        config
-                    ),
-                    axios.get(
-                        DOCUMENT_API,
-                        config
-                    ),
-                ]);
+            const productResponse = await axios.get(`${PRODUCT_API}/${id}`, config);
 
-            if (productResponse.data?.success) {
-                setProduct(productResponse.data.product);
-            } else {
-                setProduct(null);
+            if (!productResponse.data?.success || !productResponse.data.product) {
+                throw new Error(productResponse.data?.message || "Product not found.");
             }
+
+            setProduct(productResponse.data.product);
+        } catch (error) {
+            console.error("Fetch product details error:", error);
+            setProduct(null);
+            setLoadError(
+                error.response?.data?.message ||
+                error.message ||
+                "Failed to load product details."
+            );
+        }
+
+        try {
+            const documentResponse = await axios.get(
+                DOCUMENT_API,
+                {
+                    headers: {
+                        Authorization: `Bearer ${localStorage.getItem("token")}`,
+                    },
+                }
+            );
 
             if (documentResponse.data?.success) {
                 const categoryDocuments = {};
-
                 documentResponse.data.categories?.forEach(
                     (category) => {
                         categoryDocuments[category.value] =
@@ -88,23 +105,28 @@ const PainterDownloadProductDetails = () => {
                 );
 
                 setDocuments(categoryDocuments);
+            } else {
+                throw new Error(
+                    documentResponse.data?.message ||
+                    "Failed to load product documents."
+                );
             }
         } catch (error) {
-            console.error(
-                "Fetch product details error:",
-                error
-            );
-
-            setProduct(null);
+            console.error("Fetch product documents error:", error);
             setDocuments({});
+            setDocumentsError(
+                error.response?.data?.message ||
+                error.message ||
+                "Failed to load product documents."
+            );
         } finally {
             setLoading(false);
         }
-    };
+    }, [id]);
 
     useEffect(() => {
         fetchProductDetails();
-    }, [id]);
+    }, [fetchProductDetails]);
 
     const handleDownload = async (document) => {
         if (!document?._id) {
@@ -113,49 +135,16 @@ const PainterDownloadProductDetails = () => {
 
         try {
             setDownloadingId(document._id);
-
-            const token = localStorage.getItem("token");
-
-            const response = await axios.get(
-                `${DOWNLOAD_API}/${document._id}/download`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                    responseType: "blob",
-                }
-            );
-
-            const blob = new Blob([response.data]);
-
-            const url = window.URL.createObjectURL(blob);
-
-            const link = window.document.createElement("a");
-
-            link.href = url;
-
-            link.download =
+            const blob = await fetchDocumentBlob(document._id);
+            saveBlob(
+                blob,
                 document.fileName ||
                 document.documentName ||
-                "document";
-
-            window.document.body.appendChild(link);
-
-            link.click();
-
-            window.document.body.removeChild(link);
-
-            window.URL.revokeObjectURL(url);
+                "document"
+            );
         } catch (error) {
-            console.error(
-                "Download document error:",
-                error
-            );
-
-            toast.error(
-                error?.response?.data?.message ||
-                "Failed to download document."
-            );
+            console.error("Download document error:", error);
+            toast.error(await getDownloadErrorMessage(error, "Failed to download document."));
         } finally {
             setDownloadingId(null);
         }
@@ -190,6 +179,9 @@ const PainterDownloadProductDetails = () => {
                         Go to Product Listing and select a
                         product to view its details.
                     </p>
+                    <button type="button" onClick={() => navigate("/painter/download-product-listing")}>
+                        Go to Product Listing
+                    </button>
                 </div>
 
             </div>
@@ -221,7 +213,12 @@ const PainterDownloadProductDetails = () => {
             <div className="painter-product-details-page">
 
                 <div className="painter-product-details-empty">
-                    Product not found.
+                    <p role="alert">{loadError || "Product not found."}</p>
+                    {loadError && (
+                        <button type="button" onClick={fetchProductDetails}>
+                            Retry
+                        </button>
+                    )}
                 </div>
 
             </div>
@@ -311,61 +308,69 @@ const PainterDownloadProductDetails = () => {
 
                     <h3>Technical documents</h3>
 
+                    {documentsError ? (
+                        <div className="painter-product-document-list" role="alert">
+                            <p>{documentsError}</p>
+                            <button type="button" onClick={fetchProductDetails}>
+                                Retry
+                            </button>
+                        </div>
+                    ) : (
                     <div className="painter-product-document-list">
 
-                        {DOCUMENT_TYPES.map((item) => {
+                        {DOCUMENT_TYPES.flatMap((item) => {
+                            const availableDocuments = documents[item.category] || [];
 
-                            const availableDocument =
-                                documents[item.category]?.[0];
-
-                            const isDownloading =
-                                downloadingId ===
-                                availableDocument?._id;
-
-                            return (
-                                <div
-                                    className="painter-product-document-row"
-                                    key={item.category}
-                                >
-
-                                    <div className="painter-product-document-left">
-
-                                        <div className="painter-product-document-icon">
-                                            <FileText size={17} />
-                                        </div>
-
-                                        <strong>
-                                            {item.label}
-                                        </strong>
-
-                                    </div>
-
-                                    <button
-                                        type="button"
-                                        disabled={
-                                            !availableDocument ||
-                                            isDownloading
-                                        }
-                                        onClick={() =>
-                                            handleDownload(
-                                                availableDocument
-                                            )
-                                        }
+                            if (availableDocuments.length === 0) {
+                                return (
+                                    <div
+                                        className="painter-product-document-row"
+                                        key={item.category}
                                     >
+                                        <div className="painter-product-document-left">
+                                            <div className="painter-product-document-icon">
+                                                <FileText size={17} />
+                                            </div>
+                                            <strong>{item.label}</strong>
+                                        </div>
+                                        <button type="button" disabled>
+                                            Not available
+                                        </button>
+                                    </div>
+                                );
+                            }
 
-                                        <Download size={15} />
+                            return availableDocuments.map((document) => {
+                                const isDownloading = downloadingId === document._id;
 
-                                        {isDownloading
-                                            ? "Downloading..."
-                                            : "Download"}
-
-                                    </button>
-
-                                </div>
-                            );
+                                return (
+                                    <div
+                                        className="painter-product-document-row"
+                                        key={document._id}
+                                    >
+                                        <div className="painter-product-document-left">
+                                            <div className="painter-product-document-icon">
+                                                <FileText size={17} />
+                                            </div>
+                                            <strong>
+                                                {item.label}: {document.documentName}
+                                            </strong>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            disabled={isDownloading}
+                                            onClick={() => handleDownload(document)}
+                                        >
+                                            <Download size={15} />
+                                            {isDownloading ? "Downloading..." : "Download"}
+                                        </button>
+                                    </div>
+                                );
+                            });
                         })}
 
                     </div>
+                    )}
 
                 </div>
 

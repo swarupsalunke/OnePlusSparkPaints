@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import { useNavigate } from "react-router-dom";
+import * as XLSX from "xlsx";
 
 import {
   Search,
@@ -29,8 +31,16 @@ import {
 
 import "../../css/superadmin/schemeManagement.css";
 
-const API_URL = "https://oneplussparkpaintsserver.onrender.com/api/schemes";
-const SERVER_URL = "https://oneplussparkpaintsserver.onrender.com";
+const SERVER_URL =
+  import.meta.env.VITE_API_URL ||
+  "https://oneplussparkpaintsserver.onrender.com";
+const API_URL = `${SERVER_URL}/api/schemes`;
+const getAuthConfig = () => {
+  const token = localStorage.getItem("token");
+  return {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  };
+};
 
 const getFileUrl = (filePath) => {
   if (!filePath) return "";
@@ -116,6 +126,72 @@ const SchemeForm = ({ formData, onChange, onSubmit, onCancel, saving, submitText
         </select>
       </div>
 
+      {formData.applicableTo !== "DEALERS" && (
+        <>
+          <div className="form-groupp">
+            <label>Painter Scan Target *</label>
+            <input
+              type="number"
+              name="scanTarget"
+              value={formData.scanTarget}
+              onChange={onChange}
+              min="1"
+              step="1"
+              required
+            />
+          </div>
+
+          <div className="form-groupp">
+            <label>Painter Eligibility *</label>
+            <select
+              name="eligibilityRequirement"
+              value={formData.eligibilityRequirement}
+              onChange={onChange}
+              required
+            >
+              <option value="">Select eligibility</option>
+              <option value="ACTIVE_PAINTER">Active registered painter</option>
+              <option value="KYC_APPROVED">Approved KYC required</option>
+            </select>
+          </div>
+
+          {["REWARD", "CASHBACK"].includes(formData.schemeType) && (
+            <div className="form-groupp">
+              <label>
+                {formData.schemeType === "REWARD"
+                  ? "Reward Points"
+                  : "Cashback Amount"}
+                *
+              </label>
+              <input
+                type="number"
+                name="rewardAmount"
+                value={formData.rewardAmount}
+                onChange={onChange}
+                min="0.01"
+                step="any"
+                required
+              />
+            </div>
+          )}
+
+          <label className="form-groupp">
+            <span>Allow repeat claims</span>
+            <input
+              type="checkbox"
+              name="allowRepeatClaims"
+              checked={formData.allowRepeatClaims}
+              onChange={onChange}
+            />
+          </label>
+          {formData.schemeType === "DISCOUNT" && (
+            <p className="form-groupp full-width">
+              Approved discount claims are manual entitlements and do not credit wallet points or cash.
+            </p>
+          )}
+        </>
+      )}
+
       <div className="form-groupp">
         <label>Start Date *</label>
         <input
@@ -191,6 +267,7 @@ const SchemeForm = ({ formData, onChange, onSubmit, onCancel, saving, submitText
 );
 
 const SchemeManagement = () => {
+  const navigate = useNavigate();
   /* =========================     DATA  ========================= */
 
   const [schemes, setSchemes] = useState([]);
@@ -237,6 +314,10 @@ const SchemeManagement = () => {
     startDate: "",
     endDate: "",
     termsAndConditions: "",
+    scanTarget: "",
+    eligibilityRequirement: "",
+    allowRepeatClaims: false,
+    rewardAmount: "",
     banner: null,
     pdf: null,
     existingBanner: null,
@@ -252,7 +333,7 @@ const SchemeManagement = () => {
     try {
       setLoading(true);
 
-      const response = await axios.get(API_URL);
+      const response = await axios.get(API_URL, getAuthConfig());
 
       if (response.data?.success) {
         setSchemes(response.data.schemes || []);
@@ -420,11 +501,11 @@ const SchemeManagement = () => {
   /* =========================     FORM HANDLERS  ========================= */
 
   const handleInputChange = (e) => {
-    const { name, value, files } = e.target;
+    const { name, value, files, type, checked } = e.target;
 
     setFormData((prev) => ({
       ...prev,
-      [name]: files ? files[0] : value,
+      [name]: type === "checkbox" ? checked : files ? files[0] : value,
     }));
   };
 
@@ -463,11 +544,15 @@ const SchemeManagement = () => {
         data.append("startDate", formData.startDate);
         data.append("endDate", formData.endDate);
         data.append("termsAndConditions", formData.termsAndConditions);
+        data.append("scanTarget", formData.scanTarget);
+        data.append("eligibilityRequirement", formData.eligibilityRequirement);
+        data.append("allowRepeatClaims", formData.allowRepeatClaims);
+        data.append("rewardAmount", formData.rewardAmount);
 
         if (formData.banner) data.append("banner", formData.banner);
         if (formData.pdf) data.append("pdf", formData.pdf);
 
-        response = await axios.post(API_URL, data);
+        response = await axios.post(API_URL, data, getAuthConfig());
       } else {
         response = await axios.post(API_URL, {
           schemeName: formData.schemeName,
@@ -477,7 +562,11 @@ const SchemeManagement = () => {
           startDate: formData.startDate,
           endDate: formData.endDate,
           termsAndConditions: formData.termsAndConditions,
-        });
+          scanTarget: formData.scanTarget,
+          eligibilityRequirement: formData.eligibilityRequirement,
+          allowRepeatClaims: formData.allowRepeatClaims,
+          rewardAmount: formData.rewardAmount,
+        }, getAuthConfig());
       }
 
       if (response.data?.success) {
@@ -490,29 +579,11 @@ const SchemeManagement = () => {
       throw new Error("Unexpected response from server");
     } catch (error) {
       console.error("Add scheme error:", error);
-
-      if (usingFallback) {
-        const newScheme = {
-          _id: `local-${Date.now()}`,
-          schemeId: `SCHM-2026-${String(schemes.length + 1).padStart(4, "0")}`,
-          schemeName: formData.schemeName,
-          description: formData.description,
-          schemeType: formData.schemeType,
-          applicableTo: formData.applicableTo,
-          startDate: formData.startDate,
-          endDate: formData.endDate,
-          termsAndConditions: formData.termsAndConditions,
-          banner: null,
-          pdf: null,
-          status: "DRAFT",
-          createdAt: new Date().toISOString(),
-        };
-        setSchemes((prev) => [newScheme, ...prev]);
-        setShowAddModal(false);
-        resetForm();
-      } else {
-        alert(error.response?.data?.message || "Failed to create scheme");
-      }
+      alert(
+        usingFallback
+          ? "Sample data is read-only. Connect to the schemes API to save changes."
+          : error.response?.data?.message || "Failed to create scheme"
+      );
     } finally {
       setSaving(false);
     }
@@ -539,6 +610,10 @@ const SchemeManagement = () => {
       startDate: scheme.startDate ? scheme.startDate.substring(0, 10) : "",
       endDate: scheme.endDate ? scheme.endDate.substring(0, 10) : "",
       termsAndConditions: scheme.termsAndConditions || "",
+      scanTarget: scheme.scanTarget || "",
+      eligibilityRequirement: scheme.eligibilityRequirement || "",
+      allowRepeatClaims: scheme.allowRepeatClaims === true,
+      rewardAmount: scheme.rewardAmount || "",
       banner: null,
       pdf: null,
       existingBanner: scheme.banner || null,
@@ -571,11 +646,19 @@ const SchemeManagement = () => {
         data.append("startDate", formData.startDate);
         data.append("endDate", formData.endDate);
         data.append("termsAndConditions", formData.termsAndConditions);
+        data.append("scanTarget", formData.scanTarget);
+        data.append("eligibilityRequirement", formData.eligibilityRequirement);
+        data.append("allowRepeatClaims", formData.allowRepeatClaims);
+        data.append("rewardAmount", formData.rewardAmount);
 
         if (formData.banner) data.append("banner", formData.banner);
         if (formData.pdf) data.append("pdf", formData.pdf);
 
-        response = await axios.put(`${API_URL}/${selectedScheme._id}`, data);
+        response = await axios.put(
+          `${API_URL}/${selectedScheme._id}`,
+          data,
+          getAuthConfig()
+        );
       } else {
         response = await axios.put(`${API_URL}/${selectedScheme._id}`, {
           schemeName: formData.schemeName,
@@ -585,9 +668,13 @@ const SchemeManagement = () => {
           startDate: formData.startDate,
           endDate: formData.endDate,
           termsAndConditions: formData.termsAndConditions,
+          scanTarget: formData.scanTarget,
+          eligibilityRequirement: formData.eligibilityRequirement,
+          allowRepeatClaims: formData.allowRepeatClaims,
+          rewardAmount: formData.rewardAmount,
           existingBanner: formData.existingBanner,
           existingPdf: formData.existingPdf,
-        });
+        }, getAuthConfig());
       }
 
       if (response.data?.success) {
@@ -601,32 +688,11 @@ const SchemeManagement = () => {
       throw new Error("Unexpected response from server");
     } catch (error) {
       console.error("Update scheme error:", error);
-
-      if (usingFallback) {
-        setSchemes((prev) =>
-          prev.map((item) =>
-            item._id === selectedScheme._id
-              ? {
-                  ...item,
-                  schemeName: formData.schemeName,
-                  description: formData.description,
-                  schemeType: formData.schemeType,
-                  applicableTo: formData.applicableTo,
-                  startDate: formData.startDate,
-                  endDate: formData.endDate,
-                  termsAndConditions: formData.termsAndConditions,
-                  banner: formData.existingBanner || item.banner,
-                  pdf: formData.existingPdf || item.pdf,
-                }
-              : item
-          )
-        );
-        setShowEditModal(false);
-        setSelectedScheme(null);
-        resetForm();
-      } else {
-        alert(error.response?.data?.message || "Failed to update scheme");
-      }
+      alert(
+        usingFallback
+          ? "Sample data is read-only. Connect to the schemes API to save changes."
+          : error.response?.data?.message || "Failed to update scheme"
+      );
     } finally {
       setSaving(false);
     }
@@ -641,7 +707,10 @@ const SchemeManagement = () => {
     if (!confirmDelete) return;
 
     try {
-      const response = await axios.delete(`${API_URL}/${scheme._id}`);
+      const response = await axios.delete(
+        `${API_URL}/${scheme._id}`,
+        getAuthConfig()
+      );
 
       if (response.data?.success) {
         setSelectedSchemes((prev) => prev.filter((id) => id !== scheme._id));
@@ -652,13 +721,11 @@ const SchemeManagement = () => {
       throw new Error("Unexpected response from server");
     } catch (error) {
       console.error("Delete scheme error:", error);
-
-      if (usingFallback) {
-        setSchemes((prev) => prev.filter((item) => item._id !== scheme._id));
-        setSelectedSchemes((prev) => prev.filter((id) => id !== scheme._id));
-      } else {
-        alert(error.response?.data?.message || "Failed to delete scheme");
-      }
+      alert(
+        usingFallback
+          ? "Sample data is read-only. Connect to the schemes API to delete schemes."
+          : error.response?.data?.message || "Failed to delete scheme"
+      );
     }
   };
 
@@ -673,20 +740,32 @@ const SchemeManagement = () => {
     const headers = [
       "Scheme ID",
       "Scheme Name",
+      "Description",
       "Scheme Type",
       "Applicable To",
       "Start Date",
       "End Date",
+      "Terms & Conditions",
+      "Painter Scan Target",
+      "Painter Eligibility",
+      "Allow Repeat Claims",
+      "Painter Reward Amount",
       "Status",
     ];
 
     const rows = filteredSchemes.map((scheme) => [
       scheme.schemeId || "",
       scheme.schemeName || "",
+      scheme.description || "",
       scheme.schemeType || "",
       scheme.applicableTo || "",
-      formatDate(scheme.startDate),
-      formatDate(scheme.endDate),
+      scheme.startDate ? new Date(scheme.startDate).toISOString().slice(0, 10) : "",
+      scheme.endDate ? new Date(scheme.endDate).toISOString().slice(0, 10) : "",
+      scheme.termsAndConditions || "",
+      scheme.scanTarget || "",
+      scheme.eligibilityRequirement || "",
+      scheme.allowRepeatClaims ? "true" : "false",
+      scheme.rewardAmount || "",
       scheme.status || "",
     ]);
 
@@ -714,15 +793,82 @@ const SchemeManagement = () => {
     document.getElementById("schemeImportInput")?.click();
   };
 
-  const handleImportFile = (e) => {
-    const file = e.target.files?.[0];
+  const handleImportFile = async (e) => {
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
 
-    alert(
-      `Selected file: ${file.name}\nImport API is not part of the current backend requirement.`
-    );
+    try {
+      const workbook = XLSX.read(await file.arrayBuffer(), {
+        type: "array",
+        cellDates: true,
+      });
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+      if (!rows.length) {
+        throw new Error("The selected file contains no scheme rows.");
+      }
 
-    e.target.value = "";
+      const readDate = (value) => {
+        if (!value) return "";
+        const date = value instanceof Date ? value : new Date(value);
+        return Number.isNaN(date.getTime())
+          ? String(value).trim()
+          : date.toISOString().slice(0, 10);
+      };
+      const readRepeatSetting = (value) =>
+        ["true", "yes", "1"].includes(String(value).trim().toLowerCase());
+      const failures = [];
+      let imported = 0;
+
+      for (const [index, row] of rows.entries()) {
+        const payload = {
+          schemeName: String(row["Scheme Name"] || "").trim(),
+          description: String(row.Description || "").trim(),
+          schemeType: String(row["Scheme Type"] || "").trim().toUpperCase(),
+          applicableTo: String(row["Applicable To"] || "").trim().toUpperCase(),
+          startDate: readDate(row["Start Date"]),
+          endDate: readDate(row["End Date"]),
+          termsAndConditions: String(row["Terms & Conditions"] || "").trim(),
+          scanTarget: row["Painter Scan Target"] === ""
+            ? ""
+            : Number(row["Painter Scan Target"]),
+          eligibilityRequirement: String(
+            row["Painter Eligibility"] || ""
+          ).trim().toUpperCase(),
+          allowRepeatClaims: readRepeatSetting(row["Allow Repeat Claims"]),
+          rewardAmount: row["Painter Reward Amount"] === ""
+            ? ""
+            : Number(row["Painter Reward Amount"]),
+        };
+
+        try {
+          const response = await axios.post(API_URL, payload, getAuthConfig());
+          if (!response.data?.success) {
+            throw new Error(response.data?.message || "Import failed");
+          }
+          imported += 1;
+        } catch (error) {
+          failures.push(
+            `Row ${index + 2}: ${
+              error.response?.data?.message || error.message || "Import failed"
+            }`
+          );
+        }
+      }
+
+      await fetchSchemes();
+      alert(
+        `Imported ${imported} of ${rows.length} schemes.${
+          failures.length ? `\n\n${failures.slice(0, 10).join("\n")}` : ""
+        }`
+      );
+    } catch (error) {
+      console.error("Import schemes error:", error);
+      alert(error.message || "Failed to import schemes.");
+    } finally {
+      input.value = "";
+    }
   };
 
   /* =========================     QUICK ACTIONS  ========================= */
@@ -851,6 +997,13 @@ const SchemeManagement = () => {
         </div>
 
         <div className="scheme-header-actions">
+          <button
+            className="scheme-secondary-btn"
+            onClick={() => navigate("/scheme-claims")}
+          >
+            Review Painter Claims
+          </button>
+
           <button
             className="scheme-primary-btn"
             onClick={() => {
@@ -1335,10 +1488,10 @@ const SchemeManagement = () => {
                 <span>Scheme Report</span>
               </button>
 
-              {/* <button onClick={handleQuickPerformance}>
+              <button onClick={handleQuickPerformance}>
                 <BarChart3 size={19} />
                 <span>Performance Report</span>
-              </button> */}
+              </button>
 
               <button onClick={handleQuickExpired}>
                 <Clock3 size={19} />
@@ -1482,6 +1635,41 @@ const SchemeManagement = () => {
                   <span>End Date</span>
                   <strong>{formatDate(selectedScheme.endDate)}</strong>
                 </div>
+
+                {selectedScheme.applicableTo !== "DEALERS" && (
+                  <>
+                    <div>
+                      <span>Painter Scan Target</span>
+                      <strong>{selectedScheme.scanTarget || "Not configured"}</strong>
+                    </div>
+                    <div>
+                      <span>Painter Eligibility</span>
+                      <strong>
+                        {selectedScheme.eligibilityRequirement === "KYC_APPROVED"
+                          ? "Approved KYC required"
+                          : selectedScheme.eligibilityRequirement === "ACTIVE_PAINTER"
+                            ? "Active registered painter"
+                            : "Not configured"}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Repeat Claims</span>
+                      <strong>
+                        {selectedScheme.allowRepeatClaims ? "Allowed" : "Not allowed"}
+                      </strong>
+                    </div>
+                    {["REWARD", "CASHBACK"].includes(selectedScheme.schemeType) && (
+                      <div>
+                        <span>Painter Reward</span>
+                        <strong>
+                          {selectedScheme.schemeType === "REWARD"
+                            ? `${selectedScheme.rewardAmount || "Not configured"} points`
+                            : `₹${selectedScheme.rewardAmount || "Not configured"}`}
+                        </strong>
+                      </div>
+                    )}
+                  </>
+                )}
 
                 <div className="full-detail">
                   <span>Description</span>

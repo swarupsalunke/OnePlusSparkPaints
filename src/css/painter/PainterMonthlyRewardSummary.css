@@ -1,0 +1,218 @@
+.painter-monthly-summary-page {
+  min-height: 100%;
+  padding: 88px 24px 32px;
+  background: #f8fafc;
+  box-sizing: border-box;
+  color: #172033;
+}
+
+.painter-monthly-summary-header,
+.painter-monthly-summary-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.painter-monthly-summary-header {
+  margin-bottom: 20px;
+}
+
+.painter-monthly-summary-header h1,
+.painter-monthly-summary-card-heading h2 {
+  margin: 0;
+}
+
+.painter-monthly-summary-header h1 {
+  font-size: 24px;
+}
+
+.painter-monthly-summary-header p,
+.painter-monthly-summary-card-heading p {
+  margin: 6px 0 0;
+  color: #697386;
+  font-size: 13px;
+}
+
+.painter-monthly-summary-refresh {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dfe4eb;
+  border-radius: 8px;
+  background: #fff;
+  color: #4b5563;
+  cursor: pointer;
+}
+
+.painter-monthly-summary-refresh:disabled {
+  cursor: wait;
+}
+
+.painter-monthly-summary-spin {
+  animation: painter-monthly-summary-rotate 1s linear infinite;
+}
+
+.painter-monthly-summary-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.painter-monthly-summary-stats > div,
+.painter-monthly-summary-card {
+  border: 1px solid #e1e6ec;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.painter-monthly-summary-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+}
+
+.painter-monthly-summary-stats span,
+.painter-monthly-summary-card-heading > span {
+  color: #697386;
+  font-size: 12px;
+}
+
+.painter-monthly-summary-stats strong {
+  color: #111827;
+  font-size: 20px;
+}
+
+.painter-monthly-summary-card {
+  padding: 20px;
+}
+
+.painter-monthly-summary-card-heading {
+  padding-bottom: 16px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.painter-monthly-summary-card-heading h2 {
+  font-size: 16px;
+}
+
+.painter-monthly-summary-chart {
+  height: 210px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px;
+  align-items: end;
+  padding: 18px 8px 14px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.painter-monthly-summary-column {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  min-width: 0;
+}
+
+.painter-monthly-summary-bar-area {
+  position: relative;
+  width: 100%;
+  max-width: 64px;
+  height: 145px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.painter-monthly-summary-bar-area > span {
+  position: absolute;
+  top: -18px;
+  color: #697386;
+  font-size: 10px;
+}
+
+.painter-monthly-summary-bar {
+  width: 100%;
+  border-radius: 6px 6px 2px 2px;
+  background: #dce3eb;
+}
+
+.painter-monthly-summary-bar.current {
+  background: #ff7a00;
+}
+
+.painter-monthly-summary-month {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.painter-monthly-summary-column small {
+  color: #8a95a3;
+  font-size: 10px;
+}
+
+.painter-monthly-summary-table-wrapper {
+  overflow-x: auto;
+  margin-top: 14px;
+}
+
+.painter-monthly-summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.painter-monthly-summary-table th,
+.painter-monthly-summary-table td {
+  padding: 12px 10px;
+  border-bottom: 1px solid #edf0f4;
+  font-size: 13px;
+}
+
+.painter-monthly-summary-table th {
+  color: #697386;
+  font-weight: 600;
+}
+
+.painter-monthly-summary-state {
+  padding: 48px 12px;
+  color: #697386;
+  text-align: center;
+}
+
+@keyframes painter-monthly-summary-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 640px) {
+  .painter-monthly-summary-page {
+    padding: 88px 14px 24px;
+  }
+
+  .painter-monthly-summary-header h1 {
+    font-size: 20px;
+  }
+
+  .painter-monthly-summary-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .painter-monthly-summary-card {
+    padding: 14px;
+  }
+
+  .painter-monthly-summary-chart {
+    gap: 6px;
+    padding-right: 0;
+    padding-left: 0;
+  }
+}

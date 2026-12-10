@@ -12,6 +12,10 @@
 ========================= */
 
 .painter-reward-analytics-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 24px;
 }
 
@@ -26,6 +30,68 @@
   margin: 6px 0 0;
   font-size: 14px;
   color: #6b7280;
+}
+
+.painter-reward-analytics-refresh {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e5e7eb;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #4f46e5;
+  cursor: pointer;
+}
+
+.painter-reward-analytics-refresh:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.painter-reward-analytics-refresh .spinning {
+  animation: painter-reward-analytics-spin 1s linear infinite;
+}
+
+.painter-reward-analytics-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+.painter-reward-analytics-error-banner button {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.painter-reward-analytics-empty {
+  align-self: center;
+  width: 100%;
+  margin: 0;
+  color: #6b7280;
+  font-size: 12px;
+  text-align: center;
+}
+
+@keyframes painter-reward-analytics-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* =========================

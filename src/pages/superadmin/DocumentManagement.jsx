@@ -628,6 +628,9 @@ const DocumentManagement = () => {
             const response = await axios.get(
                 `${API_URL}/${document._id}/download`,
                 {
+                    headers: {
+                        Authorization: `Bearer ${localStorage.getItem("token")}`,
+                    },
                     responseType: "blob",
                 }
             );

@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from "react";
-import { Coins, IndianRupee, ArrowLeft } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { Coins, IndianRupee, RefreshCw } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterRedeemRewards.css";
-
-const API_URL = import.meta.env.VITE_API_URL || "";
 
 const PainterRedeemRewards = () => {
   const navigate = useNavigate();
@@ -27,15 +26,17 @@ const PainterRedeemRewards = () => {
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
-  const fetchWallet = async () => {
+  const fetchWallet = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError("");
 
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        `${API_URL}/api/painter/redeem-rewards`,
+        `${API_BASE_URL}/api/painter/redeem-rewards`,
         {
           method: "GET",
           headers: {
@@ -46,7 +47,7 @@ const PainterRedeemRewards = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message || "Failed to fetch wallet"
         );
@@ -63,17 +64,23 @@ const PainterRedeemRewards = () => {
     } catch (err) {
       console.error("Redeem Rewards Error:", err);
 
+      setWallet({
+        availablePoints: 0,
+        cashRewards: 0,
+      });
+      setPayoutEligible(false);
+      setLoadError(err.message || "Failed to load reward balance");
       toast.error(
         err.message || "Failed to load reward balance"
       );
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchWallet();
-  }, []);
+  }, [fetchWallet]);
 
   const availableAmount =
     rewardType === "POINTS"
@@ -100,6 +107,11 @@ const PainterRedeemRewards = () => {
   const handleContinue = async (e) => {
     e.preventDefault();
 
+    if (loading || loadError) {
+      toast.error("Reward balance is unavailable. Please refresh and try again.");
+      return;
+    }
+
     if (!payoutEligible) {
       toast.error(
         "Payout is available only after KYC approval."
@@ -109,7 +121,12 @@ const PainterRedeemRewards = () => {
 
     const requestedAmount = Number(amount);
 
-    if (!amount || requestedAmount <= 0) {
+    if (
+      !amount ||
+      !Number.isFinite(requestedAmount) ||
+      requestedAmount <= 0 ||
+      (rewardType === "POINTS" && !Number.isInteger(requestedAmount))
+    ) {
       toast.error("Please enter a valid redemption amount.");
       return;
     }
@@ -134,7 +151,7 @@ const PainterRedeemRewards = () => {
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        `${API_URL}/api/painter/redeem-rewards/request`,
+        `${API_BASE_URL}/api/painter/redeem-rewards/request`,
         {
           method: "POST",
           headers: {
@@ -152,11 +169,16 @@ const PainterRedeemRewards = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success) {
         throw new Error(
           data.message ||
             "Failed to create redemption request"
         );
+      }
+
+      const requestId = data.redemptionRequest?.requestId;
+      if (!requestId) {
+        throw new Error("Redemption request was created without a request ID");
       }
 
       toast.success(
@@ -167,9 +189,14 @@ const PainterRedeemRewards = () => {
       setPayoutAccount("");
       setRemarks("");
 
-      setTimeout(() => {
-        navigate("/painter/redemption-request");
-      }, 800);
+      navigate(
+        `/painter/redemption-status?requestId=${encodeURIComponent(requestId)}`,
+        {
+          state: {
+            requestId,
+          },
+        }
+      );
     } catch (err) {
       console.error(
         "Create Redemption Request Error:",
@@ -201,14 +228,35 @@ const PainterRedeemRewards = () => {
 
         {/* HEADER */}
         <div className="painter-redeem-header">
-          <div>
-            <h1>Redeem Rewards</h1>
-            <p>
-              Redeem your available reward points or
-              cash rewards
-            </p>
+          <div className="painter-redeem-header-content">
+            <div>
+              <h1>Redeem Rewards</h1>
+              <p>
+                Redeem your available reward points or
+                cash rewards
+              </p>
+            </div>
+            <button
+              type="button"
+              className="painter-redeem-refresh"
+              onClick={fetchWallet}
+              disabled={loading || submitting}
+              aria-label="Refresh reward balance"
+              title="Refresh balance"
+            >
+              <RefreshCw size={17} className={loading ? "spinning" : ""} />
+            </button>
           </div>
         </div>
+
+        {loadError && (
+          <div className="painter-redeem-error" role="alert">
+            <span>{loadError}</span>
+            <button type="button" onClick={fetchWallet} disabled={loading}>
+              Retry
+            </button>
+          </div>
+        )}
 
         {!payoutEligible && (
           <div
@@ -220,7 +268,7 @@ const PainterRedeemRewards = () => {
           >
             <strong>Payout currently unavailable</strong>
             <p style={{ margin: "6px 0 0" }}>
-              Account is active. Payout is available only after KYC approval.
+              Payout is available only for an active account with approved KYC.
               Current KYC status: {kycStatus.replaceAll("_", " ")}
             </p>
           </div>
@@ -337,6 +385,7 @@ const PainterRedeemRewards = () => {
                 id="redeemAmount"
                 type="number"
                 min="0"
+                step={rewardType === "POINTS" ? "1" : "any"}
                 max={availableAmount}
                 value={amount}
                 onChange={handleAmountChange}
@@ -402,7 +451,7 @@ const PainterRedeemRewards = () => {
             <button
               type="submit"
               className="painter-redeem-submit-btn"
-              disabled={submitting || !payoutEligible}
+              disabled={submitting || loading || Boolean(loadError) || !payoutEligible}
             >
               {submitting
                 ? "Submitting..."

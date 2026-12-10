@@ -121,7 +121,12 @@ const DownloadCentre = () => {
 
             const response = await axios.get(
                 `${API_BASE_URL}/api/documents/${document._id}/download`,
-                { responseType: "blob" }
+                {
+                    headers: {
+                        Authorization: `Bearer ${localStorage.getItem("token")}`,
+                    },
+                    responseType: "blob",
+                }
             );
 
             const blobUrl = window.URL.createObjectURL(

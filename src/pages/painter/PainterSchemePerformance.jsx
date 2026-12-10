@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterSchemePerformance.css";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const PainterSchemePerformance = () => {
   const [summary, setSummary] = useState({
@@ -14,6 +13,7 @@ const PainterSchemePerformance = () => {
 
   const [performance, setPerformance] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const fetchSchemePerformance = async () => {
     try {
@@ -54,11 +54,13 @@ const PainterSchemePerformance = () => {
           ? data.performance
           : []
       );
+      setLoadError("");
     } catch (err) {
       console.error(
         "Scheme performance error:",
         err
       );
+      setLoadError(err.message || "Failed to load scheme performance");
 
       toast.error(
         err.message ||
@@ -171,7 +173,11 @@ const PainterSchemePerformance = () => {
           </div>
         </div>
 
-        {performance.length === 0 ? (
+        {loadError ? (
+          <div className="painter-scheme-empty">
+            <p>{loadError}</p>
+          </div>
+        ) : performance.length === 0 ? (
           <div className="painter-scheme-empty">
             <h3>No schemes found</h3>
             <p>

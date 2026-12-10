@@ -16,10 +16,48 @@ const PainterScanResult = () => {
   const data = location.state || {};
   const product = data.product || {};
   const scan = data.scan || {};
+  const isValidResult =
+    data.success &&
+    (data.scanStatus === "VALID" ||
+      data.verificationStatus === "VALID");
 
   const handleViewReward = () => {
     navigate("/painter/reward-history");
   };
+
+  if (!isValidResult) {
+    return (
+      <div className="painter-scan-result-page">
+        <div className="painter-scan-result-header">
+          <div>
+            <h1>Scan Result</h1>
+            <p>Oneplus Spark PAINTS • Painter experience</p>
+          </div>
+        </div>
+
+        <div className="painter-scan-result-card">
+          <div className="painter-scan-result-success">
+            <h2>No verified scan result</h2>
+            <p>Scan a product to see its verification and reward details.</p>
+          </div>
+          <button
+            type="button"
+            className="painter-scan-result-reward-btn"
+            onClick={() => navigate("/painter/quick-scan")}
+          >
+            Start a Scan
+          </button>
+          <button
+            type="button"
+            className="painter-scan-result-back-btn"
+            onClick={() => navigate("/painter/scan-history")}
+          >
+            View Scan History
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="painter-scan-result-page">
@@ -151,9 +189,7 @@ const PainterScanResult = () => {
         <button
           type="button"
           className="painter-scan-result-back-btn"
-          onClick={() =>
-            navigate("/painter/barcode-scanner")
-          }
+          onClick={() => navigate("/painter/quick-scan")}
         >
           <ArrowLeft size={16} />
           <span>Back to Scanner</span>
