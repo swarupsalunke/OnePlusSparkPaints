@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterVoiceUploadVideo.css";
 
 const PainterVoiceUploadVideo = () => {
@@ -66,6 +67,7 @@ const PainterVoiceUploadVideo = () => {
             setUploading(true);
 
             const token = localStorage.getItem("token");
+            if (!token) throw new Error("Please login again.");
 
             const formData = new FormData();
 
@@ -73,7 +75,7 @@ const PainterVoiceUploadVideo = () => {
             formData.append("video", video);
 
             const response = await fetch(
-                "https://oneplussparkpaintsserver.onrender.com/api/painter/voice-video",
+                `${API_BASE_URL}/api/painter/voice-video`,
                 {
                     method: "POST",
                     headers: {
@@ -145,6 +147,7 @@ const PainterVoiceUploadVideo = () => {
                             setDragActive(false)
                         }
                         onDrop={handleDrop}
+                        onClick={() => fileInputRef.current?.click()}
                     >
                         <Upload size={20} />
 

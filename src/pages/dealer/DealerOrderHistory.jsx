@@ -196,6 +196,7 @@ const DealerOrderHistory = () => {
       ) : error ? (
         <div className="dealer-order-history-message dealer-order-history-error">
           {error}
+          <button type="button" onClick={fetchOrders}>Try Again</button>
         </div>
       ) : (
         <>

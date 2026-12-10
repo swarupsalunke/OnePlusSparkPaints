@@ -28,7 +28,10 @@ const DealerOffers = () => {
             setLoading(true);
             setError("");
 
-            const response = await fetch(`${API_BASE_URL}/api/schemes?status=ACTIVE`);
+            const token = localStorage.getItem("token");
+            const response = await fetch(`${API_BASE_URL}/api/schemes/dealer/active`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
             const result = await response.json();
 
             if (!response.ok || !result.success) {

@@ -1,33 +1,23 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { readPainterShopCart, writePainterShopCart } from "../../utils/painterShopCart";
 import "../../css/painter/PainterShopCart.css";
 
 const PainterShopCart = () => {
-    const location = useLocation();
     const navigate = useNavigate();
+    const location = useLocation();
 
-    const [cartItems, setCartItems] = useState([]);
+    const [cartItems, setCartItems] = useState(readPainterShopCart);
 
-    useEffect(() => {
-        const products = location.state?.products;
-
-        if (Array.isArray(products) && products.length > 0) {
-            setCartItems(products);
-            return;
+    const updateCart = (items) => {
+        try {
+            writePainterShopCart(items);
+            setCartItems(items);
+        } catch {
+            toast.error("Could not save cart. Please try again.");
         }
-
-        const product = location.state?.product;
-        const quantity = Number(location.state?.quantity || 1);
-
-        if (product) {
-            setCartItems([
-                {
-                    product,
-                    quantity: quantity >= 1 ? quantity : 1,
-                },
-            ]);
-        }
-    }, [location.state]);
+    };
 
     const subtotal = useMemo(() => {
         return cartItems.reduce((total, item) => {
@@ -49,8 +39,8 @@ const PainterShopCart = () => {
 
     const handleQuantityChange = (index, value) => {
         if (value === "") {
-            setCartItems((previousItems) =>
-                previousItems.map((item, itemIndex) =>
+            updateCart(
+                cartItems.map((item, itemIndex) =>
                     itemIndex === index
                         ? {
                               ...item,
@@ -65,12 +55,12 @@ const PainterShopCart = () => {
 
         const newQuantity = Number(value);
 
-        if (newQuantity < 1 || Number.isNaN(newQuantity)) {
+        if (!Number.isSafeInteger(newQuantity) || newQuantity < 1) {
             return;
         }
 
-        setCartItems((previousItems) =>
-            previousItems.map((item, itemIndex) =>
+        updateCart(
+            cartItems.map((item, itemIndex) =>
                 itemIndex === index
                     ? {
                           ...item,
@@ -82,8 +72,8 @@ const PainterShopCart = () => {
     };
 
     const handleQuantityBlur = (index) => {
-        setCartItems((previousItems) =>
-            previousItems.map((item, itemIndex) =>
+        updateCart(
+            cartItems.map((item, itemIndex) =>
                 itemIndex === index
                     ? {
                           ...item,
@@ -110,14 +100,12 @@ const PainterShopCart = () => {
                     : 1,
         }));
 
-        navigate("/painter/shop-submit-enquiry", {
-            state: {
-                cartItems: validCartItems,
-                subtotal,
-                offer,
-                total,
-            },
-        });
+        try {
+            writePainterShopCart(validCartItems);
+            navigate("/painter/shop-submit-enquiry", { state: location.state });
+        } catch {
+            toast.error("Could not save cart. Please try again.");
+        }
     };
 
     if (cartItems.length === 0) {
@@ -207,6 +195,9 @@ const PainterShopCart = () => {
                                     <div className="painter-shop-cart-product-name">
                                         {item.product?.productName ||
                                             "Product"}
+                                        <button className="painter-shop-cart-remove-btn" type="button" onClick={() => updateCart(cartItems.filter((_, itemIndex) => itemIndex !== index))}>
+                                            Remove
+                                        </button>
                                     </div>
 
                                     {/* EDITABLE QUANTITY */}
@@ -296,6 +287,9 @@ const PainterShopCart = () => {
                         onClick={handleSubmitEnquiry}
                     >
                         Submit Enquiry
+                    </button>
+                    <button className="painter-shop-cart-continue-btn" type="button" onClick={() => navigate("/painter/shop-product-listing")}>
+                        Add more products
                     </button>
 
                 </div>

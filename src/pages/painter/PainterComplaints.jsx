@@ -1,18 +1,22 @@
 import React, { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterComplaints.css";
 
 const PainterComplaints = () => {
     const [complaints, setComplaints] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [errorMessage, setErrorMessage] = useState("");
 
     const fetchComplaints = async () => {
         try {
             setLoading(true);
+            setErrorMessage("");
 
             const token = localStorage.getItem("token");
 
             const response = await fetch(
-                "https://oneplussparkpaintsserver.onrender.com/api/painter/voice-of-painter/complaints",
+                `${API_BASE_URL}/api/painter/voice-of-painter/complaints`,
                 {
                     method: "GET",
                     headers: {
@@ -32,7 +36,8 @@ const PainterComplaints = () => {
             setComplaints(data.complaints || []);
         } catch (error) {
             console.error("Fetch Complaints Error:", error);
-            setComplaints([]);
+            toast.error(error.message || "Failed to fetch complaints.");
+            setErrorMessage(error.message || "Failed to fetch complaints.");
         } finally {
             setLoading(false);
         }
@@ -113,6 +118,8 @@ const PainterComplaints = () => {
                                         Loading complaints...
                                     </td>
                                 </tr>
+                            ) : errorMessage ? (
+                                <tr><td colSpan="4" className="painter-complaints-message">{errorMessage}</td></tr>
                             ) : complaints.length === 0 ? (
                                 <tr>
                                     <td

@@ -27,8 +27,10 @@ import {
     ChevronRight,
 } from "lucide-react";
 import "../../css/superadmin/voiceOfPainter.css";
+import { API_BASE_URL } from "../../config/api";
 
-const API_BASE = "https://oneplussparkpaintsserver.onrender.com/api/feedback";
+const API_BASE = `${API_BASE_URL}/api/feedback`;
+const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("token") || ""}` });
 
 const emptyForm = {
     title: "",
@@ -116,6 +118,7 @@ function VoiceOfPainter() {
     });
 
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const [saving, setSaving] = useState(false);
 
     const [filters, setFilters] = useState({
@@ -136,7 +139,7 @@ function VoiceOfPainter() {
     const [editingId, setEditingId] = useState(null);
 
     const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage, setItemsPerPage] = useState(10);
+    const itemsPerPage = 10;
 
     // =====================================================
     // FETCH FEEDBACK
@@ -145,18 +148,35 @@ function VoiceOfPainter() {
     const fetchFeedbacks = async () => {
         try {
             setLoading(true);
+            setLoadError("");
 
-            const response = await fetch(API_BASE);
-            const data = await response.json();
-
-            if (data.success) {
-                setFeedbacks(data.feedbacks || []);
-            } else {
-                alert(data.message || "Failed to load feedback");
-            }
+            const [response, painterResponse] = await Promise.all([
+                fetch(API_BASE, { headers: authHeaders() }),
+                fetch(`${API_BASE}/painter-submissions`, { headers: authHeaders() }),
+            ]);
+            const [data, painterData] = await Promise.all([response.json(), painterResponse.json()]);
+            if (!response.ok || !data.success) throw new Error(data.message || "Failed to load feedback");
+            if (!painterResponse.ok || !painterData.success) throw new Error(painterData.message || "Failed to load painter submissions");
+            const all = [...data.feedbacks, ...painterData.submissions].sort(
+                (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+            );
+            setFeedbacks(all);
+            setStats({
+                total: all.length,
+                open: all.filter((item) => item.status === "OPEN").length,
+                assigned: all.filter((item) => item.status === "ASSIGNED").length,
+                underReview: all.filter((item) => item.status === "UNDER_REVIEW").length,
+                resolved: all.filter((item) => item.status === "RESOLVED").length,
+                closed: all.filter((item) => item.status === "CLOSED").length,
+                complaints: all.filter((item) => item.feedbackType === "COMPLAINT").length,
+                suggestions: all.filter((item) => item.feedbackType === "SUGGESTION").length,
+                productFeedback: all.filter((item) => item.feedbackType === "PRODUCT_FEEDBACK").length,
+                serviceFeedback: all.filter((item) => item.feedbackType === "SERVICE_FEEDBACK").length,
+            });
         } catch (error) {
             console.error("Get feedback error:", error);
-            alert("Unable to connect with backend.");
+            setLoadError(error.message || "Unable to connect with backend.");
+            alert(error.message || "Unable to connect with backend.");
         } finally {
             setLoading(false);
         }
@@ -166,22 +186,8 @@ function VoiceOfPainter() {
     // FETCH STATS
     // =====================================================
 
-    const fetchStats = async () => {
-        try {
-            const response = await fetch(`${API_BASE}/stats`);
-            const data = await response.json();
-
-            if (data.success) {
-                setStats(data.stats);
-            }
-        } catch (error) {
-            console.error("Get stats error:", error);
-        }
-    };
-
     useEffect(() => {
         fetchFeedbacks();
-        fetchStats();
     }, []);
 
     // =====================================================
@@ -287,6 +293,7 @@ function VoiceOfPainter() {
 
             const response = await fetch(url, {
                 method,
+                headers: authHeaders(),
                 body: formData,
             });
 
@@ -307,7 +314,6 @@ function VoiceOfPainter() {
             setForm(emptyForm);
 
             await fetchFeedbacks();
-            await fetchStats();
         } catch (error) {
             console.error("Feedback save error:", error);
             alert(error.message || "Unable to save feedback.");
@@ -321,19 +327,7 @@ function VoiceOfPainter() {
     // =====================================================
 
     const handleView = async (feedback) => {
-        try {
-            const response = await fetch(`${API_BASE}/${feedback._id}`);
-            const data = await response.json();
-
-            if (data.success) {
-                setSelectedFeedback(data.feedback);
-            } else {
-                setSelectedFeedback(feedback);
-            }
-        } catch (error) {
-            setSelectedFeedback(feedback);
-        }
-
+        setSelectedFeedback(feedback);
         setShowView(true);
     };
 
@@ -351,6 +345,7 @@ function VoiceOfPainter() {
         try {
             const response = await fetch(`${API_BASE}/${id}`, {
                 method: "DELETE",
+                headers: authHeaders(),
             });
 
             const data = await response.json();
@@ -362,7 +357,6 @@ function VoiceOfPainter() {
             alert("Feedback deleted successfully.");
 
             await fetchFeedbacks();
-            await fetchStats();
         } catch (error) {
             console.error("Delete error:", error);
             alert(error.message || "Unable to delete feedback.");
@@ -373,11 +367,15 @@ function VoiceOfPainter() {
     // STATUS UPDATE
     // =====================================================
 
-    const handleStatusChange = async (id, status) => {
+    const handleStatusChange = async (feedback, status) => {
         try {
-            const response = await fetch(`${API_BASE}/${id}/status`, {
+            const url = feedback.source
+                ? `${API_BASE}/painter-submissions/${feedback.source}/${feedback._id}/status`
+                : `${API_BASE}/${feedback._id}/status`;
+            const response = await fetch(url, {
                 method: "PATCH",
                 headers: {
+                    ...authHeaders(),
                     "Content-Type": "application/json",
                 },
                 body: JSON.stringify({
@@ -392,7 +390,6 @@ function VoiceOfPainter() {
             }
 
             await fetchFeedbacks();
-            await fetchStats();
         } catch (error) {
             console.error("Status update error:", error);
             alert(error.message || "Unable to update status.");
@@ -476,6 +473,10 @@ function VoiceOfPainter() {
         Math.ceil(filteredFeedbacks.length / itemsPerPage)
     );
 
+    useEffect(() => {
+        setCurrentPage((page) => Math.min(page, totalPages));
+    }, [totalPages]);
+
     const paginatedFeedbacks = filteredFeedbacks.slice(
         (currentPage - 1) * itemsPerPage,
         currentPage * itemsPerPage
@@ -535,6 +536,7 @@ function VoiceOfPainter() {
             feedback.image,
             feedback.audio,
             feedback.video,
+            ...(feedback.attachments || []),
         ].filter(Boolean).length;
     };
 
@@ -591,9 +593,9 @@ function VoiceOfPainter() {
                     </div>
 
                     <div>
-                        <span>Total Feedback</span>
+                        <span>Total Submissions</span>
                         <strong>{stats.total}</strong>
-                        <small>All feedback</small>
+                        <small>Feedback, images and videos</small>
                     </div>
                 </div>
 
@@ -722,7 +724,7 @@ function VoiceOfPainter() {
                     >
                         <option value="">All Types</option>
 
-                        {feedbackTypes.map((type) => (
+                        {[...feedbackTypes, "IMAGES", "VIDEO"].map((type) => (
                             <option key={type} value={type}>
                                 {formatType(type)}
                             </option>
@@ -879,6 +881,12 @@ function VoiceOfPainter() {
                                             </td>
                                         </tr>
 
+                                    ) : loadError ? (
+
+                                        <tr>
+                                            <td colSpan="10" className="voice-empty">{loadError}</td>
+                                        </tr>
+
                                     ) : paginatedFeedbacks.length === 0 ? (
 
                                         <tr>
@@ -891,7 +899,7 @@ function VoiceOfPainter() {
 
                                         paginatedFeedbacks.map((feedback) => (
 
-                                            <tr key={feedback._id}>
+                                            <tr key={`${feedback.source || "admin"}-${feedback._id}`}>
 
                                                 <td>
                                                     <span className="voice-feedback-id">
@@ -905,6 +913,7 @@ function VoiceOfPainter() {
                                                 <td>
                                                     <div className="voice-title-cell">
                                                         {feedback.title}
+                                                        {feedback.source && <small className="voice-submission-source">Painter submission</small>}
                                                     </div>
                                                 </td>
 
@@ -931,7 +940,7 @@ function VoiceOfPainter() {
                                                         value={feedback.status}
                                                         onChange={(e) =>
                                                             handleStatusChange(
-                                                                feedback._id,
+                                                                feedback,
                                                                 e.target.value
                                                             )
                                                         }
@@ -982,6 +991,11 @@ function VoiceOfPainter() {
                                                             </span>
                                                         )}
 
+                                                        {feedback.attachments?.length > 0 && (
+                                                            <span title="Painter attachments">
+                                                                <Upload size={15} /> {feedback.attachments.length}
+                                                            </span>
+                                                        )}
                                                         {!attachmentCount(feedback) && (
                                                             <span className="no-attachment">
                                                                 0
@@ -1001,28 +1015,31 @@ function VoiceOfPainter() {
                                                                 handleView(feedback)
                                                             }
                                                             title="View"
+                                                            aria-label="View submission"
                                                         >
                                                             <Eye size={16} />
                                                         </button>
 
-                                                        <button
+                                                        {!feedback.source && <button
                                                             onClick={() =>
                                                                 openEditForm(feedback)
                                                             }
                                                             title="Edit"
+                                                            aria-label="Edit feedback"
                                                         >
                                                             <Edit size={16} />
-                                                        </button>
+                                                        </button>}
 
-                                                        <button
+                                                        {!feedback.source && <button
                                                             className="delete-action"
                                                             onClick={() =>
                                                                 handleDelete(feedback._id)
                                                             }
                                                             title="Delete"
+                                                            aria-label="Delete feedback"
                                                         >
                                                             <Trash2 size={16} />
-                                                        </button>
+                                                        </button>}
 
                                                     </div>
 
@@ -1072,7 +1089,7 @@ function VoiceOfPainter() {
 
                                 {Array.from(
                                     { length: Math.min(totalPages, 5) },
-                                    (_, index) => index + 1
+                                    (_, index) => Math.max(1, Math.min(currentPage - 2, totalPages - 4)) + index
                                 ).map((page) => (
 
                                     <button
@@ -1521,7 +1538,7 @@ function VoiceOfPainter() {
                                         type="text"
                                         name="painter"
                                         value={form.painter}
-                                        onChange={(e) => /^[A-Za-z\s]*$/.test(e.target.value) && handleFormChange(e)}
+                                        onChange={handleFormChange}
                                         placeholder="Enter painter name"
                                         required
                                     />
@@ -1809,6 +1826,11 @@ function VoiceOfPainter() {
                                         </a>
                                     )}
 
+                                    {selectedFeedback.attachments?.filter(Boolean).map((attachment, index) => (
+                                        <a key={`${attachment}-${index}`} href={attachment} target="_blank" rel="noreferrer">
+                                            <Upload size={17} /> Attachment {index + 1}
+                                        </a>
+                                    ))}
                                     {!attachmentCount(
                                         selectedFeedback
                                     ) && <span>No attachments</span>}
@@ -1828,7 +1850,7 @@ function VoiceOfPainter() {
                                 Close
                             </button>
 
-                            <button
+                            {!selectedFeedback.source && <button
                                 className="voice-primary-btn"
                                 onClick={() => {
                                     setShowView(false);
@@ -1837,7 +1859,7 @@ function VoiceOfPainter() {
                             >
                                 <Edit size={17} />
                                 Edit Feedback
-                            </button>
+                            </button>}
 
                         </div>
 

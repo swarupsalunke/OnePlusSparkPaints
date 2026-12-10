@@ -1,8 +1,25 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Upload, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterVoiceUploadImages.css";
+
+const ImagePreview = ({ image, onRemove }) => {
+    const [url, setUrl] = useState("");
+    useEffect(() => {
+        const objectUrl = URL.createObjectURL(image);
+        setUrl(objectUrl);
+        return () => URL.revokeObjectURL(objectUrl);
+    }, [image]);
+    return (
+        <div className="painter-voice-image-preview-item">
+            {url && <img src={url} alt={image.name} />}
+            <button type="button" onClick={onRemove} aria-label={`Remove ${image.name}`}><X size={14} /></button>
+            <span>{image.name}</span>
+        </div>
+    );
+};
 
 const PainterVoiceUploadImages = () => {
     const navigate = useNavigate();
@@ -99,6 +116,7 @@ const PainterVoiceUploadImages = () => {
             setUploading(true);
 
             const token = localStorage.getItem("token");
+            if (!token) throw new Error("Please login again.");
 
             const formData = new FormData();
 
@@ -109,7 +127,7 @@ const PainterVoiceUploadImages = () => {
             });
 
             const response = await fetch(
-                "https://oneplussparkpaintsserver.onrender.com/api/painter/voice-images",
+                `${API_BASE_URL}/api/painter/voice-images`,
                 {
                     method: "POST",
                     headers: {
@@ -183,6 +201,7 @@ const PainterVoiceUploadImages = () => {
                             setDragActive(false)
                         }
                         onDrop={handleDrop}
+                        onClick={() => fileInputRef.current?.click()}
                     >
                         <Upload size={20} />
 
@@ -203,31 +222,11 @@ const PainterVoiceUploadImages = () => {
                     {images.length > 0 && (
                         <div className="painter-voice-image-preview-grid">
                             {images.map((image, index) => (
-                                <div
-                                    className="painter-voice-image-preview-item"
+                                <ImagePreview
                                     key={`${image.name}-${index}`}
-                                >
-                                    <img
-                                        src={URL.createObjectURL(
-                                            image
-                                        )}
-                                        alt={image.name}
-                                    />
-
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            removeImage(index)
-                                        }
-                                        title="Remove image"
-                                    >
-                                        <X size={14} />
-                                    </button>
-
-                                    <span>
-                                        {image.name}
-                                    </span>
-                                </div>
+                                    image={image}
+                                    onRemove={() => removeImage(index)}
+                                />
                             ))}
                         </div>
                     )}

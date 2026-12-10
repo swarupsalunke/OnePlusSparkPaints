@@ -75,7 +75,7 @@ const DealerProductDetails = () => {
 
             const token = localStorage.getItem("token");
 
-            const response = await axios.post(
+            await axios.post(
                 `${API_BASE_URL}/api/dealer/cart/add`,
                 {
                     productId: product._id,
@@ -224,7 +224,7 @@ const DealerProductDetails = () => {
 
                         <div>
                             <span>Discount Price</span>
-                            <strong>₹{product.discountPrice}</strong>
+                            <strong>{product.discountPrice > 0 ? `₹${product.discountPrice}` : "Not applicable"}</strong>
                         </div>
 
                         <div>
@@ -264,7 +264,7 @@ const DealerProductDetails = () => {
                             type="button"
                             className="dealer-product-details-cart-btn"
                             onClick={handleAddToCart}
-                            disabled={addingToCart || product.stockQuantity < 1}
+                            disabled={addingToCart || product.stockQuantity < 1 || product.status !== "ACTIVE" || product.saleEnabled === false}
                         >
                             <ShoppingCart size={18} />
                             {addingToCart ? "Adding..." : "Add to Cart"}

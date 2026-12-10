@@ -114,6 +114,27 @@
     white-space: nowrap;
 }
 
+.painter-shop-enquiry-id-btn {
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    color: #b94d06;
+    font-size: inherit;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+
+.painter-shop-enquiry-id-btn:hover {
+    color: #8c3700;
+    text-decoration: underline;
+}
+
+.painter-shop-enquiry-id-btn:focus-visible {
+    outline: 2px solid #f28c28;
+    outline-offset: 3px;
+}
+
 /* =========================================================
    VALUE
 ========================================================= */

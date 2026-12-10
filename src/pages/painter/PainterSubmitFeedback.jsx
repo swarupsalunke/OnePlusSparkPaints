@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterSubmitFeedback.css";
 
 const PainterSubmitFeedback = () => {
@@ -114,7 +115,7 @@ const PainterSubmitFeedback = () => {
             });
 
             const response = await fetch(
-                "https://oneplussparkpaintsserver.onrender.com/api/painter/feedback",
+                `${API_BASE_URL}/api/painter/feedback`,
                 {
                     method: "POST",
                     headers: {

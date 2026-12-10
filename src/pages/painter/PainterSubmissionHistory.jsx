@@ -1,18 +1,22 @@
 import React, { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterSubmissionHistory.css";
 
 const PainterSubmissionHistory = () => {
     const [history, setHistory] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [errorMessage, setErrorMessage] = useState("");
 
     const fetchHistory = async () => {
         try {
             setLoading(true);
+            setErrorMessage("");
 
             const token = localStorage.getItem("token");
 
             const response = await fetch(
-                "https://oneplussparkpaintsserver.onrender.com/api/painter/voice-history",
+                `${API_BASE_URL}/api/painter/voice-history`,
                 {
                     method: "GET",
                     headers: {
@@ -36,7 +40,8 @@ const PainterSubmissionHistory = () => {
                 error
             );
 
-            setHistory([]);
+            toast.error(error.message || "Failed to fetch submission history.");
+            setErrorMessage(error.message || "Failed to fetch submission history.");
         } finally {
             setLoading(false);
         }
@@ -121,6 +126,8 @@ const PainterSubmissionHistory = () => {
                                         Loading submission history...
                                     </td>
                                 </tr>
+                            ) : errorMessage ? (
+                                <tr><td colSpan="5" className="painter-history-message">{errorMessage}</td></tr>
                             ) : history.length === 0 ? (
                                 <tr>
                                     <td

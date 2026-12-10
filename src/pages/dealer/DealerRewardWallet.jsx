@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Coins, Wallet, Clock, Gift, TrendingUp, History } from "lucide-react";
+import { ArrowRight, Coins, Wallet, Clock, Gift, History } from "lucide-react";
+import { getDealerRewardAnalytics } from "../../utils/dealerRewardAnalytics";
 import "../../css/dealer/DealerRewardWallet.css";
 
 
@@ -10,104 +11,50 @@ const DealerRewardWallet = () => {
     const navigate = useNavigate();
 
     const [wallet, setWallet] = useState(null);
-    const [transactions, setTransactions] = useState([]);
+    const [transactions, setTransactions] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [errors, setErrors] = useState([]);
+    const [showAllTransactions, setShowAllTransactions] = useState(false);
 
     useEffect(() => {
-        fetchRewardWallet();
-        fetchRewardTransactions();
+        const fetchData = async () => {
+            const token = localStorage.getItem("token");
+            const fetchSection = async (path) => {
+                const response = await fetch(`${API_BASE_URL}${path}`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                const data = await response.json();
+                if (!response.ok || !data.success) {
+                    throw new Error(data.message || `Request failed (${response.status})`);
+                }
+                return data;
+            };
+
+            const [walletResult, transactionsResult] = await Promise.allSettled([
+                fetchSection("/api/dealer/reward-wallet"),
+                fetchSection("/api/dealer/reward-wallet/transactions"),
+            ]);
+            const failures = [];
+            if (walletResult.status === "fulfilled") {
+                setWallet(walletResult.value.wallet);
+            } else {
+                console.error("Reward wallet error:", walletResult.reason);
+                failures.push(`Wallet: ${walletResult.reason.message}`);
+            }
+            if (transactionsResult.status === "fulfilled") {
+                setTransactions(transactionsResult.value.transactions);
+            } else {
+                console.error("Reward transactions error:", transactionsResult.reason);
+                failures.push(`Transactions: ${transactionsResult.reason.message}`);
+            }
+            setErrors(failures);
+            setLoading(false);
+        };
+        fetchData();
     }, []);
 
-    const fetchRewardWallet = async () => {
-        try {
-            const token = localStorage.getItem("token");
-            const user = JSON.parse(localStorage.getItem("user"));
-
-            const response = await fetch(
-                `${API_BASE_URL}/api/rewards/wallet/${user?._id || user?.id}`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
-            );
-
-            const data = await response.json();
-
-            if (!response.ok || !data.success) {
-                throw new Error(data.message || "Failed to fetch reward wallet");
-            }
-
-            setWallet(data.wallet);
-        } catch (error) {
-            console.error("Reward wallet error:", error);
-            setError(error.message || "Failed to load reward wallet");
-        }
-    };
-
-    const fetchRewardTransactions = async () => {
-        try {
-            const token = localStorage.getItem("token");
-            const user = JSON.parse(localStorage.getItem("user"));
-
-            const response = await fetch(
-                `${API_BASE_URL}/api/rewards/transactions?userId=${user?._id || user?.id}&userType=DEALER`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
-            );
-
-            const data = await response.json();
-
-            if (response.ok && data.success) {
-                setTransactions(data.transactions || []);
-            }
-        } catch (error) {
-            console.error("Reward transactions error:", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const totalPointsEarned = transactions
-        .filter(
-            (item) =>
-                item.rewardType === "POINTS" &&
-                ["ADD", "APPROVE", "RELEASE"].includes(item.transactionType)
-        )
-        .reduce((total, item) => total + Number(item.points || 0), 0);
-
-    const totalCashEarned = transactions
-        .filter(
-            (item) =>
-                item.rewardType === "CASH" &&
-                ["ADD", "APPROVE", "RELEASE"].includes(item.transactionType)
-        )
-        .reduce((total, item) => total + Number(item.cashAmount || 0), 0);
-
-    const lastReward = transactions.length > 0 ? transactions[0] : null;
-
-    const monthlyRewards = transactions
-        .filter((item) => {
-            const transactionDate = new Date(item.createdAt);
-            const currentDate = new Date();
-
-            return (
-                transactionDate.getMonth() === currentDate.getMonth() &&
-                transactionDate.getFullYear() === currentDate.getFullYear() &&
-                item.transactionType === "ADD"
-            );
-        })
-        .reduce(
-            (total, item) =>
-                total +
-                Number(item.points || 0) +
-                Number(item.cashAmount || 0),
-            0
-        );
+    const analytics = transactions ? getDealerRewardAnalytics(transactions) : null;
+    const lastReward = analytics?.lastReward;
 
     if (loading) {
         return (
@@ -135,15 +82,16 @@ const DealerRewardWallet = () => {
                     type="button"
                     className="dealer-reward-wallet-redeem-btn"
                     onClick={() => navigate("/dealer/reward-redemption")}
+                    disabled={!wallet}
                 >
                     Redeem Reward
                     <ArrowRight size={18} />
                 </button>
             </div>
 
-            {error && (
-                <div className="dealer-reward-wallet-error">
-                    {error}
+            {errors.length > 0 && (
+                <div className="dealer-reward-wallet-error" role="alert">
+                    {errors.join(" | ")}
                 </div>
             )}
 
@@ -154,7 +102,7 @@ const DealerRewardWallet = () => {
                     </div>
                     <div>
                         <span>Available Reward Points</span>
-                        <strong>{wallet?.currentPoints || 0}</strong>
+                        <strong>{wallet ? wallet.currentPoints : "—"}</strong>
                     </div>
                 </div>
 
@@ -164,7 +112,7 @@ const DealerRewardWallet = () => {
                     </div>
                     <div>
                         <span>Available Cash Rewards</span>
-                        <strong>₹{wallet?.currentCashBalance || 0}</strong>
+                        <strong>{wallet ? `₹${wallet.currentCashBalance}` : "—"}</strong>
                     </div>
                 </div>
 
@@ -173,8 +121,8 @@ const DealerRewardWallet = () => {
                         <Clock size={22} />
                     </div>
                     <div>
-                        <span>Pending Rewards</span>
-                        <strong>₹{wallet?.pendingRewards || 0}</strong>
+                        <span>Pending Points</span>
+                        <strong>{analytics ? analytics.pendingPoints : "—"}</strong>
                     </div>
                 </div>
 
@@ -183,18 +131,18 @@ const DealerRewardWallet = () => {
                         <Gift size={22} />
                     </div>
                     <div>
-                        <span>Redeemed Rewards</span>
-                        <strong>₹{wallet?.redeemedAmount || 0}</strong>
+                        <span>Pending Cash Rewards</span>
+                        <strong>{analytics ? `₹${analytics.pendingCash}` : "—"}</strong>
                     </div>
                 </div>
 
                 <div className="dealer-reward-wallet-card">
                     <div className="dealer-reward-wallet-card-icon">
-                        <TrendingUp size={22} />
+                        <Gift size={22} />
                     </div>
                     <div>
-                        <span>Lifetime Rewards</span>
-                        <strong>₹{wallet?.lifetimeEarnings || 0}</strong>
+                        <span>Redeemed Cash Rewards</span>
+                        <strong>{wallet ? `₹${wallet.redeemedAmount}` : "—"}</strong>
                     </div>
                 </div>
             </div>
@@ -208,23 +156,28 @@ const DealerRewardWallet = () => {
                     <div className="dealer-reward-wallet-analytics-grid">
                         <div>
                             <span>Total Points Earned</span>
-                            <strong>{totalPointsEarned}</strong>
+                            <strong>{analytics ? analytics.totalPoints : "—"}</strong>
                         </div>
 
                         <div>
                             <span>Total Cash Earned</span>
-                            <strong>₹{totalCashEarned}</strong>
+                            <strong>{analytics ? `₹${analytics.totalCash}` : "—"}</strong>
                         </div>
 
                         <div>
-                            <span>Monthly Rewards</span>
-                            <strong>{monthlyRewards}</strong>
+                            <span>Points Earned (Recorded This Month)</span>
+                            <strong>{analytics ? analytics.monthlyPoints : "—"}</strong>
+                        </div>
+
+                        <div>
+                            <span>Cash Earned (Recorded This Month)</span>
+                            <strong>{analytics ? `₹${analytics.monthlyCash}` : "—"}</strong>
                         </div>
 
                         <div>
                             <span>Last Reward</span>
                             <strong>
-                                {lastReward
+                                {!analytics ? "—" : lastReward
                                     ? `${lastReward.rewardType === "POINTS"
                                         ? `${lastReward.points} Points`
                                         : `₹${lastReward.cashAmount}`}`
@@ -243,11 +196,15 @@ const DealerRewardWallet = () => {
                             onClick={() => navigate("/dealer/reward-redemption-history")}
                         >
                             <History size={17} />
-                            View History
+                            Redemption History
                         </button>
                     </div>
 
-                    {transactions.length === 0 ? (
+                    {!transactions ? (
+                        <div className="dealer-reward-wallet-empty">
+                            Reward transactions unavailable.
+                        </div>
+                    ) : transactions.length === 0 ? (
                         <div className="dealer-reward-wallet-empty">
                             No reward transactions found.
                         </div>
@@ -265,7 +222,7 @@ const DealerRewardWallet = () => {
                                 </thead>
 
                                 <tbody>
-                                    {transactions.slice(0, 5).map((transaction) => (
+                                    {(showAllTransactions ? transactions : transactions.slice(0, 5)).map((transaction) => (
                                         <tr key={transaction._id}>
                                             <td>
                                                 {new Date(transaction.createdAt).toLocaleDateString()}
@@ -283,7 +240,7 @@ const DealerRewardWallet = () => {
 
                                             <td>
                                                 <span
-                                                    className={`dealer-reward-wallet-status dealer-reward-wallet-status-${transaction.status.toLowerCase()}`}
+                                                    className={`dealer-reward-wallet-status dealer-reward-wallet-status-${transaction.status?.toLowerCase() || ""}`}
                                                 >
                                                     {transaction.status}
                                                 </span>
@@ -292,6 +249,13 @@ const DealerRewardWallet = () => {
                                     ))}
                                 </tbody>
                             </table>
+                        </div>
+                    )}
+                    {transactions?.length > 5 && (
+                        <div className="dealer-reward-wallet-history-actions">
+                            <button type="button" onClick={() => setShowAllTransactions(!showAllTransactions)}>
+                                {showAllTransactions ? "Show Recent" : "View All Transactions"}
+                            </button>
                         </div>
                     )}
                 </div>

@@ -1,16 +1,21 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Package, Search, ShoppingBag, CheckCircle } from "lucide-react";
+import { ShoppingBag, CheckCircle } from "lucide-react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterShopDashboard.css";
 
-const PRODUCT_API = "https://oneplussparkpaintsserver.onrender.com/api/painter/products";
+const PRODUCT_API = `${API_BASE_URL}/api/painter/products`;
 
 const PainterShopDashboard = () => {
     const navigate = useNavigate();
 
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [enquiries, setEnquiries] = useState([]);
+    const [productError, setProductError] = useState("");
+    const [enquiryError, setEnquiryError] = useState("");
+    const [enquiriesLoading, setEnquiriesLoading] = useState(true);
 
     const fetchProducts = async () => {
         try {
@@ -26,9 +31,12 @@ const PainterShopDashboard = () => {
 
             if (response.data?.success) {
                 setProducts(response.data.products || []);
+            } else {
+                throw new Error(response.data?.message || "Failed to load products");
             }
         } catch (error) {
             console.error("Fetch shop products error:", error);
+            setProductError(error.response?.data?.message || error.message || "Failed to load products");
         } finally {
             setLoading(false);
         }
@@ -36,61 +44,44 @@ const PainterShopDashboard = () => {
 
     useEffect(() => {
         fetchProducts();
+        const fetchEnquiries = async () => {
+            try {
+                const response = await axios.get(`${API_BASE_URL}/api/painter/shop-enquiries`, {
+                    headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+                });
+                if (!response.data?.success) throw new Error(response.data?.message || "Failed to load enquiries");
+                setEnquiries(response.data.enquiries || []);
+            } catch (error) {
+                console.error("Fetch shop enquiries error:", error);
+                setEnquiryError(error.response?.data?.message || error.message || "Failed to load enquiries");
+            } finally {
+                setEnquiriesLoading(false);
+            }
+        };
+        fetchEnquiries();
     }, []);
 
     const productCategories = useMemo(() => {
-        const getCount = (callback) =>
-            products.filter(
-                (product) =>
-                    product.status === "ACTIVE" && callback(product)
-            ).length;
-
-        return [
-            {
-                title: "Interior Paints",
-                count: getCount(
-                    (product) =>
-                        product.category
-                            ?.toLowerCase()
-                            .includes("interior") ||
-                        product.group === "Paints"
-                ),
-            },
-            {
-                title: "Exterior Paints",
-                count: getCount(
-                    (product) =>
-                        product.category
-                            ?.toLowerCase()
-                            .includes("exterior")
-                ),
-            },
-            {
-                title: "Primers",
-                count: getCount(
-                    (product) =>
-                        product.group === "Primers" ||
-                        product.category
-                            ?.toLowerCase()
-                            .includes("primer")
-                ),
-            },
-            {
-                title: "Specialty",
-                count: getCount(
-                    (product) =>
-                        product.group === "Others" &&
-                        !product.category
-                            ?.toLowerCase()
-                            .includes("putty")
-                ),
-            },
-        ];
+        const counts = new Map();
+        products.forEach((product) => {
+            if (product.category) counts.set(product.category, (counts.get(product.category) || 0) + 1);
+        });
+        return Array.from(counts, ([title, count]) => ({ title, count }));
     }, [products]);
 
-    const handleBrowse = () => {
-        navigate("/painter/shop-product-listing");
-    };
+    const monthlyEnquiries = useMemo(() => Array.from({ length: 6 }, (_, index) => {
+        const date = new Date();
+        date.setDate(1);
+        date.setMonth(date.getMonth() - (5 - index));
+        return {
+            label: date.toLocaleDateString("en-IN", { month: "short", year: "2-digit" }),
+            count: enquiries.filter((enquiry) => {
+                const created = new Date(enquiry.createdAt);
+                return created.getMonth() === date.getMonth() && created.getFullYear() === date.getFullYear();
+            }).length,
+        };
+    }), [enquiries]);
+    const maxMonthly = Math.max(1, ...monthlyEnquiries.map((month) => month.count));
 
     return (
         <div className="painter-shop-dashboard-page">
@@ -106,6 +97,9 @@ const PainterShopDashboard = () => {
 
             <section className="painter-shop-products-section">
                 <h2>Explore Products</h2>
+                {loading && <p>Loading products...</p>}
+                {productError && <p role="alert">{productError}</p>}
+                {!loading && !productError && !productCategories.length && <p>No products available.</p>}
 
                 <div className="painter-shop-category-grid">
                     {productCategories.map((category) => (
@@ -131,7 +125,7 @@ const PainterShopDashboard = () => {
 
                             <button
                                 type="button"
-                                onClick={handleBrowse}
+                                onClick={() => navigate("/painter/shop-product-listing", { state: { category: category.title } })}
                             >
                                 Browse
                             </button>
@@ -144,23 +138,17 @@ const PainterShopDashboard = () => {
 
                 <div className="painter-shop-enquiries-card">
                     <h2>My Enquiries</h2>
+                    <button className="painter-shop-history-btn" type="button" onClick={() => navigate("/painter/shop-enquiry-history")}>View enquiry history</button>
+                    {enquiriesLoading && <p>Loading enquiries...</p>}
+                    {enquiryError && <p role="alert">{enquiryError}</p>}
 
-                    <div className="painter-shop-chart">
-                        {["Apr", "May", "Jun", "Jul", "Aug", "Sep"].map(
+                    {!enquiriesLoading && !enquiryError && <div className="painter-shop-chart">
+                        {monthlyEnquiries.map(
                             (month, index) => {
-                                const heights = [
-                                    55,
-                                    105,
-                                    75,
-                                    180,
-                                    120,
-                                    205,
-                                ];
-
                                 return (
                                     <div
                                         className="painter-shop-chart-column"
-                                        key={month}
+                                        key={month.label}
                                     >
                                         <div
                                             className={`painter-shop-chart-bar ${
@@ -169,16 +157,17 @@ const PainterShopDashboard = () => {
                                                     : ""
                                             }`}
                                             style={{
-                                                height: `${heights[index]}px`,
+                                                height: `${month.count ? Math.max(8, month.count / maxMonthly * 205) : 0}px`,
                                             }}
+                                            title={`${month.count} enquiries`}
                                         />
 
-                                        <span>{month}</span>
+                                        <span>{month.count} · {month.label}</span>
                                     </div>
                                 );
                             }
                         )}
-                    </div>
+                    </div>}
                 </div>
 
                 <div className="painter-shop-stats">
@@ -190,8 +179,8 @@ const PainterShopDashboard = () => {
 
                         <div>
                             <span>Open Enquiries</span>
-                            <strong>0</strong>
-                            <small>Enquiry data unavailable</small>
+                            <strong>{enquiriesLoading ? "..." : enquiryError ? "—" : enquiries.filter((item) => item.status === "PENDING" || item.status === "ACCEPTED").length}</strong>
+                            <small>Pending or accepted enquiries</small>
                         </div>
                     </div>
 
@@ -201,9 +190,9 @@ const PainterShopDashboard = () => {
                         </div>
 
                         <div>
-                            <span>Converted Orders</span>
-                            <strong>0</strong>
-                            <small>Order data unavailable</small>
+                            <span>Converted Enquiries</span>
+                            <strong>{enquiriesLoading ? "..." : enquiryError ? "—" : enquiries.filter((item) => item.status === "CONVERTED_TO_ORDER").length}</strong>
+                            <small>Enquiries marked as converted</small>
                         </div>
                     </div>
 

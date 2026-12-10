@@ -37,6 +37,7 @@
 /* CART CARD */
 
 .painter-shop-cart-card {
+    min-width: 0;
     min-height: 575px;
     padding: 25px 27px;
     box-sizing: border-box;
@@ -58,11 +59,13 @@
 .painter-shop-cart-table {
     width: 100%;
     margin-top: 82px;
+    overflow-x: auto;
 }
 
 .painter-shop-cart-table-header,
 .painter-shop-cart-table-row {
     display: grid;
+    min-width: 520px;
     grid-template-columns: 2.1fr 0.75fr 1fr 1fr;
     align-items: center;
     column-gap: 20px;
@@ -92,6 +95,23 @@
     font-weight: 500;
 }
 
+.painter-shop-cart-remove-btn {
+    display: block;
+    margin: 5px 0;
+    padding: 3px 0;
+    border: 0;
+    background: transparent;
+    color: #b42318;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.painter-shop-cart-remove-btn:hover {
+    color: #8f1b13;
+    text-decoration: underline;
+}
+
 .painter-shop-cart-quantity input {
     width: 55px;
     height: 32px;
@@ -117,6 +137,7 @@
 /* ORDER SUMMARY */
 
 .painter-shop-order-summary {
+    min-width: 0;
     min-height: 575px;
     padding: 25px 31px;
     box-sizing: border-box;
@@ -193,6 +214,31 @@
     border-color: #e9660d;
 }
 
+.painter-shop-cart-continue-btn {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 12px;
+    padding: 10px 16px;
+    border: 1px solid #f28c28;
+    border-radius: 9px;
+    background: #fff7ed;
+    color: #b94d06;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.painter-shop-cart-continue-btn:hover {
+    background: #ffedd5;
+    border-color: #df7817;
+}
+
+.painter-shop-cart-page button:focus-visible {
+    outline: 2px solid #ff7417;
+    outline-offset: 2px;
+}
+
 /* EMPTY CART */
 
 .painter-shop-cart-empty {
@@ -265,7 +311,7 @@
     }
 
     .painter-shop-cart-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .painter-shop-cart-card,

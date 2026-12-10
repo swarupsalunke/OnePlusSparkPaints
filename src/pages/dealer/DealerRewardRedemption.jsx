@@ -24,10 +24,8 @@ const DealerRewardRedemption = () => {
   const fetchWallet = async () => {
     try {
       const token = localStorage.getItem("token");
-      const user = JSON.parse(localStorage.getItem("user"));
-
       const response = await fetch(
-        `${API_BASE_URL}/api/rewards/wallet/${user?._id || user?.id}`,
+        `${API_BASE_URL}/api/dealer/reward-wallet`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -55,7 +53,7 @@ const DealerRewardRedemption = () => {
     setMessage("");
     setError("");
 
-    if (!amount || Number(amount) <= 0) {
+    if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
       setError(
         rewardType === "POINTS"
           ? "Please enter valid reward points."
@@ -155,7 +153,7 @@ const DealerRewardRedemption = () => {
         <div className="dealer-reward-redemption-loading">
           Loading wallet...
         </div>
-      ) : (
+      ) : wallet ? (
         <>
           <div className="dealer-reward-redemption-balance-grid">
             <div className="dealer-reward-redemption-balance-card">
@@ -225,7 +223,8 @@ const DealerRewardRedemption = () => {
 
                 <input
                   type="number"
-                  min="1"
+                  min="0.01"
+                  step="any"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder={
@@ -267,7 +266,7 @@ const DealerRewardRedemption = () => {
             </form>
           </div>
         </>
-      )}
+      ) : null}
     </div>
   );
 };

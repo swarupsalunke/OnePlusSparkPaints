@@ -66,7 +66,7 @@
    PRODUCT GRID
 ========================================= */
 
-.painter-shop-product-grid {
+.painter-quick-shop-product-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 22px;
@@ -76,7 +76,7 @@
    PRODUCT CARD
 ========================================= */
 
-.painter-shop-product-card {
+.painter-quick-shop-product-card {
     min-width: 0;
     background: #ffffff;
     border: 1px solid #dfe5ec;
@@ -85,7 +85,7 @@
     transition: box-shadow 0.2s ease, transform 0.2s ease;
 }
 
-.painter-shop-product-card:hover {
+.painter-quick-shop-product-card:hover {
     transform: translateY(-2px);
     box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
 }
@@ -94,7 +94,7 @@
    PRODUCT IMAGE
 ========================================= */
 
-.painter-shop-product-image {
+.painter-quick-shop-product-image {
     width: 100%;
     height: 185px;
     display: flex;
@@ -105,7 +105,7 @@
     overflow: hidden;
 }
 
-.painter-shop-product-image img {
+.painter-quick-shop-product-image img {
     width: 100%;
     height: 100%;
     object-fit: contain;
@@ -113,7 +113,7 @@
     box-sizing: border-box;
 }
 
-.painter-shop-product-image span {
+.painter-quick-shop-product-image span {
     font-size: 14px;
     color: #94a3b8;
 }
@@ -141,7 +141,7 @@
     color: #64748b;
 }
 
-.painter-shop-product-actions {
+.painter-quick-shop-product-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px;
@@ -151,7 +151,7 @@
    BUTTONS
 ========================================= */
 
-.painter-shop-view-btn,
+.painter-quick-shop-view-btn,
 .painter-shop-enquire-btn {
     min-height: 42px;
     padding: 0 12px;
@@ -167,13 +167,13 @@
     box-sizing: border-box;
 }
 
-.painter-shop-view-btn {
+.painter-quick-shop-view-btn {
     border: 1px solid #d7dee8;
     background: #ffffff;
     color: #172554;
 }
 
-.painter-shop-view-btn:hover {
+.painter-quick-shop-view-btn:hover {
     background: #f8fafc;
     border-color: #cbd5e1;
 }
@@ -505,12 +505,17 @@
     cursor: not-allowed;
 }
 
+.painter-quick-shop button:focus-visible {
+    outline: 2px solid #ff7100;
+    outline-offset: 2px;
+}
+
 /* =========================================
    TABLET
 ========================================= */
 
 @media (max-width: 1200px) {
-    .painter-shop-product-grid {
+    .painter-quick-shop-product-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
@@ -525,7 +530,7 @@
         padding-top: 88px;
     }
 
-    .painter-shop-product-grid {
+    .painter-quick-shop-product-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
@@ -562,12 +567,12 @@
         border-radius: 10px;
     }
 
-    .painter-shop-product-grid {
+    .painter-quick-shop-product-grid {
         grid-template-columns: 1fr;
         gap: 16px;
     }
 
-    .painter-shop-product-image {
+    .painter-quick-shop-product-image {
         height: 190px;
     }
 
@@ -575,7 +580,7 @@
         padding: 14px;
     }
 
-    .painter-shop-product-actions {
+    .painter-quick-shop-product-actions {
         gap: 8px;
     }
 
@@ -624,11 +629,11 @@
 ========================================= */
 
 @media (max-width: 380px) {
-    .painter-shop-product-actions {
+    .painter-quick-shop-product-actions {
         grid-template-columns: 1fr;
     }
 
-    .painter-shop-view-btn,
+    .painter-quick-shop-view-btn,
     .painter-shop-enquire-btn {
         width: 100%;
     }

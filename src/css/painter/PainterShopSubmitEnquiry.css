@@ -124,8 +124,25 @@
 /* Readonly Selected Products */
 
 .painter-shop-submit-enquiry-field input[readonly] {
-    background: #ffffff;
+    background: #f8fafc;
     cursor: default;
+}
+
+.painter-shop-edit-cart-btn {
+    margin-top: 9px;
+    padding: 7px 12px;
+    border: 1px solid #ffd1ab;
+    border-radius: 7px;
+    background: #fff7ed;
+    color: #b94d06;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.painter-shop-edit-cart-btn:hover {
+    border-color: #f28c28;
+    background: #ffedd5;
 }
 
 /* =========================================
@@ -165,13 +182,23 @@
         transform 0.1s ease;
 }
 
-.painter-shop-submit-enquiry-btn:hover {
+.painter-shop-submit-enquiry-btn:hover:not(:disabled) {
     background: #df7817;
     border-color: #df7817;
 }
 
 .painter-shop-submit-enquiry-btn:active {
     transform: translateY(1px);
+}
+
+.painter-shop-submit-enquiry-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.painter-shop-submit-enquiry-page button:focus-visible {
+    outline: 2px solid #f28c28;
+    outline-offset: 2px;
 }
 
 /* =========================================

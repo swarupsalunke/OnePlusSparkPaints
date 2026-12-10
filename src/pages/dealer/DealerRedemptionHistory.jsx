@@ -10,6 +10,7 @@ const DealerRedemptionHistory = () => {
 
   const [redemptions, setRedemptions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     fetchRedemptionHistory();
@@ -17,6 +18,8 @@ const DealerRedemptionHistory = () => {
 
   const fetchRedemptionHistory = async () => {
     try {
+      setLoading(true);
+      setError("");
       const token = localStorage.getItem("token");
 
       const response = await fetch(
@@ -30,11 +33,13 @@ const DealerRedemptionHistory = () => {
 
       const data = await response.json();
 
-      if (response.ok && data.success) {
-        setRedemptions(data.redemptions || []);
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to fetch redemption history");
       }
+      setRedemptions(data.redemptions || []);
     } catch (error) {
       console.error("Redemption history error:", error);
+      setError(error.message || "Failed to load redemption history");
     } finally {
       setLoading(false);
     }
@@ -66,6 +71,10 @@ const DealerRedemptionHistory = () => {
         {loading ? (
           <div className="dealer-redemption-history-loading">
             Loading redemption history...
+          </div>
+        ) : error ? (
+          <div className="dealer-redemption-history-empty" role="alert">
+            {error} <button type="button" onClick={fetchRedemptionHistory}>Try Again</button>
           </div>
         ) : redemptions.length === 0 ? (
           <div className="dealer-redemption-history-empty">

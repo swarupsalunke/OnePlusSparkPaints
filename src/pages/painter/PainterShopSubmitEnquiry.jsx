@@ -2,35 +2,22 @@ import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
+import { readPainterShopCart, writePainterShopCart } from "../../utils/painterShopCart";
 import "../../css/painter/PainterShopSubmitEnquiry.css";
 
 const PainterShopSubmitEnquiry = () => {
     const location = useLocation();
     const navigate = useNavigate();
 
-    const [cartItems, setCartItems] = useState([]);
-    const [quantity, setQuantity] = useState(1);
-    const [dealer, setDealer] = useState("");
+    const [cartItems] = useState(readPainterShopCart);
+    const [dealer, setDealer] = useState(location.state?.dealer || "");
     const [dealers, setDealers] = useState([]);
-    const [remarks, setRemarks] = useState("");
+    const [remarks, setRemarks] = useState(location.state?.remarks || "");
     const [loadingDealers, setLoadingDealers] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
-    useEffect(() => {
-        const items = location.state?.cartItems || [];
-
-        setCartItems(items);
-
-        if (items.length > 0) {
-            const totalQuantity = items.reduce(
-                (total, item) =>
-                    total + (Number(item.quantity) || 0),
-                0
-            );
-
-            setQuantity(totalQuantity);
-        }
-    }, [location.state]);
+    const quantity = cartItems.reduce((total, item) => total + Number(item.quantity || 0), 0);
 
     useEffect(() => {
         const fetchDealers = async () => {
@@ -40,7 +27,7 @@ const PainterShopSubmitEnquiry = () => {
                 const token = localStorage.getItem("token");
 
                 const response = await axios.get(
-                    "https://oneplussparkpaintsserver.onrender.com/api/painter/dealers",
+                    `${API_BASE_URL}/api/painter/dealers`,
                     {
                         headers: {
                             Authorization: `Bearer ${token}`,
@@ -50,12 +37,14 @@ const PainterShopSubmitEnquiry = () => {
 
                 if (response.data.success) {
                     setDealers(response.data.dealers || []);
+                } else {
+                    throw new Error(response.data.message || "Failed to load dealers");
                 }
             } catch (error) {
                 console.error("Dealers fetch error:", error);
 
                 toast.error(
-                    error.response?.data?.message ||
+                    error.response?.data?.message || error.message ||
                     "Failed to load dealers"
                 );
             } finally {
@@ -70,10 +59,16 @@ const PainterShopSubmitEnquiry = () => {
         e.preventDefault();
 
         if (!dealer) {
+            toast.error("Please select a dealer.");
             return;
         }
 
         if (!cartItems.length) {
+            toast.error("Please add products to the cart first.");
+            return;
+        }
+        if (cartItems.some((item) => !item.product?._id || !Number.isSafeInteger(Number(item.quantity)) || Number(item.quantity) < 1)) {
+            toast.error("Please check your cart and product quantities.");
             return;
         }
 
@@ -91,7 +86,7 @@ const PainterShopSubmitEnquiry = () => {
             }));
 
             const response = await axios.post(
-                "https://oneplussparkpaintsserver.onrender.com/api/painter/shop-enquiries",
+                `${API_BASE_URL}/api/painter/shop-enquiries`,
                 {
                     products,
                     preferredDealer: dealer,
@@ -110,7 +105,14 @@ const PainterShopSubmitEnquiry = () => {
                     "Shop enquiry submitted successfully"
                 );
 
-                navigate("/painter/shop");
+                try {
+                    writePainterShopCart([]);
+                } catch {
+                    toast.error("Enquiry submitted, but the cart could not be cleared.");
+                }
+                navigate("/painter/shop-enquiry-history", { replace: true });
+            } else {
+                toast.error(response.data.message || "Failed to submit shop enquiry");
             }
         } catch (error) {
             console.error(
@@ -179,12 +181,11 @@ const PainterShopSubmitEnquiry = () => {
                                 type="number"
                                 min="1"
                                 value={quantity}
-                                onChange={(e) =>
-                                    setQuantity(
-                                        e.target.value
-                                    )
-                                }
+                                readOnly
                             />
+                            <button className="painter-shop-edit-cart-btn" type="button" onClick={() => navigate("/painter/shop-cart", { state: { remarks, dealer } })}>
+                                Edit cart
+                            </button>
 
                         </div>
 
@@ -207,7 +208,7 @@ const PainterShopSubmitEnquiry = () => {
                                 <option value="">
                                     {loadingDealers
                                         ? "Loading dealers..."
-                                        : "Select dealer"}
+                                        : dealers.length ? "Select dealer" : "No dealers available"}
                                 </option>
 
                                 {dealers.map((dealer) => (
@@ -248,7 +249,7 @@ const PainterShopSubmitEnquiry = () => {
                     <button
                         type="submit"
                         className="painter-shop-submit-enquiry-btn"
-                        disabled={submitting}
+                        disabled={submitting || loadingDealers || !cartItems.length || !dealers.length}
                     >
                         {submitting
                             ? "Submitting..."

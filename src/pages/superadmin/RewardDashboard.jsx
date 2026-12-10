@@ -97,7 +97,9 @@ const RewardDashboard = () => {
             setLoading(true);
             setDashboardError("");
 
-            const response = await axios.get(`${API_BASE_URL}/api/rewards/dashboard`);
+            const response = await axios.get(`${API_BASE_URL}/api/rewards/dashboard`, {
+                headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+            });
 
             if (!response.data?.success) {
                 throw new Error(response.data?.message || "Failed to fetch reward dashboard");
@@ -1947,6 +1949,8 @@ const RewardDashboard = () => {
                                         description: e.target.description.value,
                                         status: e.target.status.value,
                                         reference: e.target.reference.value,
+                                    }, {
+                                        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
                                     });
 
                                     if (!response.data?.success) {
@@ -2072,6 +2076,8 @@ const RewardDashboard = () => {
                                         description: e.target.description.value,
                                         status: e.target.status.value,
                                         reference: e.target.reference.value,
+                                    }, {
+                                        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
                                     });
 
                                     if (!response.data?.success) {

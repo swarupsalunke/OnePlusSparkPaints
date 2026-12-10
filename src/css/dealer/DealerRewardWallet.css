@@ -81,6 +81,24 @@
   border-color: #d8660f;
 }
 
+.dealer-reward-wallet-redeem-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.dealer-reward-wallet-history-actions {
+  margin-top: 16px;
+}
+
+.dealer-reward-wallet-history-actions button {
+  border: 1px solid #e8751a;
+  border-radius: 8px;
+  padding: 10px 16px;
+  background: #fff;
+  color: #a64b00;
+  cursor: pointer;
+}
+
 .dealer-reward-wallet-error {
   width: 100%;
   padding: 12px 15px;

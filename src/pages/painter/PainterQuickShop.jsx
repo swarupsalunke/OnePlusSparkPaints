@@ -3,9 +3,12 @@ import { Eye, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { getMediaUrl } from "../../utils/mediaUrl";
 import { API_BASE_URL } from "../../config/api";
+import { useNavigate } from "react-router-dom";
+import { readPainterShopCart, writePainterShopCart } from "../../utils/painterShopCart";
 import "../../css/painter/PainterQuickShop.css";
 
 const PainterQuickShop = () => {
+    const navigate = useNavigate();
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(false);
 
@@ -17,7 +20,6 @@ const PainterQuickShop = () => {
 
     const [quantity, setQuantity] = useState(1);
     const [message, setMessage] = useState("");
-    const [enquiryLoading, setEnquiryLoading] = useState(false);
 
     const API_URL = `${API_BASE_URL}/api`;
 
@@ -68,7 +70,7 @@ const PainterQuickShop = () => {
         setShowEnquiryModal(true);
     };
 
-    const handleSubmitEnquiry = async (e) => {
+    const handleSubmitEnquiry = (e) => {
         e.preventDefault();
 
         if (!enquiryProduct?._id) {
@@ -77,45 +79,18 @@ const PainterQuickShop = () => {
         }
 
         const requestedQuantity = Number(quantity);
-        if (!Number.isInteger(requestedQuantity) || requestedQuantity < 1) {
+        if (!Number.isSafeInteger(requestedQuantity) || requestedQuantity < 1) {
             toast.error("Please enter a valid quantity.");
             return;
         }
 
         try {
-            setEnquiryLoading(true);
-
-            const token = localStorage.getItem("token");
-
-            const response = await fetch(`${API_URL}/painter/enquiries`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({
-                    product: enquiryProduct._id,
-                    quantity: requestedQuantity,
-                    message,
-                }),
-            });
-
-            const data = await response.json();
-
-            if (response.ok && data.success) {
-                toast.success("Product enquiry submitted successfully.");
-                setQuantity(1);
-                setMessage("");
-                setShowEnquiryModal(false);
-                setEnquiryProduct(null);
-            } else {
-                toast.error(data.message || "Failed to submit product enquiry.");
-            }
+            const items = readPainterShopCart().filter((item) => item.product?._id !== enquiryProduct._id);
+            writePainterShopCart([...items, { product: enquiryProduct, quantity: requestedQuantity }]);
+            navigate("/painter/shop-submit-enquiry", { state: { remarks: message } });
         } catch (error) {
-            console.error("Enquiry error:", error);
-            toast.error("Unable to connect to server.");
-        } finally {
-            setEnquiryLoading(false);
+            console.error("Save enquiry cart error:", error);
+            toast.error("Could not save cart. Please try again.");
         }
     };
 
@@ -138,13 +113,13 @@ const PainterQuickShop = () => {
                         No products available.
                     </div>
                 ) : (
-                    <div className="painter-shop-product-grid">
+                    <div className="painter-quick-shop-product-grid">
                         {products.map((product) => (
                             <div
-                                className="painter-shop-product-card"
+                                className="painter-quick-shop-product-card"
                                 key={product._id}
                             >
-                                <div className="painter-shop-product-image">
+                                <div className="painter-quick-shop-product-image">
                                     {product.image ? (
                                         <img
                                             src={getMediaUrl(product.image)}
@@ -163,10 +138,10 @@ const PainterQuickShop = () => {
                                         {Number(product.mrp || product.price || 0).toLocaleString()}
                                     </p>
 
-                                    <div className="painter-shop-product-actions">
+                                    <div className="painter-quick-shop-product-actions">
                                         <button
                                             type="button"
-                                            className="painter-shop-view-btn"
+                                            className="painter-quick-shop-view-btn"
                                             onClick={() => handleViewProduct(product)}
                                         >
                                             <Eye size={15} />
@@ -363,11 +338,8 @@ const PainterQuickShop = () => {
                             <button
                                 type="submit"
                                 className="painter-submit-enquiry-btn"
-                                disabled={enquiryLoading}
                             >
-                                {enquiryLoading
-                                    ? "Submitting..."
-                                    : "Submit Enquiry"}
+                                Continue to select dealer
                             </button>
                         </form>
                     </div>

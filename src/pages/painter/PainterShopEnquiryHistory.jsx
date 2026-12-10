@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterShopEnquiryHistory.css";
 
 const PainterShopEnquiryHistory = () => {
@@ -8,6 +9,7 @@ const PainterShopEnquiryHistory = () => {
 
     const [enquiries, setEnquiries] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
     useEffect(() => {
         const fetchEnquiries = async () => {
@@ -17,7 +19,7 @@ const PainterShopEnquiryHistory = () => {
                 const token = localStorage.getItem("token");
 
                 const response = await axios.get(
-                    "https://oneplussparkpaintsserver.onrender.com/api/painter/shop-enquiries",
+                    `${API_BASE_URL}/api/painter/shop-enquiries`,
                     {
                         headers: {
                             Authorization: `Bearer ${token}`,
@@ -27,12 +29,15 @@ const PainterShopEnquiryHistory = () => {
 
                 if (response.data.success) {
                     setEnquiries(response.data.enquiries || []);
+                } else {
+                    throw new Error(response.data.message || "Failed to load enquiries");
                 }
             } catch (error) {
                 console.error(
                     "Enquiry history fetch error:",
                     error
                 );
+                setError(error.response?.data?.message || error.message || "Failed to load enquiries");
             } finally {
                 setLoading(false);
             }
@@ -109,6 +114,8 @@ const PainterShopEnquiryHistory = () => {
                     <div className="painter-shop-enquiry-history-loading">
                         Loading enquiries...
                     </div>
+                ) : error ? (
+                    <div role="alert" className="painter-shop-enquiry-history-empty">{error}</div>
                 ) : enquiries.length === 0 ? (
                     <div className="painter-shop-enquiry-history-empty">
                         No enquiries found.
@@ -138,9 +145,9 @@ const PainterShopEnquiryHistory = () => {
                                         className="painter-shop-enquiry-history-clickable-row"
                                     >
                                         <td>
-                                            {getEnquiryId(
+                                            <button className="painter-shop-enquiry-id-btn" type="button" onClick={() => handleEnquiryClick(enquiry._id)}>{getEnquiryId(
                                                 enquiry._id
-                                            )}
+                                            )}</button>
                                         </td>
 
                                         <td>

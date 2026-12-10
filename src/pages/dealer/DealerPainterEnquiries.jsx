@@ -8,12 +8,14 @@ const API_BASE_URL =
 const DealerPainterEnquiries = () => {
   const [enquiries, setEnquiries] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [selectedEnquiry, setSelectedEnquiry] = useState(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const fetchEnquiries = async () => {
     try {
       setLoading(true);
+      setError("");
 
       const token = localStorage.getItem("token");
 
@@ -38,6 +40,7 @@ const DealerPainterEnquiries = () => {
     } catch (error) {
       console.error("Fetch painter enquiries error:", error);
       setEnquiries([]);
+      setError(error.message || "Failed to fetch enquiries");
     } finally {
       setLoading(false);
     }
@@ -149,6 +152,8 @@ const DealerPainterEnquiries = () => {
         <div className="dealer-painter-enquiries-empty">
           <p>Loading enquiries...</p>
         </div>
+      ) : error ? (
+        <div role="alert" className="dealer-painter-enquiries-empty">{error}</div>
       ) : enquiries.length === 0 ? (
         <div className="dealer-painter-enquiries-empty">
           <UserRound size={42} />

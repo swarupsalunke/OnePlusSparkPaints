@@ -123,8 +123,26 @@
     box-sizing: border-box;
 }
 
+.painter-shop-history-btn {
+    margin-top: 14px;
+    padding: 9px 14px;
+    border: 1px solid #ffd1ab;
+    border-radius: 8px;
+    background: #fff7ed;
+    color: #b94d06;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.painter-shop-history-btn:hover {
+    background: #ffedd5;
+    border-color: #ff7414;
+}
+
 .painter-shop-chart {
-    height: 215px;
+    height: 245px;
     margin-top: 15px;
     padding: 10px 10px 0;
     display: flex;
@@ -146,7 +164,7 @@
 .painter-shop-chart-bar {
     width: 48px;
     max-width: 100%;
-    min-height: 30px;
+    min-height: 0;
     border-radius: 6px 6px 3px 3px;
     background: #e8edf3;
 }

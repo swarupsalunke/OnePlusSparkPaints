@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { getMediaUrl } from "../../utils/mediaUrl";
 import axios from "axios";
 import {
@@ -12,10 +12,7 @@ import {
 import { useNavigate, useParams } from "react-router-dom";
 import "../../css/dealer/DealerOrderDetails.css";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "https://oneplussparkpaintsserver.onrender.com";
-
-const SERVER_URL = API_BASE_URL;
+const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const DealerOrderDetails = () => {
   const { id } = useParams();
@@ -27,7 +24,7 @@ const DealerOrderDetails = () => {
   const [trackingOpen, setTrackingOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
-  const fetchOrder = async () => {
+  const fetchOrder = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -43,21 +40,22 @@ const DealerOrderDetails = () => {
         }
       );
 
+      if (!response.data.order) throw new Error("Order details were missing from the response");
       setOrder(response.data.order);
     } catch (error) {
       console.error("Fetch order details error:", error);
 
       setError(
-        error.response?.data?.message || "Failed to load order details"
+        error.response?.data?.message || error.message || "Failed to load order details"
       );
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     fetchOrder();
-  }, [id]);
+  }, [fetchOrder]);
 
   const formatDate = (date) => {
     if (!date) return "-";
@@ -145,7 +143,7 @@ const DealerOrderDetails = () => {
     );
   }
 
-  if (error && !order) {
+  if (!order) {
     return (
       <div className="dealer-order-details-page">
         <button
@@ -158,7 +156,7 @@ const DealerOrderDetails = () => {
         </button>
 
         <div className="dealer-order-details-message dealer-order-details-error">
-          {error}
+          {error || "Order details not found"}
         </div>
       </div>
     );
@@ -191,8 +189,7 @@ const DealerOrderDetails = () => {
             Track Order
           </button>
 
-          {order.status !== "Cancelled" &&
-            order.status !== "Delivered" && (
+          {!["Cancelled", "Dispatched", "Delivered"].includes(order.status) && (
               <button
                 type="button"
                 className="dealer-order-cancel-btn"
@@ -209,6 +206,7 @@ const DealerOrderDetails = () => {
       {error && (
         <div className="dealer-order-details-inline-error">
           {error}
+          <button type="button" onClick={fetchOrder}>Refresh Order</button>
         </div>
       )}
 
@@ -225,7 +223,7 @@ const DealerOrderDetails = () => {
 
         <div>
           <span>Total Items</span>
-          <strong>{order.items?.length || 0}</strong>
+          <strong>{order.items?.reduce((total, item) => total + Number(item.quantity || 0), 0) || 0}</strong>
         </div>
 
         <div>
@@ -352,6 +350,9 @@ const DealerOrderDetails = () => {
         >
           <div
             className="dealer-order-tracking-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Order Tracking"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="dealer-order-tracking-header">
@@ -362,6 +363,7 @@ const DealerOrderDetails = () => {
 
               <button
                 type="button"
+                aria-label="Close tracking"
                 onClick={() => setTrackingOpen(false)}
               >
                 ×
@@ -391,6 +393,7 @@ const DealerOrderDetails = () => {
                 trackingSteps.map((step, index) => {
                   const stepDate = getTrackingDate(step);
                   const isCompleted = Boolean(stepDate);
+                  const isSkipped = !isCompleted && index < trackingSteps.indexOf(order.status);
 
                   return (
                     <div
@@ -413,7 +416,7 @@ const DealerOrderDetails = () => {
                         <span>
                           {stepDate
                             ? formatDateTime(stepDate)
-                            : "Pending"}
+                            : isSkipped ? "Skipped" : "Pending"}
                         </span>
                       </div>
                     </div>

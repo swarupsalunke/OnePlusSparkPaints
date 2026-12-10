@@ -125,19 +125,19 @@ const PainterVoiceDashboard = () => {
                 break;
 
             case "PRODUCT":
-                navigate("/painter/voice-of-painter/submit-feedback");
+                navigate("/painter/voice-of-painter/submit-feedback?type=PRODUCT_FEEDBACK");
                 break;
 
             case "SUGGESTION":
-                navigate("/painter/voice-of-painter/submit-feedback");
+                navigate("/painter/voice-of-painter/submit-feedback?type=SUGGESTION");
                 break;
 
             case "COMPLAINT":
-                navigate("/painter/complaints");
+                navigate("/painter/voice-of-painter/submit-feedback?type=COMPLAINT");
                 break;
 
             case "SERVICE":
-                navigate("/painter/voice-of-painter/submit-feedback");
+                navigate("/painter/voice-of-painter/submit-feedback?type=SERVICE_FEEDBACK");
                 break;
 
             default:

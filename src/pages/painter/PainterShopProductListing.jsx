@@ -1,21 +1,25 @@
 import React, { useEffect, useState } from "react";
 import { getMediaUrl } from "../../utils/mediaUrl";
 import { Search, Package, Check } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
+import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
+import { readPainterShopCart, writePainterShopCart } from "../../utils/painterShopCart";
 import "../../css/painter/PainterShopProductListing.css";
 
-const PRODUCT_API = "https://oneplussparkpaintsserver.onrender.com/api/painter/products";
-const SERVER_URL = "https://oneplussparkpaintsserver.onrender.com";
+const PRODUCT_API = `${API_BASE_URL}/api/painter/products`;
 
 const PainterShopProductListing = () => {
     const navigate = useNavigate();
+    const location = useLocation();
 
     const [products, setProducts] = useState([]);
     const [search, setSearch] = useState("");
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
-    const [selectedProducts, setSelectedProducts] = useState([]);
+    const [selectedProducts, setSelectedProducts] = useState(readPainterShopCart);
 
     const fetchProducts = async () => {
         try {
@@ -31,9 +35,12 @@ const PainterShopProductListing = () => {
 
             if (response.data?.success) {
                 setProducts(response.data.products || []);
+            } else {
+                throw new Error(response.data?.message || "Failed to load products");
             }
         } catch (error) {
             console.error("Fetch shop products error:", error);
+            setError(error.response?.data?.message || error.message || "Failed to load products");
         } finally {
             setLoading(false);
         }
@@ -45,6 +52,9 @@ const PainterShopProductListing = () => {
 
     const filteredProducts = products.filter((product) => {
         const searchValue = search.toLowerCase().trim();
+        const category = location.state?.category;
+
+        if (category && product.category !== category) return false;
 
         if (!searchValue) {
             return true;
@@ -71,25 +81,20 @@ const PainterShopProductListing = () => {
     };
 
     const handleAdd = (product) => {
-        setSelectedProducts((previousProducts) => {
-            const alreadySelected = previousProducts.some(
+            const alreadySelected = selectedProducts.some(
                 (item) => item.product?._id === product._id
             );
-
-            if (alreadySelected) {
-                return previousProducts.filter(
+            const nextProducts = alreadySelected
+                ? selectedProducts.filter(
                     (item) => item.product?._id !== product._id
-                );
+                )
+                : [...selectedProducts, { product, quantity: 1 }];
+            try {
+                writePainterShopCart(nextProducts);
+                setSelectedProducts(nextProducts);
+            } catch {
+                toast.error("Could not save cart. Please try again.");
             }
-
-            return [
-                ...previousProducts,
-                {
-                    product,
-                    quantity: 1,
-                },
-            ];
-        });
     };
 
     const handleGoToCart = () => {
@@ -124,7 +129,12 @@ const PainterShopProductListing = () => {
             </div>
 
             <div className="painter-shop-product-listing-top">
-                <h2>Products</h2>
+                <h2>{location.state?.category || "Products"}</h2>
+                {location.state?.category && (
+                    <button className="painter-shop-show-all-btn" type="button" onClick={() => navigate("/painter/shop-product-listing", { replace: true })}>
+                        Show all products
+                    </button>
+                )}
 
                 <div className="painter-shop-product-search">
                     <Search size={15} />
@@ -144,6 +154,8 @@ const PainterShopProductListing = () => {
                 <div className="painter-shop-product-listing-message">
                     Loading products...
                 </div>
+            ) : error ? (
+                <div role="alert" className="painter-shop-product-listing-message">{error}</div>
             ) : filteredProducts.length === 0 ? (
                 <div className="painter-shop-product-listing-message">
                     No products found.

@@ -1,10 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { getMediaUrl } from "../../utils/mediaUrl";
 import { useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
+import { toast } from "sonner";
+import { API_BASE_URL } from "../../config/api";
+import { readPainterShopCart, writePainterShopCart } from "../../utils/painterShopCart";
 import "../../css/painter/PainterShopProductDetails.css";
 
-const PRODUCT_API = "https://oneplussparkpaintsserver.onrender.com/api/painter/products";
+const PRODUCT_API = `${API_BASE_URL}/api/painter/products`;
 
 const PainterShopProductDetails = () => {
     const { id } = useParams();
@@ -12,13 +15,16 @@ const PainterShopProductDetails = () => {
 
     const [product, setProduct] = useState(null);
     const [quantity, setQuantity] = useState(1);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(Boolean(id));
+    const [error, setError] = useState("");
 
-    const fetchProduct = async () => {
+    const fetchProduct = useCallback(async () => {
         if (!id) return;
 
         try {
             setLoading(true);
+            setError("");
+            setProduct(null);
 
             const token = localStorage.getItem("token");
 
@@ -35,6 +41,7 @@ const PainterShopProductDetails = () => {
                 setProduct(response.data.product);
             } else {
                 setProduct(null);
+                setError(response.data?.message || "Failed to load product details");
             }
         } catch (error) {
             console.error(
@@ -43,19 +50,20 @@ const PainterShopProductDetails = () => {
             );
 
             setProduct(null);
+            setError(error.response?.data?.message || "Failed to load product details");
         } finally {
             setLoading(false);
         }
-    };
+    }, [id]);
 
     useEffect(() => {
         fetchProduct();
-    }, [id]);
+    }, [fetchProduct]);
 
     const handleQuantityChange = (value) => {
         const newQuantity = Number(value);
 
-        if (newQuantity >= 1) {
+        if (Number.isSafeInteger(newQuantity) && newQuantity >= 1) {
             setQuantity(newQuantity);
         } else if (value === "") {
             setQuantity("");
@@ -63,14 +71,17 @@ const PainterShopProductDetails = () => {
     };
 
     const handleAddToCart = () => {
-        if (!product || !quantity) return;
-
-        navigate("/painter/shop-cart", {
-            state: {
-                product,
-                quantity,
-            },
-        });
+        if (!product || !Number.isSafeInteger(quantity) || quantity < 1) {
+            toast.error("Please enter a valid quantity.");
+            return;
+        }
+        const items = readPainterShopCart().filter((item) => item.product?._id !== product._id);
+        try {
+            writePainterShopCart([...items, { product, quantity }]);
+            navigate("/painter/shop-cart");
+        } catch {
+            toast.error("Could not save cart. Please try again.");
+        }
     };
 
     /* SIDEBAR SE DIRECT PAGE OPEN */
@@ -128,7 +139,7 @@ const PainterShopProductDetails = () => {
         return (
             <div className="painter-shop-product-details-page">
                 <div className="painter-shop-product-details-message-card">
-                    <h2>Product not found</h2>
+                    <h2>{error || "Product not found"}</h2>
 
                     <p>
                         The selected product could not be found.
@@ -185,7 +196,7 @@ const PainterShopProductDetails = () => {
                     <h2>{product.productName}</h2>
 
                     <p className="painter-shop-product-description">
-                        Premium interior finish • Multiple shades
+                        {product.description || "No description available."}
                     </p>
 
                     {/* PRODUCT FIELDS */}

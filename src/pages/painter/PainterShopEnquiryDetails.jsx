@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
+import { API_BASE_URL } from "../../config/api";
 import "../../css/painter/PainterShopEnquiryDetails.css";
 
 const PainterShopEnquiryDetails = () => {
     const { id } = useParams();
+    const navigate = useNavigate();
 
     const [enquiry, setEnquiry] = useState(null);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(Boolean(id));
+    const [error, setError] = useState("");
 
     useEffect(() => {
         const fetchEnquiryDetails = async () => {
@@ -19,11 +22,13 @@ const PainterShopEnquiryDetails = () => {
 
             try {
                 setLoading(true);
+                setError("");
+                setEnquiry(null);
 
                 const token = localStorage.getItem("token");
 
                 const response = await axios.get(
-                    `https://oneplussparkpaintsserver.onrender.com/api/painter/shop-enquiries/${id}`,
+                    `${API_BASE_URL}/api/painter/shop-enquiries/${id}`,
                     {
                         headers: {
                             Authorization: `Bearer ${token}`,
@@ -33,6 +38,8 @@ const PainterShopEnquiryDetails = () => {
 
                 if (response.data.success) {
                     setEnquiry(response.data.enquiry);
+                } else {
+                    throw new Error(response.data.message || "Failed to load enquiry");
                 }
             } catch (error) {
                 console.error(
@@ -41,6 +48,7 @@ const PainterShopEnquiryDetails = () => {
                 );
 
                 setEnquiry(null);
+                setError(error.response?.data?.message || error.message || "Failed to load enquiry");
             } finally {
                 setLoading(false);
             }
@@ -110,6 +118,7 @@ const PainterShopEnquiryDetails = () => {
                             Please select an enquiry from Enquiry
                             History to view its details.
                         </p>
+                        <button className="painter-shop-enquiry-history-btn" type="button" onClick={() => navigate("/painter/shop-enquiry-history")}>View enquiry history</button>
                     </div>
                 </div>
 
@@ -150,12 +159,13 @@ const PainterShopEnquiryDetails = () => {
 
                 <div className="painter-shop-enquiry-details-card">
                     <div className="painter-shop-enquiry-details-empty">
-                        <h2>Enquiry not found</h2>
+                        <h2>{error || "Enquiry not found"}</h2>
 
                         <p>
                             The selected enquiry could not be
                             found.
                         </p>
+                        <button className="painter-shop-enquiry-history-btn" type="button" onClick={() => navigate("/painter/shop-enquiry-history")}>View enquiry history</button>
                     </div>
                 </div>
 
@@ -217,6 +227,7 @@ const PainterShopEnquiryDetails = () => {
                 <div className="painter-shop-enquiry-tracking">
 
                     <h2>Status</h2>
+                    <p>Current status: {enquiry.status.replaceAll("_", " ")}</p>
 
                     <div className="painter-shop-enquiry-timeline">
 
@@ -227,6 +238,7 @@ const PainterShopEnquiryDetails = () => {
                             <div className="painter-shop-enquiry-timeline-dot">
                                 ✓
                             </div>
+                            {enquiry.remarks && <p>Remarks: {enquiry.remarks}</p>}
 
                             <div className="painter-shop-enquiry-timeline-content">
                                 <h3>

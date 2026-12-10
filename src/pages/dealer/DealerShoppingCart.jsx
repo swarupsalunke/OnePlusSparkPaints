@@ -101,7 +101,7 @@ const DealerShoppingCart = () => {
   };
 
   const getItemPrice = (product) => {
-    return product?.discountPrice ?? product?.mrp ?? 0;
+    return product?.discountPrice > 0 ? product.discountPrice : product?.mrp ?? 0;
   };
 
   const getCartTotal = () => {
@@ -247,7 +247,7 @@ const DealerShoppingCart = () => {
                       <button
                         type="button"
                         disabled={
-                          updatingId === product._id || item.quantity <= 1
+                          placingOrder || Boolean(updatingId) || item.quantity <= 1
                         }
                         onClick={() =>
                           updateQuantity(
@@ -264,7 +264,7 @@ const DealerShoppingCart = () => {
                       <button
                         type="button"
                         disabled={
-                          updatingId === product._id ||
+                          placingOrder || Boolean(updatingId) ||
                           item.quantity >= product.stockQuantity
                         }
                         onClick={() =>
@@ -281,7 +281,7 @@ const DealerShoppingCart = () => {
                     <button
                       type="button"
                       className="dealer-shopping-cart-remove-btn"
-                      disabled={updatingId === product._id}
+                      disabled={placingOrder || Boolean(updatingId)}
                       onClick={() => removeItem(product._id)}
                     >
                       <Trash2 size={17} />
@@ -321,7 +321,7 @@ const DealerShoppingCart = () => {
               type="button"
               className="dealer-shopping-cart-order-btn"
               onClick={handleProceedToOrder}
-              disabled={placingOrder}
+              disabled={placingOrder || Boolean(updatingId)}
             >
               {placingOrder ? "Placing Order..." : "Proceed to Order"}
             </button>

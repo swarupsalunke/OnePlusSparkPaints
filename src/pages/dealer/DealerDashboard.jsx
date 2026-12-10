@@ -22,21 +22,23 @@ const DealerDashboard = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
 
-  const [orders, setOrders] = useState([]);
+  const [orders, setOrders] = useState(null);
   const [purchaseAnalytics, setPurchaseAnalytics] = useState(null);
   const [rewardWallet, setRewardWallet] = useState(null);
   const [loyaltyTier, setLoyaltyTier] = useState(null);
   const [paymentOutstanding, setPaymentOutstanding] = useState(null);
-  const [schemes, setSchemes] = useState([]);
-  const [painterEnquiries, setPainterEnquiries] = useState([]);
-  const [notifications, setNotifications] = useState([]);
+  const [schemes, setSchemes] = useState(null);
+  const [painterEnquiries, setPainterEnquiries] = useState(null);
+  const [notifications, setNotifications] = useState(null);
 
   const [loading, setLoading] = useState(true);
+  const [failedSections, setFailedSections] = useState([]);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
         setLoading(true);
+        setFailedSections([]);
 
         const headers = {
           Authorization: `Bearer ${token}`,
@@ -54,42 +56,46 @@ const DealerDashboard = () => {
         ] = await Promise.allSettled([
           fetch(`${API_BASE_URL}/api/dealer/orders`, { headers }),
           fetch(`${API_BASE_URL}/api/dealer/purchase-analytics`, { headers }),
-          fetch(`${API_BASE_URL}/api/rewards/wallet/${getUserId()}`, {
+          fetch(`${API_BASE_URL}/api/dealer/reward-wallet`, {
             headers,
           }),
           fetch(`${API_BASE_URL}/api/dealer/loyalty-tier`, { headers }),
           fetch(`${API_BASE_URL}/api/dealer/payment-outstanding`, {
             headers,
           }),
-          fetch(`${API_BASE_URL}/api/schemes?status=ACTIVE`, { headers }),
+          fetch(`${API_BASE_URL}/api/schemes/dealer/active`, { headers }),
           fetch(`${API_BASE_URL}/api/dealer/painter-enquiries`, { headers }),
           fetch(`${API_BASE_URL}/api/notifications/inbox`, { headers }),
         ]);
 
-        const readResponse = async (result) => {
-          if (result.status !== "fulfilled") return null;
-
+        const failures = [];
+        const readResponse = async (result, section) => {
           try {
-            return await result.value.json();
-          } catch {
+            if (result.status !== "fulfilled") throw result.reason;
+            const data = await result.value.json();
+            if (!result.value.ok || data.success === false) {
+              throw new Error(data.message || `HTTP ${result.value.status}`);
+            }
+            return data;
+          } catch (error) {
+            console.error(`Dashboard ${section} error:`, error);
+            failures.push(section);
             return null;
           }
         };
 
-        const ordersData = await readResponse(ordersResponse);
-        const analyticsData = await readResponse(analyticsResponse);
-        const rewardData = await readResponse(rewardResponse);
-        const loyaltyData = await readResponse(loyaltyResponse);
-        const paymentData = await readResponse(paymentResponse);
-        const schemesData = await readResponse(schemesResponse);
-        const enquiriesData = await readResponse(enquiriesResponse);
-        const notificationsData = await readResponse(notificationsResponse);
+        const ordersData = await readResponse(ordersResponse, "orders");
+        const analyticsData = await readResponse(analyticsResponse, "purchase analytics");
+        const rewardData = await readResponse(rewardResponse, "reward wallet");
+        const loyaltyData = await readResponse(loyaltyResponse, "loyalty tier");
+        const paymentData = await readResponse(paymentResponse, "payments");
+        const schemesData = await readResponse(schemesResponse, "schemes");
+        const enquiriesData = await readResponse(enquiriesResponse, "painter enquiries");
+        const notificationsData = await readResponse(notificationsResponse, "notifications");
+        setFailedSections(failures);
 
         setOrders(
-          ordersData?.orders ||
-            ordersData?.data?.orders ||
-            ordersData?.data ||
-            []
+          ordersData ? (ordersData.orders || ordersData.data?.orders || ordersData.data || []) : null
         );
 
         setPurchaseAnalytics(
@@ -118,17 +124,11 @@ const DealerDashboard = () => {
         );
 
         setSchemes(
-          schemesData?.schemes ||
-            schemesData?.data?.schemes ||
-            schemesData?.data ||
-            []
+          schemesData ? (schemesData.schemes || schemesData.data?.schemes || schemesData.data || []) : null
         );
 
         setPainterEnquiries(
-          enquiriesData?.enquiries ||
-            enquiriesData?.data?.enquiries ||
-            enquiriesData?.data ||
-            []
+          enquiriesData ? (enquiriesData.enquiries || enquiriesData.data?.enquiries || enquiriesData.data || []) : null
         );
 
         const dealerNotifications =
@@ -138,7 +138,7 @@ const DealerDashboard = () => {
           [];
 
         setNotifications(
-          Array.isArray(dealerNotifications)
+          !notificationsData ? null : Array.isArray(dealerNotifications)
             ? dealerNotifications.filter(
                 (notification) =>
                   notification.userType === "DEALERS" ||
@@ -148,6 +148,7 @@ const DealerDashboard = () => {
         );
       } catch (error) {
         console.error("Dashboard data error:", error);
+        setFailedSections(["dashboard"]);
       } finally {
         setLoading(false);
       }
@@ -155,22 +156,16 @@ const DealerDashboard = () => {
 
     if (token) {
       fetchDashboardData();
+    } else {
+      setFailedSections(["authentication"]);
+      setLoading(false);
     }
   }, [token]);
-
-  const getUserId = () => {
-    try {
-      const user = JSON.parse(localStorage.getItem("user"));
-      return user?._id || user?.id || "";
-    } catch {
-      return "";
-    }
-  };
 
   const getTodayOrders = () => {
     const today = new Date();
 
-    return orders.filter((order) => {
+    return orders?.filter((order) => {
       const orderDate = new Date(order.createdAt || order.date);
 
       return (
@@ -183,18 +178,18 @@ const DealerDashboard = () => {
 
   const todayOrders = getTodayOrders();
 
-  const todaySales = todayOrders.reduce(
+  const todaySales = todayOrders?.filter((order) => order.status !== "Cancelled").reduce(
     (total, order) => total + Number(order.totalAmount || 0),
     0
   );
 
-  const pendingOrders = orders.filter((order) =>
-    ["Submitted", "Under Review", "Approved", "Processing"].includes(
+  const pendingOrders = orders?.filter((order) =>
+    ["Submitted", "Under Review", "Approved", "Processing", "Dispatched"].includes(
       order.status
     )
   ).length;
 
-  const deliveredOrders = orders.filter(
+  const deliveredOrders = orders?.filter(
     (order) => order.status === "Delivered"
   ).length;
 
@@ -214,22 +209,23 @@ const DealerDashboard = () => {
     0;
 
   const cashRewards =
-    rewardWallet?.cashAmount ||
-    rewardWallet?.availableCash ||
-    rewardWallet?.cashRewards ||
+    rewardWallet?.currentCashBalance ??
+    rewardWallet?.cashAmount ??
+    rewardWallet?.availableCash ??
+    rewardWallet?.cashRewards ??
     0;
 
-  const activeSchemes = schemes.filter(
+  const activeSchemes = schemes?.filter(
     (scheme) =>
       scheme.status === "ACTIVE" ||
       !scheme.status
   ).length;
 
-  const activeOffers = schemes.filter((scheme) =>
+  const activeOffers = schemes?.filter((scheme) =>
     ["CASHBACK", "REWARD", "DISCOUNT"].includes(scheme.schemeType)
   ).length;
 
-  const pendingPainterEnquiries = painterEnquiries.filter(
+  const pendingPainterEnquiries = painterEnquiries?.filter(
     (enquiry) => enquiry.status === "PENDING"
   ).length;
 
@@ -239,11 +235,20 @@ const DealerDashboard = () => {
     <div className="dealer-dashboard">
       <div className="dealer-dashboard-header">
         <div>
-          <h1>Dashboardsss</h1>
+          <h1>Dashboard</h1>
           <p>Welcome to your Dealer Dashboard</p>
         </div>
       </div>
 
+      {loading ? (
+        <div className="dealer-dashboard-loading">Loading dashboard...</div>
+      ) : (
+      <>
+      {failedSections.length > 0 && (
+        <div className="dealer-dashboard-error" role="alert">
+          Could not load: {failedSections.join(", ")}. Please refresh to try again.
+        </div>
+      )}
       <div className="dealer-dashboard-stats">
         <div className="dealer-dashboard-card">
           <div className="dealer-dashboard-card-icon">
@@ -251,7 +256,7 @@ const DealerDashboard = () => {
           </div>
           <div>
             <span>Today's Sales</span>
-            <h3>₹{todaySales.toLocaleString("en-IN")}</h3>
+            <h3>{orders ? `₹${todaySales.toLocaleString("en-IN")}` : "—"}</h3>
           </div>
         </div>
 
@@ -261,7 +266,7 @@ const DealerDashboard = () => {
           </div>
           <div>
             <span>Today's Orders</span>
-            <h3>{todayOrders.length}</h3>
+            <h3>{todayOrders?.length ?? "—"}</h3>
           </div>
         </div>
 
@@ -271,7 +276,7 @@ const DealerDashboard = () => {
           </div>
           <div>
             <span>Pending Orders</span>
-            <h3>{pendingOrders}</h3>
+            <h3>{pendingOrders ?? "—"}</h3>
           </div>
         </div>
 
@@ -281,7 +286,7 @@ const DealerDashboard = () => {
           </div>
           <div>
             <span>Delivered Orders</span>
-            <h3>{deliveredOrders}</h3>
+            <h3>{deliveredOrders ?? "—"}</h3>
           </div>
         </div>
 
@@ -291,7 +296,7 @@ const DealerDashboard = () => {
           </div>
           <div>
             <span>Total Purchase Value</span>
-            <h3>₹{Number(totalPurchase).toLocaleString("en-IN")}</h3>
+            <h3>{purchaseAnalytics ? `₹${Number(totalPurchase).toLocaleString("en-IN")}` : "—"}</h3>
           </div>
         </div>
 
@@ -302,7 +307,7 @@ const DealerDashboard = () => {
           <div>
             <span>Outstanding Amount</span>
             <h3>
-              ₹{Number(outstandingAmount).toLocaleString("en-IN")}
+              {paymentOutstanding ? `₹${Number(outstandingAmount).toLocaleString("en-IN")}` : "—"}
             </h3>
           </div>
         </div>
@@ -318,14 +323,14 @@ const DealerDashboard = () => {
             <div className="dealer-dashboard-mini-card">
               <Gift size={20} />
               <span>Available Reward Points</span>
-              <strong>{rewardPoints}</strong>
+              <strong>{rewardWallet ? rewardPoints : "—"}</strong>
             </div>
 
             <div className="dealer-dashboard-mini-card">
               <IndianRupee size={20} />
               <span>Available Cash Rewards</span>
               <strong>
-                ₹{Number(cashRewards).toLocaleString("en-IN")}
+                {rewardWallet ? `₹${Number(cashRewards).toLocaleString("en-IN")}` : "—"}
               </strong>
             </div>
 
@@ -346,13 +351,13 @@ const DealerDashboard = () => {
             <div className="dealer-dashboard-mini-card">
               <Tag size={20} />
               <span>Active Schemes</span>
-              <strong>{activeSchemes}</strong>
+              <strong>{activeSchemes ?? "—"}</strong>
             </div>
 
             <div className="dealer-dashboard-mini-card">
               <Tag size={20} />
               <span>Active Offers</span>
-              <strong>{activeOffers}</strong>
+              <strong>{activeOffers ?? "—"}</strong>
             </div>
           </div>
         </div>
@@ -368,7 +373,7 @@ const DealerDashboard = () => {
             <Package size={28} />
 
             <p>
-              {purchaseAnalytics?.productWisePurchase?.length
+              {!purchaseAnalytics ? "Product highlights unavailable" : purchaseAnalytics?.productWisePurchase?.length
                 ? `${purchaseAnalytics.productWisePurchase.length} products purchased`
                 : "No product highlights available"}
             </p>
@@ -389,7 +394,7 @@ const DealerDashboard = () => {
 
           <div className="dealer-dashboard-empty">
             <Users size={28} />
-            <p>Pending Painter Enquiries: {pendingPainterEnquiries}</p>
+            <p>Pending Painter Enquiries: {pendingPainterEnquiries ?? "—"}</p>
 
             <button
               type="button"
@@ -411,7 +416,7 @@ const DealerDashboard = () => {
             <Bell size={28} />
 
             <p>
-              {outstandingAmount > 0
+              {!paymentOutstanding ? "Payment information unavailable" : outstandingAmount > 0
                 ? `Outstanding Amount: ₹${Number(
                     outstandingAmount
                   ).toLocaleString("en-IN")}`
@@ -438,7 +443,7 @@ const DealerDashboard = () => {
             <Bell size={28} />
 
             <p>
-              {notifications.length > 0
+              {!notifications ? "Notifications unavailable" : notifications.length > 0
                 ? `${notifications.length} notification${
                     notifications.length > 1 ? "s" : ""
                   } available`
@@ -493,10 +498,7 @@ const DealerDashboard = () => {
         </div>
       </div>
 
-      {loading && (
-        <div className="dealer-dashboard-loading">
-          Loading dashboard...
-        </div>
+      </>
       )}
     </div>
   );

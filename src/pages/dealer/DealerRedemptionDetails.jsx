@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle, Clock, XCircle } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import "../../css/dealer/DealerRedemptionDetails.css";
@@ -19,13 +19,13 @@ const DealerRedemptionDetails = () => {
 
   const [redemption, setRedemption] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    fetchRedemptionDetails();
-  }, [id]);
-
-  const fetchRedemptionDetails = async () => {
+  const fetchRedemptionDetails = useCallback(async () => {
     try {
+      setLoading(true);
+      setError("");
+      setRedemption(null);
       const token = localStorage.getItem("token");
 
       const response = await fetch(
@@ -39,15 +39,21 @@ const DealerRedemptionDetails = () => {
 
       const data = await response.json();
 
-      if (response.ok && data.success) {
-        setRedemption(data.redemption);
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to fetch redemption details");
       }
+      setRedemption(data.redemption);
     } catch (error) {
       console.error("Redemption details error:", error);
+      setError(error.message || "Failed to load redemption details");
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
+
+  useEffect(() => {
+    fetchRedemptionDetails();
+  }, [fetchRedemptionDetails]);
 
   const getStatusIndex = () => {
     if (!redemption) return -1;
@@ -68,8 +74,11 @@ const DealerRedemptionDetails = () => {
   if (!redemption) {
     return (
       <div className="dealer-redemption-details-page">
+        <button type="button" className="dealer-redemption-details-back-btn" onClick={() => navigate("/dealer/reward-redemption-history")}>
+          <ArrowLeft size={18} /> Back
+        </button>
         <div className="dealer-redemption-details-empty">
-          Redemption details not found.
+          {error || "Redemption details not found."}
         </div>
       </div>
     );
