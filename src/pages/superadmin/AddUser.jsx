@@ -37,6 +37,8 @@ const AddUser = () => {
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [userIdLoading, setUserIdLoading] = useState(false);
+  const [userIdError, setUserIdError] = useState("");
   const [reportingUsers, setReportingUsers] = useState([]);
   const [branchOptions, setBranchOptions] = useState([]);
   const [territoryOptions, setTerritoryOptions] = useState([]);
@@ -204,10 +206,44 @@ const AddUser = () => {
   // FETCH USER FOR EDIT
   // ==========================================
 
+  const fetchNextUserId = async (signal) => {
+    setUserIdLoading(true);
+    setUserIdError("");
+    setFormData((prev) => ({ ...prev, userId: "" }));
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_BASE_URL}/users/next-user-id`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        cache: "no-store",
+        signal,
+      });
+      const data = await response.json();
+      if (!response.ok || typeof data.userId !== "string" || !data.userId) {
+        throw new Error(data.message || "Failed to generate user ID");
+      }
+      if (!signal?.aborted) {
+        setFormData((prev) => ({ ...prev, userId: data.userId }));
+      }
+    } catch (error) {
+      if (!signal?.aborted) {
+        console.error("Generate user ID error:", error);
+        setUserIdError(error.message || "Failed to generate user ID");
+      }
+    } finally {
+      if (!signal?.aborted) {
+        setUserIdLoading(false);
+      }
+    }
+  };
+
   useEffect(() => {
     if (isEditMode) {
       fetchUser();
+      return;
     }
+    const controller = new AbortController();
+    fetchNextUserId(controller.signal);
+    return () => controller.abort();
   }, [id, isEditMode]);
 
   useEffect(() => {
@@ -686,9 +722,14 @@ const AddUser = () => {
     // REQUIRED FIELDS
     // ==========================================
 
+    if (!isEditMode && !formData.userId) {
+      alert(userIdError || "Please wait for the User ID to be generated.");
+      return;
+    }
+
     if (
       !formData.name ||
-      (isEditMode && !formData.userId) ||
+      !formData.userId ||
       !formData.mobile ||
       !formData.role
     ) {
@@ -724,9 +765,7 @@ const AddUser = () => {
         formData.name || ""
       );
 
-      if (isEditMode) {
-        data.append("userId", formData.userId || "");
-      }
+      data.append("userId", formData.userId);
 
       data.append(
         "mobile",
@@ -947,6 +986,11 @@ const AddUser = () => {
       }
 
       if (!response.ok) {
+        if (!isEditMode && result.code === "USER_ID_EXISTS") {
+          await fetchNextUserId();
+          alert("This User ID was just used. A new ID has been requested; please check it and save again.");
+          return;
+        }
         throw new Error(
           result.message ||
           (isEditMode
@@ -1865,11 +1909,19 @@ const AddUser = () => {
                   <input
                     type="text"
                     name="userId"
-                    placeholder={isEditMode ? "Enter user ID" : "Generated automatically when saved"}
+                    placeholder={isEditMode ? "Enter user ID" : (userIdLoading ? "Generating User ID..." : "")}
                     value={formData.userId}
                     onChange={handleChange}
                     readOnly={!isEditMode}
                   />
+                  {!isEditMode && userIdError && (
+                    <div className="add-user-option-error" role="alert">
+                      {userIdError}{" "}
+                      <button type="button" onClick={() => fetchNextUserId()}>
+                        Retry
+                      </button>
+                    </div>
+                  )}
 
                 </div>
 
