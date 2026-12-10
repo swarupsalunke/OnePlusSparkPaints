@@ -45,13 +45,6 @@ import "../css/superadmin/sidebar.css";
 
 const Sidebar = () => {
   const location = useLocation();
-  const storedUser = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "{}");
-    } catch {
-      return {};
-    }
-  })();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [storeOpen, setStoreOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
@@ -85,8 +78,6 @@ const Sidebar = () => {
     "/users": "User Management",
     "/products": "Product Management",
     "/product-sales": "Product Sales",
-    "/production-dashboard": "Production Dashboard",
-    "/accountant-dashboard": "Accountant Dashboard",
     "/prices": "Price Management",
     "/daily-cash-report": "Daily Reports",
     "/order-management": "Order Management",
@@ -194,20 +185,6 @@ const Sidebar = () => {
             <LayoutDashboard size={19} />
             <span>Dashboard</span>
           </NavLink>
-          {storedUser.role === "PRODUCTION_MANAGER" && (
-            <NavLink to="/production-dashboard" className="dashboard-nav-item">
-              <Factory size={19} />
-              <span>Production Dashboard</span>
-            </NavLink>
-          )}
-          {storedUser.role === "ACCOUNTANT" && (
-            <NavLink to="/accountant-dashboard" className="dashboard-nav-item">
-              <WalletCards size={19} />
-              <span>Accountant Dashboard</span>
-            </NavLink>
-          )}
-
-
           {/* User Management */}
           <NavLink
             to="/users"

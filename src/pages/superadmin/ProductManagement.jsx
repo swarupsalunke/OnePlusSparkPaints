@@ -1,24 +1,22 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import {
     Eye,
     Pencil,
     Trash2,
-    MoreVertical,
     Package,
-    PackageCheck,
-    PackageX,
+    Activity,
     AlertTriangle,
     PackageMinus,
-    Filter,
+    TrendingDown,
     ChevronRight,
-    Upload,
     Download,
     Search,
     ChevronLeft,
 } from "lucide-react";
 import "../../css/superadmin/productmanagement.css";
 import { getMediaUrl } from "../../utils/mediaUrl";
+import { API_BASE_URL } from "../../config/api";
 
 const DEFAULT_PRODUCT_CATEGORIES = [
     "Raw Material",
@@ -45,7 +43,7 @@ const DEFAULT_PRODUCT_GROUPS = [
 const PRODUCT_ATTRIBUTE_LABELS = {
     category: "Category",
     subcategory: "Subcategory",
-    company: "Company",
+    company: "Brand",
     group: "Group",
     packingSize: "Packing Size",
 };
@@ -60,16 +58,28 @@ const getProductCompany = (product) =>
 const ProductManagement = () => {
     const [products, setProducts] = useState([]);
     const [stats, setStats] = useState({
-        totalProducts: 0,
-        activeProducts: 0,
-        lowStockProducts: 0,
-        outOfStockProducts: 0,
-        inactiveProducts: 0,
+        totalProducts: null,
+        movingItems: null,
+        nonMovingItems: null,
+        reorderRequired: null,
+        zeroStock: null,
+        negativeStock: null,
+        inventoryAvailable: false,
+        reorderAvailable: false,
     });
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [topConsumedItems, setTopConsumedItems] = useState([]);
+    const [productActionError, setProductActionError] = useState("");
+    const [statsLoading, setStatsLoading] = useState(true);
+    const [statsError, setStatsError] = useState("");
+    const statsRequestId = useRef(0);
+    const [productMetrics, setProductMetrics] = useState([]);
+    const [itemLedger, setItemLedger] = useState([]);
+    const [itemLedgerTruncated, setItemLedgerTruncated] = useState(false);
+    const [movementPeriod, setMovementPeriod] = useState(30);
+    const [movementBasis, setMovementBasis] = useState("all");
+    const [summaryView, setSummaryView] = useState("summary");
     const [productAttributes, setProductAttributes] = useState({
         categories: [],
         subCategories: [],
@@ -98,6 +108,7 @@ const ProductManagement = () => {
     const [selectedSubCategory, setSelectedSubCategory] = useState("");
     const [selectedCompany, setSelectedCompany] = useState("");
     const [selectedStatus, setSelectedStatus] = useState("");
+    const [selectedMovementStatus, setSelectedMovementStatus] = useState("");
     const [selectedProducts, setSelectedProducts] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
@@ -113,6 +124,8 @@ const ProductManagement = () => {
         brand: "",
         packingSize: "",
         mrp: "",
+        description: "",
+        saleEnabled: true,
         status: "ACTIVE",
     });
     const [newProductImage, setNewProductImage] = useState(null);
@@ -121,8 +134,7 @@ const ProductManagement = () => {
     const [editProductImage, setEditProductImage] = useState(null);
     const [editProductImagePreview, setEditProductImagePreview] = useState(null);
 
-    const API_URL = "https://oneplussparkpaintsserver.onrender.com/api/products";
-    const SERVER_URL = "https://oneplussparkpaintsserver.onrender.com";
+    const API_URL = `${API_BASE_URL.replace(/\/+$/, "")}/api/products`;
     const companyOptions = getUniqueValues([
         ...productAttributes.companies,
         ...products.map(getProductCompany),
@@ -160,7 +172,7 @@ const ProductManagement = () => {
     // FETCH PRODUCTS
     //     =
 
-    const fetchProducts = async () => {
+    const fetchProducts = useCallback(async () => {
         try {
             const token = localStorage.getItem("token");
 
@@ -175,9 +187,9 @@ const ProductManagement = () => {
             console.error("Fetch products error:", error);
             setError("Failed to load products");
         }
-    };
+    }, [API_URL]);
 
-    const fetchProductAttributes = async () => {
+    const fetchProductAttributes = useCallback(async () => {
         try {
             const token = localStorage.getItem("token");
             const response = await axios.get(`${API_URL}/attributes`, {
@@ -203,38 +215,63 @@ const ProductManagement = () => {
             console.error("Fetch product options error:", requestError);
             setAttributeLoadError("Unable to load saved product options. Check the backend connection and reload.");
         }
-    };
+    }, [API_URL]);
 
     //     =
     // FETCH PRODUCT STATS
     //     =
 
-    const fetchProductStats = async () => {
+    const fetchProductStats = useCallback(async () => {
+        const requestId = ++statsRequestId.current;
         try {
+            setStatsLoading(true);
+            setStatsError("");
             const token = localStorage.getItem("token");
 
             const response = await axios.get(`${API_URL}/stats`, {
+                params: {
+                    period: movementPeriod,
+                    basis: movementBasis,
+                },
                 headers: {
                     Authorization: `Bearer ${token}`,
                 },
             });
 
-            setStats(
-                response.data.stats || {
-                    totalProducts: 0,
-                    activeProducts: 0,
-                    lowStockProducts: 0,
-                    outOfStockProducts: 0,
-                    inactiveProducts: 0,
-                }
-            );
+            if (requestId === statsRequestId.current) {
+                setStats(response.data.stats);
+                setProductMetrics(response.data.products || []);
+                setItemLedger(response.data.itemLedger || []);
+                setItemLedgerTruncated(Boolean(response.data.itemLedgerTruncated));
+            }
         } catch (error) {
             console.error("Fetch product stats error:", error);
+            if (requestId === statsRequestId.current) {
+                setStats({
+                    totalProducts: null,
+                    movingItems: null,
+                    nonMovingItems: null,
+                    reorderRequired: null,
+                    zeroStock: null,
+                    negativeStock: null,
+                    inventoryAvailable: false,
+                    reorderAvailable: false,
+                });
+                setProductMetrics([]);
+                setItemLedger([]);
+                setItemLedgerTruncated(false);
+                setStatsError("Unable to load product movement and stock metrics.");
+            }
+        } finally {
+            if (requestId === statsRequestId.current) {
+                setStatsLoading(false);
+            }
         }
-    };
+    }, [API_URL, movementBasis, movementPeriod]);
 
     const handleViewProduct = async (id) => {
         try {
+            setProductActionError("");
             const token = localStorage.getItem("token");
 
             const response = await axios.get(`${API_URL}/${id}`, {
@@ -247,11 +284,13 @@ const ProductManagement = () => {
             setShowViewModal(true);
         } catch (error) {
             console.error("View product error:", error);
+            setProductActionError(error.response?.data?.message || "Unable to load product details.");
         }
     };
 
     const handleEditProduct = async (id) => {
         try {
+            setProductActionError("");
             const token = localStorage.getItem("token");
 
             const response = await axios.get(`${API_URL}/${id}`, {
@@ -266,6 +305,7 @@ const ProductManagement = () => {
             setShowEditModal(true);
         } catch (error) {
             console.error("Edit product fetch error:", error);
+            setProductActionError(error.response?.data?.message || "Unable to load product for editing.");
         }
     };
 
@@ -315,6 +355,7 @@ const ProductManagement = () => {
 
         } catch (error) {
             console.error("Update product error:", error);
+            setProductActionError(error.response?.data?.message || "Unable to update product.");
         } finally {
             setEditLoading(false);
         }
@@ -438,6 +479,7 @@ const ProductManagement = () => {
 
         } catch (error) {
             console.error("Delete product error:", error);
+            setProductActionError(error.response?.data?.message || "Unable to delete product.");
         }
     };
 
@@ -488,6 +530,8 @@ const ProductManagement = () => {
                 brand: "",
                 packingSize: "",
                 mrp: "",
+                description: "",
+                saleEnabled: true,
                 status: "ACTIVE",
             });
 
@@ -505,6 +549,7 @@ const ProductManagement = () => {
                 "Add product error:",
                 error
             );
+            setProductActionError(error.response?.data?.message || "Unable to add product.");
         } finally {
             setAddLoading(false);
         }
@@ -534,14 +579,19 @@ const ProductManagement = () => {
         }
     };
 
+    const productMetricById = new Map(
+        productMetrics.map((metric) => [String(metric.productId), metric])
+    );
     const filteredProducts = products.filter((product) => {
         const search = searchTerm.toLowerCase().trim();
+        const productMetricsForRow = productMetricById.get(String(product._id));
 
         const matchesSearch =
             !search ||
             product.productName?.toLowerCase().includes(search) ||
             product.sku?.toLowerCase().includes(search) ||
             product.barcode?.toLowerCase().includes(search) ||
+            product.description?.toLowerCase().includes(search) ||
             getProductCompany(product).toLowerCase().includes(search);
 
         const matchesCategory =
@@ -559,13 +609,18 @@ const ProductManagement = () => {
         const matchesStatus =
             !selectedStatus ||
             product.status === selectedStatus;
+        const matchesMovement =
+            !selectedMovementStatus ||
+            (selectedMovementStatus === "moving" && productMetricsForRow?.isMoving) ||
+            (selectedMovementStatus === "non-moving" && productMetricsForRow && !productMetricsForRow.isMoving);
 
         return (
             matchesSearch &&
             matchesCategory &&
             matchesSubCategory &&
             matchesCompany &&
-            matchesStatus
+            matchesStatus &&
+            matchesMovement
         );
     });
 
@@ -589,8 +644,53 @@ const ProductManagement = () => {
         selectedCategory,
         selectedSubCategory,
         selectedCompany,
-        selectedStatus
+        selectedStatus,
+        selectedMovementStatus,
+        movementPeriod,
+        movementBasis
     ]);
+    const getSummaryRows = (field) => {
+        const groups = new Map();
+        filteredProducts.forEach((product) => {
+            const key = product[field] || "Uncategorized";
+            const metrics = productMetricById.get(String(product._id));
+            const group = groups.get(key) || {
+                name: key,
+                products: 0,
+                stock: 0,
+                stockKnown: false,
+                moving: 0,
+                reorder: 0,
+            };
+            group.products += 1;
+            if (metrics?.stockQuantity !== null && metrics?.stockQuantity !== undefined) {
+                group.stock += metrics.stockQuantity;
+                group.stockKnown = true;
+            }
+            if (metrics?.isMoving) group.moving += 1;
+            if (
+                metrics?.reorderLevel !== null &&
+                metrics?.reorderLevel !== undefined &&
+                metrics.stockQuantity <= metrics.reorderLevel
+            ) {
+                group.reorder += 1;
+            }
+            groups.set(key, group);
+        });
+        return [...groups.values()].sort((left, right) => left.name.localeCompare(right.name));
+    };
+    const filteredProductIds = new Set(
+        filteredProducts.map((product) => String(product._id))
+    );
+    const filteredItemLedger = itemLedger.filter((entry) =>
+        filteredProductIds.has(String(entry.product))
+    );
+    const formatMetric = (value) => {
+        if (statsLoading) return "…";
+        return value === null || value === undefined
+            ? "N/A"
+            : Number(value).toLocaleString("en-IN");
+    };
     //     =
     // INITIAL LOAD
     //     =
@@ -599,17 +699,60 @@ const ProductManagement = () => {
         const loadData = async () => {
             setLoading(true);
 
-            await Promise.all([
-                fetchProducts(),
-                fetchProductStats(),
-                fetchProductAttributes(),
-            ]);
+            await Promise.all([fetchProducts(), fetchProductAttributes()]);
 
             setLoading(false);
         };
 
         loadData();
-    }, []);
+    }, [fetchProducts, fetchProductAttributes]);
+
+    useEffect(() => {
+        fetchProductStats();
+    }, [fetchProductStats]);
+
+    const handleExportProducts = () => {
+        const fields = [
+            "Product Name",
+            "Product Code",
+            "Barcode",
+            "Description",
+            "Category",
+            "Subcategory",
+            "Brand",
+            "Group",
+            "Packing Size",
+            "MRP",
+            "Status",
+            "Sale Enabled",
+        ];
+        const rows = filteredProducts.map((product) => [
+            product.productName,
+            product.sku,
+            product.barcode,
+            product.description,
+            product.category,
+            product.subCategory,
+            getProductCompany(product),
+            product.group,
+            product.packingSize,
+            product.mrp,
+            product.status,
+            product.saleEnabled === false ? "No" : "Yes",
+        ]);
+        const csvValue = (value) => {
+            const text = String(value ?? "");
+            const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+            return `"${safeText.replace(/"/g, '""')}"`;
+        };
+        const csv = [fields, ...rows].map((row) => row.map(csvValue).join(",")).join("\r\n");
+        const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "products.csv";
+        link.click();
+        URL.revokeObjectURL(url);
+    };
 
     const renderAttributeLabel = (label, type, form, parentCategory = "") => (
         <div className="product-attribute-label-row">
@@ -639,12 +782,11 @@ const ProductManagement = () => {
                 </div>
 
                 <div className="product-header-actions">
-                    <button className="users-secondary-btn">
-                        <Upload size={16} />
-                        Import
-                    </button>
-
-                    <button className="users-secondary-btn">
+                    <button
+                        type="button"
+                        className="users-secondary-btn"
+                        onClick={handleExportProducts}
+                    >
                         <Download size={16} />
                         Export
                     </button>
@@ -660,80 +802,73 @@ const ProductManagement = () => {
             </div>
 
 
-            {/* =============== PRODUCT STATS================= */}
+            <div className="product-movement-controls">
+                <label>
+                    Movement Period
+                    <select
+                        value={movementPeriod}
+                        onChange={(event) => setMovementPeriod(Number(event.target.value))}
+                    >
+                        {[30, 60, 90, 120, 180].map((days) => (
+                            <option key={days} value={days}>Last {days} Days</option>
+                        ))}
+                    </select>
+                </label>
+                <label>
+                    Movement Basis
+                    <select
+                        value={movementBasis}
+                        onChange={(event) => setMovementBasis(event.target.value)}
+                    >
+                        <option value="all">All Stock Movements</option>
+                        <option value="sales">Sales Movement Only</option>
+                        <option value="consumption">Consumption Only</option>
+                    </select>
+                </label>
+                <span>Movement metrics use recorded ERP transactions only.</span>
+            </div>
 
             <div className="product-stats-grid">
-
-                {/* Total Products */}
                 <div className="product-stat-card">
-                    <div className="product-stat-icon total-products-icon">
-                        <Package size={22} />
-                    </div>
-
+                    <div className="product-stat-icon total-products-icon"><Package size={22} /></div>
                     <span>Total Products</span>
-
-                    <strong>{stats.totalProducts}</strong>
-
-                    <small>All registered products</small>
+                    <strong>{formatMetric(stats.totalProducts)}</strong>
+                    <small>Product Master records</small>
                 </div>
-
-
-                {/* Active Products */}
                 <div className="product-stat-card">
-                    <div className="product-stat-icon active-products-icon">
-                        <PackageCheck size={22} />
-                    </div>
-
-                    <span>Active Products</span>
-
-                    <strong>{stats.activeProducts}</strong>
-
-                    <small>Currently active</small>
+                    <div className="product-stat-icon moving-items-icon"><Activity size={22} /></div>
+                    <span>Moving Items</span>
+                    <strong>{formatMetric(stats.movingItems)}</strong>
+                    <small>With qualifying movement</small>
                 </div>
-
-
-                {/* Low Stock */}
                 <div className="product-stat-card">
-                    <div className="product-stat-icon low-stock-icon">
-                        <AlertTriangle size={22} />
-                    </div>
-
-                    <span>Low Stock</span>
-
-                    <strong>{stats.lowStockProducts}</strong>
-
-                    <small>Products running low</small>
+                    <div className="product-stat-icon non-moving-items-icon"><PackageMinus size={22} /></div>
+                    <span>Non-moving Items</span>
+                    <strong>{formatMetric(stats.nonMovingItems)}</strong>
+                    <small>Without qualifying movement</small>
                 </div>
-
-
-                {/* Out of Stock */}
                 <div className="product-stat-card">
-                    <div className="product-stat-icon out-stock-icon">
-                        <PackageX size={22} />
-                    </div>
-
-                    <span>Out of Stock</span>
-
-                    <strong>{stats.outOfStockProducts}</strong>
-
-                    <small>Currently unavailable</small>
+                    <div className="product-stat-icon low-stock-icon"><AlertTriangle size={22} /></div>
+                    <span>Reorder Required</span>
+                    <strong>{formatMetric(stats.reorderRequired)}</strong>
+                    <small>{stats.reorderAvailable ? "Configured inventory reorder levels" : "Reorder levels not configured"}</small>
                 </div>
-
-
-                {/* Inactive Products */}
                 <div className="product-stat-card">
-                    <div className="product-stat-icon inactive-products-icon">
-                        <PackageMinus size={22} />
-                    </div>
-
-                    <span>Inactive Products</span>
-
-                    <strong>{stats.inactiveProducts}</strong>
-
-                    <small>Currently inactive</small>
+                    <div className="product-stat-icon out-stock-icon"><Package size={22} /></div>
+                    <span>Zero Stock</span>
+                    <strong>{formatMetric(stats.zeroStock)}</strong>
+                    <small>{stats.inventoryAvailable ? "Known ERP stock records" : "ERP stock data unavailable"}</small>
                 </div>
-
+                <div className="product-stat-card">
+                    <div className="product-stat-icon negative-stock-icon"><TrendingDown size={22} /></div>
+                    <span>Negative Stock</span>
+                    <strong>{formatMetric(stats.negativeStock)}</strong>
+                    <small>{stats.inventoryAvailable ? "Known ERP stock records" : "ERP stock data unavailable"}</small>
+                </div>
             </div>
+
+            {statsError && <div className="product-error product-stats-error" role="alert">{statsError}</div>}
+            {productActionError && <div className="product-error product-stats-error" role="alert">{productActionError}</div>}
 
 
 
@@ -752,7 +887,7 @@ const ProductManagement = () => {
                                 type="text"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                placeholder="Search by product name, SKU or barcode..."
+                                placeholder="Search by product name, code, brand or barcode..."
                             />
                             <Search size={16} className="product-search-icon" />
                         </div>
@@ -784,12 +919,12 @@ const ProductManagement = () => {
                             ))}
                         </select>
 
-                        {/* Company */}
+                        {/* Brand */}
                         <select
                             value={selectedCompany}
                             onChange={(e) => setSelectedCompany(e.target.value)}
                         >
-                            <option value="">All Companies</option>
+                            <option value="">All Brands</option>
                             {companyOptions.map((company) => (
                                 <option key={company} value={company}>{company}</option>
                             ))}
@@ -805,14 +940,15 @@ const ProductManagement = () => {
                             <option value="INACTIVE">Inactive</option>
                         </select>
 
-                        {/* More Filters */}
-                        <button
-                            type="button"
-                            className="product-filter-btn"
+                        <select
+                            value={selectedMovementStatus}
+                            onChange={(e) => setSelectedMovementStatus(e.target.value)}
+                            aria-label="Filter by movement status"
                         >
-                            <Filter size={16} />
-                            More Filters
-                        </button>
+                            <option value="">All Movement</option>
+                            <option value="moving">Moving</option>
+                            <option value="non-moving">Non-moving</option>
+                        </select>
 
                         {/* Reset */}
                         <button
@@ -824,6 +960,9 @@ const ProductManagement = () => {
                                 setSelectedSubCategory("");
                                 setSelectedCompany("");
                                 setSelectedStatus("");
+                                setSelectedMovementStatus("");
+                                setMovementPeriod(30);
+                                setMovementBasis("all");
                             }}
                         >
                             Reset
@@ -833,8 +972,98 @@ const ProductManagement = () => {
                 </div>
 
 
-                {/* TABLE */}
-                {loading ? (
+                <div className="product-summary-tabs" role="tablist" aria-label="Product summary views">
+                    {[
+                        ["summary", "Summary"],
+                        ["group", "Group"],
+                        ["category", "Category"],
+                        ["itemLedger", "Item Ledger"],
+                    ].map(([view, label]) => (
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={summaryView === view}
+                            className={summaryView === view ? "active" : ""}
+                            key={view}
+                            onClick={() => setSummaryView(view)}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+
+                {summaryView === "group" || summaryView === "category" ? (
+                    <div className="product-table-wrapper">
+                        <table className="product-summary-table">
+                            <thead>
+                                <tr>
+                                    <th>{summaryView === "group" ? "Product Group" : "Category"}</th>
+                                    <th>Products</th>
+                                    <th>Available Stock</th>
+                                    <th>Moving Items</th>
+                                    <th>Reorder Required</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {getSummaryRows(summaryView === "group" ? "group" : "category").length === 0 ? (
+                                    <tr><td colSpan="5">No matching products found.</td></tr>
+                                ) : getSummaryRows(summaryView === "group" ? "group" : "category").map((row) => (
+                                    <tr key={row.name}>
+                                        <td>{row.name}</td>
+                                        <td>{row.products}</td>
+                                        <td>{row.stockKnown ? row.stock.toLocaleString("en-IN") : "N/A"}</td>
+                                        <td>{statsLoading ? "…" : statsError ? "N/A" : row.moving}</td>
+                                        <td>{statsLoading ? "…" : stats.reorderAvailable ? row.reorder : "N/A"}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                ) : summaryView === "itemLedger" ? (
+                    statsLoading ? (
+                        <div className="product-loading">Loading item ledger...</div>
+                    ) : statsError ? (
+                        <div className="product-error">{statsError}</div>
+                    ) : (
+                        <>
+                            {itemLedgerTruncated && (
+                                <p className="product-ledger-note">
+                                    Showing the most recent 500 matching transactions.
+                                </p>
+                            )}
+                            <div className="product-table-wrapper">
+                                <table className="product-summary-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Product</th>
+                                            <th>Product Code</th>
+                                            <th>Transaction</th>
+                                            <th>Quantity</th>
+                                            <th>Warehouse / Plant</th>
+                                            <th>Reference</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredItemLedger.length === 0 ? (
+                                            <tr><td colSpan="7">No qualifying ERP transactions in this period.</td></tr>
+                                        ) : filteredItemLedger.map((entry, index) => (
+                                            <tr key={`${entry.reference}-${entry.product}-${entry.date}-${index}`}>
+                                                <td>{entry.date ? new Date(entry.date).toLocaleDateString() : "-"}</td>
+                                                <td>{entry.productName}</td>
+                                                <td>{entry.sku || "-"}</td>
+                                                <td>{entry.type}</td>
+                                                <td>{entry.quantity} {entry.unit}</td>
+                                                <td>{entry.warehouse || "-"}</td>
+                                                <td>{entry.reference || "-"}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </>
+                    )
+                ) : loading ? (
                     <div className="product-loading">
                         Loading products...
                     </div>
@@ -867,13 +1096,16 @@ const ProductManagement = () => {
                                     </th>
                                     <th>Image</th>
                                     <th>Product Details</th>
-                                    <th>SKU / Barcode</th>
+                                    <th>Product Code / Barcode</th>
                                     <th>Category</th>
                                     <th>Subcategory</th>
-                                    <th>Company</th>
+                                    <th>Brand</th>
                                     <th>Group</th>
                                     <th>Packing Size</th>
                                     <th>Price</th>
+                                    <th>ERP Stock</th>
+                                    <th>Movement</th>
+                                    <th>Sale</th>
                                     <th>Status</th>
                                     <th>Action</th>
                                 </tr>
@@ -883,7 +1115,7 @@ const ProductManagement = () => {
                                 {filteredProducts.length === 0 ?
                                     (
                                         <tr>
-                                            <td colSpan="12">
+                                            <td colSpan="15">
                                                 No products found
                                             </td>
                                         </tr>
@@ -925,7 +1157,12 @@ const ProductManagement = () => {
                                                 </td>
 
                                                 <td className="product-name-cell">
-                                                    {product.productName}
+                                                    <span>{product.productName}</span>
+                                                    {product.description && (
+                                                        <small className="product-description-preview">
+                                                            {product.description}
+                                                        </small>
+                                                    )}
                                                 </td>
 
                                                 <td>
@@ -957,6 +1194,24 @@ const ProductManagement = () => {
 
                                                 <td>
                                                     ₹{product.mrp}
+                                                </td>
+
+                                                <td>
+                                                    {productMetricById.get(String(product._id))?.stockQuantity ?? "N/A"}
+                                                </td>
+
+                                                <td>
+                                                    {statsLoading
+                                                        ? "…"
+                                                        : !productMetricById.has(String(product._id))
+                                                            ? "N/A"
+                                                            : productMetricById.get(String(product._id)).isMoving
+                                                                ? "Moving"
+                                                                : "Non-moving"}
+                                                </td>
+
+                                                <td>
+                                                    {product.saleEnabled === false ? "Disabled" : "Enabled"}
                                                 </td>
 
                                                 <td className={`product-status-cell ${String(product.status || "").toLowerCase()}`}>
@@ -991,13 +1246,6 @@ const ProductManagement = () => {
                                                         <Trash2 size={17} />
                                                     </button>
 
-                                                    <button
-                                                        type="button"
-                                                        className="product-action-btn"
-                                                        title="More"
-                                                    >
-                                                        <MoreVertical size={19} />
-                                                    </button>
                                                 </td>
 
                                             </tr>
@@ -1009,7 +1257,7 @@ const ProductManagement = () => {
                 )}
 
 
-                <div className="product-table-footer">
+                {summaryView === "summary" && <div className="product-table-footer">
 
                     <span>
                         Showing{" "}
@@ -1059,7 +1307,7 @@ const ProductManagement = () => {
 
                     </div>
 
-                </div>
+                </div>}
 
             </div>
 
@@ -1125,7 +1373,7 @@ const ProductManagement = () => {
                             </div>
 
                             <div>
-                                <label>Company</label>
+                                <label>Brand</label>
                                 <strong>{getProductCompany(selectedProduct) || "-"}</strong>
                             </div>
 
@@ -1147,6 +1395,16 @@ const ProductManagement = () => {
                             <div>
                                 <label>Status</label>
                                 <strong>{selectedProduct.status || "-"}</strong>
+                            </div>
+
+                            <div>
+                                <label>Sale Status</label>
+                                <strong>{selectedProduct.saleEnabled === false ? "Disabled" : "Enabled"}</strong>
+                            </div>
+
+                            <div className="product-description-detail">
+                                <label>Description</label>
+                                <strong>{selectedProduct.description || "-"}</strong>
                             </div>
 
                         </div>
@@ -1357,7 +1615,7 @@ const ProductManagement = () => {
 
                                 <div>
                                     {renderAttributeLabel(
-                                        "Company",
+                                        "Brand",
                                         "company",
                                         "editingProduct"
                                     )}
@@ -1373,7 +1631,7 @@ const ProductManagement = () => {
                                             });
                                         }}
                                     >
-                                        <option value="">Select Company</option>
+                                        <option value="">Select Brand</option>
                                         {companyOptions.map((company) => (
                                             <option key={company} value={company}>{company}</option>
                                         ))}
@@ -1439,27 +1697,6 @@ const ProductManagement = () => {
                                 </div>
 
                                 <div>
-                                    <label>Stock Quantity</label>
-
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        value={editingProduct.stockQuantity || ""}
-                                        onChange={(e) => {
-                                            const value = e.target.value;
-
-                                            if (/^\d*$/.test(value)) {
-                                                setEditingProduct({
-                                                    ...editingProduct,
-                                                    stockQuantity: value,
-                                                });
-                                            }
-                                        }}
-                                    />
-                                </div>
-
-                                <div>
                                     <label>Status</label>
                                     <select
                                         value={editingProduct.status || "ACTIVE"}
@@ -1473,6 +1710,36 @@ const ProductManagement = () => {
                                         <option value="ACTIVE">ACTIVE</option>
                                         <option value="INACTIVE">INACTIVE</option>
                                     </select>
+                                </div>
+
+                                <div>
+                                    <label>Sale Status</label>
+                                    <select
+                                        value={editingProduct.saleEnabled === false ? "false" : "true"}
+                                        onChange={(e) =>
+                                            setEditingProduct({
+                                                ...editingProduct,
+                                                saleEnabled: e.target.value === "true",
+                                            })
+                                        }
+                                    >
+                                        <option value="true">Sale Enabled</option>
+                                        <option value="false">Sale Disabled</option>
+                                    </select>
+                                </div>
+
+                                <div className="product-description-field">
+                                    <label>Product Description</label>
+                                    <textarea
+                                        rows="3"
+                                        value={editingProduct.description || ""}
+                                        onChange={(e) =>
+                                            setEditingProduct({
+                                                ...editingProduct,
+                                                description: e.target.value,
+                                            })
+                                        }
+                                    />
                                 </div>
 
                             </div>
@@ -1656,7 +1923,7 @@ const ProductManagement = () => {
 
                                 <div>
                                     {renderAttributeLabel(
-                                        "Company",
+                                        "Brand",
                                         "company",
                                         "newProduct"
                                     )}
@@ -1672,7 +1939,7 @@ const ProductManagement = () => {
                                             });
                                         }}
                                     >
-                                        <option value="">Select Company</option>
+                                        <option value="">Select Brand</option>
                                         {companyOptions.map((company) => (
                                             <option key={company} value={company}>{company}</option>
                                         ))}
@@ -1742,6 +2009,22 @@ const ProductManagement = () => {
                                 </div>
 
                                 <div>
+                                    <label>Sale Status</label>
+                                    <select
+                                        value={newProduct.saleEnabled ? "true" : "false"}
+                                        onChange={(e) =>
+                                            setNewProduct({
+                                                ...newProduct,
+                                                saleEnabled: e.target.value === "true",
+                                            })
+                                        }
+                                    >
+                                        <option value="true">Sale Enabled</option>
+                                        <option value="false">Sale Disabled</option>
+                                    </select>
+                                </div>
+
+                                <div>
                                     <label>Status</label>
                                     <select
                                         value={newProduct.status}
@@ -1755,6 +2038,20 @@ const ProductManagement = () => {
                                         <option value="ACTIVE">ACTIVE</option>
                                         <option value="INACTIVE">INACTIVE</option>
                                     </select>
+                                </div>
+
+                                <div className="product-description-field">
+                                    <label>Product Description</label>
+                                    <textarea
+                                        rows="3"
+                                        value={newProduct.description}
+                                        onChange={(e) =>
+                                            setNewProduct({
+                                                ...newProduct,
+                                                description: e.target.value,
+                                            })
+                                        }
+                                    />
                                 </div>
 
                             </div>

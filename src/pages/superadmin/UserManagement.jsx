@@ -1608,7 +1608,7 @@ const UserManagement = () => {
                                                     </strong>
 
                                                     <small>
-                                                        {user._id?.slice(-8)}
+                                                        {user.userId || user._id?.slice(-8)}
                                                     </small>
 
                                                 </div>

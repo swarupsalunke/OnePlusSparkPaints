@@ -157,14 +157,14 @@ export default function PurchaseOrders() {
                     <button className="order-header-btn create-order-btn" type="button" onClick={() => { setForm(emptyForm()); setEditId(""); setCreating(true); }}>+ Create Purchase Order</button>
                 </div>
             </div>
-            {error && <div role="alert" className="purchase-error">{error} <button type="button" onClick={load}>Retry</button></div>}
+            {error && <div role="alert" className="purchase-error">{error} <button className="purchase-button" type="button" onClick={load}>Retry</button></div>}
             <section className="purchase-summary">
                 <div><strong>{orders.length}</strong><span>Purchase orders</span></div>
                 <div><strong>{orders.filter((order) => order.status !== "Cancelled" && order.items.some((item) => pendingQuantity(item) > 0)).length}</strong><span>Pending receipts</span></div>
                 <div><strong>{currency(orders.reduce((sum, order) => sum + order.bills.filter((entry) => entry.financeTransaction?.status === "PENDING").reduce((n, entry) => n + entry.amount, 0), 0))}</strong><span>Pending bills</span></div>
             </section>
             <section className="order-list-card purchase-section">
-                <label>Search supplier, owner or order number <input value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+                <label className="purchase-search">Search supplier, owner or order number <input value={search} onChange={(e) => setSearch(e.target.value)} /></label>
                 {loading ? <p>Loading purchase orders...</p> : (
                     <div className="order-table-wrapper"><table className="order-table">
                         <thead><tr><th>Order</th><th>Supplier</th><th>Purchase Owner</th><th>Status</th><th>Receipt progress</th><th>Order value</th><th>Actions</th></tr></thead>
@@ -174,13 +174,13 @@ export default function PurchaseOrders() {
                                 <td>{order.purchaseOwner?.name || "Unavailable"}</td><td>{order.status}</td>
                                 <td>{order.items.filter((item) => item.receivedQuantity >= item.quantity).length}/{order.items.length} items received</td>
                                 <td>{currency(total(order))}</td>
-                                <td>
-                                    <button type="button" onClick={() => { setSelectedId(order._id); setReceipt({ itemId: "", grnNumber: "", quantity: "", stockId: "" }); setBill({ billNumber: "", billDate: "", amount: "", account: "" }); }}>Manage</button>
+                                <td><div className="purchase-actions">
+                                    <button className="purchase-button" type="button" onClick={() => { setSelectedId(order._id); setReceipt({ itemId: "", grnNumber: "", quantity: "", stockId: "" }); setBill({ billNumber: "", billDate: "", amount: "", account: "" }); }}>Manage</button>
                                     {order.status === "Open" && !order.receipts.length && !order.bills.length && <>
-                                        <button type="button" onClick={() => editOrder(order)}>Edit</button>
-                                        <button type="button" disabled={busy} onClick={() => cancelOrder(order)}>Cancel Order</button>
+                                        <button className="purchase-button" type="button" onClick={() => editOrder(order)}>Edit</button>
+                                        <button className="purchase-button purchase-button-danger" type="button" disabled={busy} onClick={() => cancelOrder(order)}>Cancel Order</button>
                                     </>}
-                                </td>
+                                </div></td>
                             </tr>
                         ))}</tbody>
                     </table>{filtered.length === 0 && <p>No purchase orders found.</p>}</div>
@@ -198,14 +198,14 @@ export default function PurchaseOrders() {
                         <label>Quantity<input required type="number" min="0.000001" step="0.000001" value={item.quantity} onChange={(e) => updateItem(index, "quantity", e.target.value)} /></label>
                         <label>Unit<input required value={item.unit} onChange={(e) => updateItem(index, "unit", e.target.value)} /></label>
                         <label>Unit price<input required type="number" min="0" step="0.01" value={item.unitPrice} onChange={(e) => updateItem(index, "unitPrice", e.target.value)} /></label>
-                        <button type="button" disabled={form.items.length === 1} onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== index) })}>Remove</button>
+                        <button className="purchase-button purchase-button-danger" type="button" disabled={form.items.length === 1} onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== index) })}>Remove</button>
                     </div>)}
-                    <button type="button" onClick={() => setForm({ ...form, items: [...form.items, blankItem()] })}>Add item</button>
-                    <div className="order-modal-footer"><button type="button" disabled={busy} onClick={() => setCreating(false)}>Cancel</button><button type="submit" disabled={busy}>{editId ? "Save Changes" : "Create Order"}</button></div>
+                    <button className="purchase-button" type="button" onClick={() => setForm({ ...form, items: [...form.items, blankItem()] })}>+ Add item</button>
+                    <div className="order-modal-footer"><button className="order-modal-cancel" type="button" disabled={busy} onClick={() => setCreating(false)}>Cancel</button><button className="order-modal-submit" type="submit" disabled={busy}>{editId ? "Save Changes" : "Create Order"}</button></div>
                 </form>
             </div></div>}
             {selected && <div className="order-modal-overlay"><div className="order-create-modal purchase-detail">
-                <div className="order-modal-header"><div><h2>{selected.orderNumber}</h2><p>{selected.supplier?.supplierCompanyName} · {selected.purchaseOwner?.name}</p></div><button type="button" disabled={busy} onClick={() => setSelectedId("")}>Close</button></div>
+                <div className="order-modal-header"><div><h2>{selected.orderNumber}</h2><p>{selected.supplier?.supplierCompanyName} · {selected.purchaseOwner?.name}</p></div><button className="purchase-button" type="button" disabled={busy} onClick={() => setSelectedId("")}>Close</button></div>
                 <div className="purchase-section">
                     <h3>Items and pending receipts</h3>
                     <div className="order-table-wrapper"><table className="order-table"><thead><tr><th>Product</th><th>Ordered</th><th>Received</th><th>Pending</th><th>Unit price</th></tr></thead>
@@ -218,7 +218,7 @@ export default function PurchaseOrders() {
                         <label>Warehouse<select required value={receipt.stockId} onChange={(e) => setReceipt({ ...receipt, stockId: e.target.value })}><option value="">Select matching stock</option>{availableStocks.map((stock) => <option key={stock._id} value={stock._id}>{stock.warehouse} ({stock.unit})</option>)}</select></label>
                         <label>GRN number<input required value={receipt.grnNumber} onChange={(e) => setReceipt({ ...receipt, grnNumber: e.target.value })} /></label>
                         <label>Received quantity<input required type="number" min="0.000001" step="0.000001" max={selectedItem ? Number((selectedItem.quantity - selectedItem.receivedQuantity).toFixed(6)) : undefined} value={receipt.quantity} onChange={(e) => setReceipt({ ...receipt, quantity: e.target.value })} /></label>
-                        <button type="submit" disabled={busy}>Record Receipt</button>
+                        <button className="purchase-button purchase-button-primary" type="submit" disabled={busy}>Record Receipt</button>
                     </form>
                     <h3>Receipts</h3>
                     {selected.receipts.length ? <ul>{selected.receipts.map((entry) => <li key={entry._id}>{entry.grnNumber}: {entry.material}, {entry.receivedQuantity} at {entry.warehouse}</li>)}</ul> : <p>No receipts yet.</p>}
@@ -228,7 +228,7 @@ export default function PurchaseOrders() {
                         <label>Bill date<input required type="date" value={bill.billDate} onChange={(e) => setBill({ ...bill, billDate: e.target.value })} /></label>
                         <label>Amount<input required type="number" min="0.01" step="0.01" value={bill.amount} onChange={(e) => setBill({ ...bill, amount: e.target.value })} /></label>
                         <label>Account<input required value={bill.account} onChange={(e) => setBill({ ...bill, account: e.target.value })} /></label>
-                        <button type="submit" disabled={busy}>Add Bill</button>
+                        <button className="purchase-button purchase-button-primary" type="submit" disabled={busy}>Add Bill</button>
                     </form>
                     </>}
                     <h3>Purchase bills</h3>

@@ -688,7 +688,7 @@ const AddUser = () => {
 
     if (
       !formData.name ||
-      !formData.userId ||
+      (isEditMode && !formData.userId) ||
       !formData.mobile ||
       !formData.role
     ) {
@@ -724,10 +724,9 @@ const AddUser = () => {
         formData.name || ""
       );
 
-      data.append(
-        "userId",
-        formData.userId || ""
-      );
+      if (isEditMode) {
+        data.append("userId", formData.userId || "");
+      }
 
       data.append(
         "mobile",
@@ -963,7 +962,7 @@ const AddUser = () => {
       alert(
         isEditMode
           ? "User updated successfully."
-          : "User created successfully."
+          : `User created successfully. User ID: ${result.user.userId}`
       );
 
       navigate("/users");
@@ -1860,15 +1859,16 @@ const AddUser = () => {
 
                   <label>
                     User ID{" "}
-                    <span>*</span>
+                    {isEditMode && <span>*</span>}
                   </label>
 
                   <input
                     type="text"
                     name="userId"
-                    placeholder="Enter user ID"
+                    placeholder={isEditMode ? "Enter user ID" : "Generated automatically when saved"}
                     value={formData.userId}
                     onChange={handleChange}
+                    readOnly={!isEditMode}
                   />
 
                 </div>

@@ -81,10 +81,6 @@ const Login = () => {
         navigate("/dealer/dashboard");
       } else if (userRole === "SALES_EXECUTIVE") {
         navigate("/sales-executive/dashboard");
-      } else if (userRole === "PRODUCTION_MANAGER") {
-        navigate("/production-dashboard");
-      } else if (userRole === "ACCOUNTANT") {
-        navigate("/accountant-dashboard");
       } else {
         navigate("/dashboard");
       }
@@ -137,8 +133,8 @@ const Login = () => {
       label: "Sales Executive",
       Icon: Smartphone,
     },
-    { value: "PRODUCTION_MANAGER", label: "Production Manager", Icon: Factory },
-    { value: "ACCOUNTANT", label: "Accountant", Icon: Calculator },
+    // { value: "PRODUCTION_MANAGER", label: "Production Manager", Icon: Factory },
+    // { value: "ACCOUNTANT", label: "Accountant", Icon: Calculator },
   ];
 
   return (
