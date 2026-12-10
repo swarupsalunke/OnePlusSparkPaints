@@ -12,6 +12,61 @@
     font-size: 12px
 }
 
+.sales-visit-error {
+    margin-bottom: 12px;
+    padding: 10px;
+    color: #8a1c1c;
+    background: #fff0f0;
+    border: 1px solid #e8b6b6;
+}
+
+.sales-visit-error button {
+    margin-left: 10px;
+}
+
+.sales-visit-metrics-note {
+    color: #69748f;
+}
+
+.sales-visit-management {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.sales-visit-management details {
+    padding: 10px;
+    border: 1px solid #e7eaf2;
+    border-radius: 6px;
+}
+
+.sales-visit-management summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.sales-visit-management ul {
+    padding: 0;
+    margin: 8px 0 0;
+    list-style: none;
+}
+
+.sales-visit-management li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+}
+
+.sales-visit-management li span {
+    flex: 1;
+}
+
+.sales-visit-management p {
+    margin: 4px 0;
+    color: #69748f;
+}
+
 .sales-visit-page button,
 .sales-visit-page input,
 .sales-visit-page select,
@@ -410,7 +465,7 @@
     justify-content: center;
     position: relative;
     border-radius: 50%;
-    background: conic-gradient(#18a66c 0 63%, #f59b08 63% 100%)
+    background: #e7eaf2
 }
 
 .summary-circle:after {
@@ -446,7 +501,7 @@
 
 .summary-item {
     display: grid;
-    grid-template-columns: 35px  auto;
+    grid-template-columns: 7px 1fr auto;
     align-items: center;
     gap: 7px;
     min-height: 25px;
@@ -479,6 +534,14 @@
 
 .summary-dot.cancelled {
     background: #ef4444
+}
+
+.summary-dot.missed {
+    background: #a855f7
+}
+
+.summary-dot.rescheduled {
+    background: #2563eb
 }
 
 .visit-metrics-card {

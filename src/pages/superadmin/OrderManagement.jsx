@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import axios from "axios";
+import * as XLSX from "xlsx";
 import {
     Search,
     Eye,
@@ -17,14 +18,25 @@ import {
     FileText,
     Navigation,
     Package,
-    Filter,
     Download,
     Upload,
 } from "lucide-react";
 
 import "../../css/superadmin/orderManagement.css";
+import { API_BASE_URL } from "../../config/api";
+import PurchaseOrders from "./PurchaseOrders";
 
 const ORDERS_PER_PAGE = 10;
+const EXTERNAL_TRANSITIONS = {
+    Draft: ["Submitted", "Cancelled"],
+    Submitted: ["Under Review", "Approved", "Cancelled"],
+    "Under Review": ["Approved", "Cancelled"],
+    Approved: ["Processing", "Cancelled"],
+    Processing: ["Dispatched", "Cancelled"],
+    Dispatched: ["Delivered"],
+    Delivered: [],
+    Cancelled: [],
+};
 
 const EMPTY_ORDER_FORM = {
     orderNumber: "",
@@ -44,7 +56,7 @@ const EMPTY_ORDER_FORM = {
     quotationNotes: "",
 };
 
-const OrderManagement = () => {
+const SalesOrders = () => {
     //     =
     // DATA STATE
     //     =
@@ -53,6 +65,11 @@ const OrderManagement = () => {
     const [salesExecutives, setSalesExecutives] = useState([]);
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(false);
+    const [orderFetchWarning, setOrderFetchWarning] = useState("");
+    const [importing, setImporting] = useState(false);
+    const importInput = useRef(null);
+    const [showAllProducts, setShowAllProducts] = useState(false);
+    const [showAllRecent, setShowAllRecent] = useState(false);
 
     //     =
     // FILTER STATE
@@ -115,7 +132,6 @@ const OrderManagement = () => {
     // PAGINATION / SELECTION
     //     
     const [currentPage, setCurrentPage] = useState(1);
-    const [selectedOrders, setSelectedOrders] = useState([]);
 
     //     
     // FETCH ORDERS
@@ -125,14 +141,28 @@ const OrderManagement = () => {
             setLoading(true);
             const token = localStorage.getItem("token");
 
-            const response = await axios.get("https://oneplussparkpaintsserver.onrender.com/api/orders", {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-
-            setOrders(Array.isArray(response.data.orders) ? response.data.orders : []);
+            const config = { headers: { Authorization: `Bearer ${token}` } };
+            const response = await axios.get(`${API_BASE_URL}/api/orders`, config);
+            if (!Array.isArray(response.data.orders)) throw new Error("Invalid order response");
+            let externalOrders = [];
+            try {
+                const externalResponse = await axios.get(`${API_BASE_URL}/api/orders/external`, config);
+                if (!Array.isArray(externalResponse.data.orders)) throw new Error("Invalid external orders response");
+                externalOrders = externalResponse.data.orders;
+                setOrderFetchWarning("");
+            } catch (error) {
+                console.error("Fetch dealer and executive orders error:", error);
+                setOrderFetchWarning(error.response?.status === 403
+                    ? "Only superadmin-created orders are shown; dealer and executive orders require superadmin access."
+                    : "Dealer and executive orders could not be loaded. Totals and reports are incomplete.");
+            }
+            setOrders([
+                ...response.data.orders.map((order) => ({ ...order, source: "admin" })),
+                ...externalOrders,
+            ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
         } catch (error) {
             console.error("Fetch orders error:", error);
-            setOrders([]);
+            alert(error.response?.data?.message || "Failed to fetch orders");
         } finally {
             setLoading(false);
         }
@@ -146,20 +176,17 @@ const OrderManagement = () => {
             const token = localStorage.getItem("token");
 
             const response = await axios.get(
-                "https://oneplussparkpaintsserver.onrender.com/api/order-returns",
+                `${API_BASE_URL}/api/order-returns`,
                 {
                     headers: { Authorization: `Bearer ${token}` },
                 }
             );
 
-            setOrderReturns(
-                Array.isArray(response.data.returns)
-                    ? response.data.returns
-                    : []
-            );
+            if (!Array.isArray(response.data.returns)) throw new Error("Invalid returns response");
+            setOrderReturns(response.data.returns);
         } catch (error) {
             console.error("Fetch order returns error:", error);
-            setOrderReturns([]);
+            alert(error.response?.data?.message || "Failed to fetch order returns");
         } finally {
             setReturnsLoading(false);
         }
@@ -190,9 +217,10 @@ const OrderManagement = () => {
     };
 
 
-    const downloadOrderReportCSV = () => {
+    const downloadOrderReportCSV = (reportOrders = filteredOrderReport) => {
         const headers = [
             "Order Number",
+            "Source",
             "Dealer",
             "Order Date",
             "Products",
@@ -201,8 +229,9 @@ const OrderManagement = () => {
             "Order Status",
         ];
 
-        const rows = filteredOrderReport.map((order) => [
+        const rows = reportOrders.map((order) => [
             order.orderNumber || "N/A",
+            order.source || "admin",
             order.dealer?.name || "N/A",
             order.createdAt
                 ? new Date(order.createdAt).toLocaleDateString("en-IN")
@@ -213,8 +242,11 @@ const OrderManagement = () => {
             order.status || "N/A",
         ]);
 
-        const escapeCSV = (value) =>
-            `"${String(value ?? "").replace(/"/g, '""')}"`;
+        const escapeCSV = (value) => {
+            const text = String(value ?? "");
+            const safe = /^[\s]*[=+\-@]/.test(text) ? `'${text}` : text;
+            return `"${safe.replace(/"/g, '""')}"`;
+        };
 
         const csvContent = [
             headers.map(escapeCSV).join(","),
@@ -236,6 +268,64 @@ const OrderManagement = () => {
         document.body.removeChild(link);
 
         URL.revokeObjectURL(url);
+    };
+
+    const downloadImportTemplate = () => {
+        const header = "orderKey,dealerId,salesExecutiveId,orderType,productId,quantity,unitPrice\n";
+        const url = URL.createObjectURL(new Blob([header], { type: "text/csv;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "sales_order_import_template.csv";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+
+    const downloadImportReferences = () => {
+        const rows = [
+            ["type", "id", "name"],
+            ...dealers.map((item) => ["dealer", item._id, item.name]),
+            ...salesExecutives.map((item) => ["salesExecutive", item._id, item.name]),
+            ...products.map((item) => ["product", item._id, item.productName || item.name || item.sku]),
+        ];
+        const content = rows.map((row) => row.map((value) => {
+            const text = String(value ?? "");
+            return `"${(/^[\s]*[=+\-@]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+        }).join(",")).join("\n");
+        const url = URL.createObjectURL(new Blob(["\uFEFF", content], { type: "text/csv;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "sales_order_import_references.csv";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+
+    const handleImportOrders = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        if (file.size > 1024 * 1024) return alert("Import file must be at most 1 MB");
+        setImporting(true);
+        try {
+            const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+            const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: "", raw: false });
+            if (!rows.length) throw new Error("The file contains no order rows");
+            if (!window.confirm(`Import ${rows.length} item rows? Rows with the same orderKey form one order.`)) return;
+            const token = localStorage.getItem("token");
+            const response = await axios.post(`${API_BASE_URL}/api/orders/import`, { rows }, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            alert(`${response.data.count} sales orders imported`);
+            await fetchOrders();
+        } catch (error) {
+            console.error("Import sales orders error:", error);
+            alert(error.response?.data?.message || error.message || "Failed to import sales orders");
+        } finally {
+            setImporting(false);
+        }
     };
 
 
@@ -283,7 +373,7 @@ const OrderManagement = () => {
 
     // SELECTED RETURN ORDER
     const selectedReturnOrder = orders.find(
-        (order) => order._id === returnForm.order
+        (order) => order.source === "admin" && order._id === returnForm.order
     );
 
     // CREATE ORDER RETURN
@@ -315,7 +405,7 @@ const OrderManagement = () => {
             };
 
             await axios.post(
-                "https://oneplussparkpaintsserver.onrender.com/api/order-returns",
+                `${API_BASE_URL}/api/order-returns`,
                 payload,
                 {
                     headers: { Authorization: `Bearer ${token}` },
@@ -347,7 +437,7 @@ const OrderManagement = () => {
             const token = localStorage.getItem("token");
 
             await axios.patch(
-                `https://oneplussparkpaintsserver.onrender.com/api/order-returns/${id}/status`,
+                `${API_BASE_URL}/api/order-returns/${id}/status`,
                 { [field]: value },
                 {
                     headers: { Authorization: `Bearer ${token}` },
@@ -367,11 +457,12 @@ const OrderManagement = () => {
         try {
             const token = localStorage.getItem("token");
 
-            const response = await axios.get("https://oneplussparkpaintsserver.onrender.com/api/users", {
+            const response = await axios.get(`${API_BASE_URL}/api/users`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
 
-            const userList = Array.isArray(response.data.users) ? response.data.users : [];
+            if (!Array.isArray(response.data.users)) throw new Error("Invalid users response");
+            const userList = response.data.users;
 
             const dealerList = userList.filter(
                 (user) => String(user.role || "").toLowerCase().trim() === "dealer"
@@ -389,8 +480,7 @@ const OrderManagement = () => {
             setSalesExecutives(salesExecutiveList);
         } catch (error) {
             console.error("Fetch users error:", error);
-            setDealers([]);
-            setSalesExecutives([]);
+            alert(error.response?.data?.message || "Failed to fetch dealers and sales executives");
         }
     };
 
@@ -401,14 +491,15 @@ const OrderManagement = () => {
         try {
             const token = localStorage.getItem("token");
 
-            const response = await axios.get("https://oneplussparkpaintsserver.onrender.com/api/products", {
+            const response = await axios.get(`${API_BASE_URL}/api/products`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
 
-            setProducts(Array.isArray(response.data.products) ? response.data.products : []);
+            if (!Array.isArray(response.data.products)) throw new Error("Invalid products response");
+            setProducts(response.data.products);
         } catch (error) {
             console.error("Fetch products error:", error);
-            setProducts([]);
+            alert(error.response?.data?.message || "Failed to fetch products");
         }
     };
 
@@ -423,6 +514,9 @@ const OrderManagement = () => {
     //     
     const totalOrders = orders.length;
     const newOrders = orders.filter((order) => order.status === "New").length;
+    const submittedOrders = orders.filter((order) => order.status === "Submitted").length;
+    const reviewOrders = orders.filter((order) => order.status === "Under Review").length;
+    const draftOrders = orders.filter((order) => order.status === "Draft").length;
     const processingOrders = orders.filter((order) => order.status === "Processing").length;
     const approvedOrders = orders.filter((order) => order.status === "Approved").length;
     const dispatchedOrders = orders.filter((order) => order.status === "Dispatched").length;
@@ -498,6 +592,23 @@ const OrderManagement = () => {
         }
     };
 
+    const handleExternalStatus = async (order, nextStatus) => {
+        if (nextStatus === order.status) return;
+        if (!window.confirm(`Change ${order.orderNumber} status to ${nextStatus}?`)) return;
+        try {
+            const token = localStorage.getItem("token");
+            await axios.patch(
+                `${API_BASE_URL}/api/orders/external/${order.source}/${order._id}/status`,
+                { status: nextStatus },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            await fetchOrders();
+        } catch (error) {
+            console.error("Update order status error:", error);
+            alert(error.response?.data?.message || "Failed to update order status");
+        }
+    };
+
     //     
     // DELETE ORDER
     //     
@@ -508,13 +619,12 @@ const OrderManagement = () => {
         try {
             const token = localStorage.getItem("token");
 
-            await axios.delete(`https://oneplussparkpaintsserver.onrender.com/api/orders/${id}`, {
+            await axios.delete(`${API_BASE_URL}/api/orders/${id}`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
 
             alert("Order deleted successfully");
 
-            setSelectedOrders((prev) => prev.filter((orderId) => orderId !== id));
             fetchOrders();
         } catch (error) {
             console.error("Delete order error:", error);
@@ -531,7 +641,7 @@ const OrderManagement = () => {
     };
 
     const selectedProduct = products.find((product) => product._id === orderForm.product);
-    const productPrice = Number(selectedProduct?.price || selectedProduct?.sellingPrice || 0);
+    const productPrice = Number(selectedProduct?.discountPrice ?? selectedProduct?.mrp ?? 0);
     const calculatedAmount = productPrice * Number(orderForm.quantity || 0);
 
     const openCreateOrderModal = () => {
@@ -578,7 +688,7 @@ const OrderManagement = () => {
                     {
                         product: orderForm.product,
                         quantity: Number(orderForm.quantity),
-                        price: productPrice,
+                        price: finalAmount / Number(orderForm.quantity),
                         total: finalAmount,
                     },
                 ],
@@ -594,12 +704,13 @@ const OrderManagement = () => {
                 },
             };
 
-            await axios.post("https://oneplussparkpaintsserver.onrender.com/api/orders", payload, {
+            await axios.post(`${API_BASE_URL}/api/orders`, payload, {
                 headers: { Authorization: `Bearer ${token}` },
             });
 
             alert("Order created successfully");
-            closeCreateOrderModal();
+            setShowCreateOrderModal(false);
+            setOrderForm(EMPTY_ORDER_FORM);
             await fetchOrders();
         } catch (error) {
             console.error("Create order error:", error);
@@ -624,6 +735,10 @@ const OrderManagement = () => {
     // EDIT ORDER
     //     
     const openEditOrderModal = (order) => {
+        if (order.items?.length > 1) {
+            alert("Orders with multiple items cannot be edited here.");
+            return;
+        }
         setEditOrderId(order._id);
 
         setEditOrderForm({
@@ -661,7 +776,7 @@ const OrderManagement = () => {
     };
 
     const editSelectedProduct = products.find((product) => product._id === editOrderForm.product);
-    const editProductPrice = Number(editSelectedProduct?.price || editSelectedProduct?.sellingPrice || 0);
+    const editProductPrice = Number(editSelectedProduct?.discountPrice ?? editSelectedProduct?.mrp ?? 0);
     const editCalculatedAmount = editProductPrice * Number(editOrderForm.quantity || 0);
 
     const handleUpdateOrder = async (e) => {
@@ -688,7 +803,7 @@ const OrderManagement = () => {
                     {
                         product: editOrderForm.product,
                         quantity: Number(editOrderForm.quantity),
-                        price: editProductPrice,
+                        price: finalAmount / Number(editOrderForm.quantity),
                         total: finalAmount,
                     },
                 ],
@@ -704,12 +819,14 @@ const OrderManagement = () => {
                 },
             };
 
-            await axios.put(`https://oneplussparkpaintsserver.onrender.com/api/orders/${editOrderId}`, payload, {
+            await axios.put(`${API_BASE_URL}/api/orders/${editOrderId}`, payload, {
                 headers: { Authorization: `Bearer ${token}` },
             });
 
             alert("Order updated successfully");
-            closeEditOrderModal();
+            setShowEditOrderModal(false);
+            setEditOrderId(null);
+            setEditOrderForm(EMPTY_ORDER_FORM);
             await fetchOrders();
         } catch (error) {
             console.error("Update order error:", error);
@@ -742,7 +859,7 @@ const OrderManagement = () => {
     const topProducts = (() => {
         const productMap = {};
 
-        orders.forEach((order) => {
+        orders.filter((order) => order.status !== "Cancelled" && order.status !== "Draft").forEach((order) => {
             order.items?.forEach((item) => {
                 const productId = item.product?._id || item.product?.sku || "unknown";
                 const productName =
@@ -757,21 +874,21 @@ const OrderManagement = () => {
         });
 
         return Object.values(productMap)
-            .sort((a, b) => b.quantity - a.quantity)
-            .slice(0, 5);
+            .sort((a, b) => b.quantity - a.quantity);
     })();
 
     //     
     // RECENT ORDERS (derived from orders)
     //     
-    const recentOrders = [...orders]
-        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-        .slice(0, 5);
+    const recentOrders = [...orders].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     //     
     // ORDER SUMMARY (this month donut)
     //     
     const statusSummary = {
+        Draft: draftOrders,
+        Submitted: submittedOrders,
+        "Under Review": reviewOrders,
         New: newOrders,
         Processing: processingOrders,
         Approved: approvedOrders,
@@ -783,6 +900,9 @@ const OrderManagement = () => {
     const summaryTotal = Object.values(statusSummary).reduce((sum, value) => sum + value, 0);
 
     const summaryItems = [
+        { label: "Draft", value: statusSummary.Draft, className: "draft" },
+        { label: "Submitted", value: statusSummary.Submitted, className: "submitted" },
+        { label: "Under Review", value: statusSummary["Under Review"], className: "review" },
         { label: "New", value: statusSummary.New, className: "new" },
         { label: "Processing", value: statusSummary.Processing, className: "processing" },
         { label: "Approved", value: statusSummary.Approved, className: "approved" },
@@ -795,6 +915,9 @@ const OrderManagement = () => {
     }));
 
     const donutColors = {
+        draft: "#667085",
+        submitted: "#3b82f6",
+        review: "#fdb022",
         new: "#1570ef",
         processing: "#f79009",
         approved: "#12b8a6",
@@ -821,16 +944,23 @@ const OrderManagement = () => {
             <div className="order-management-header">
                 <div>
                     <h1>Order Management</h1>
-                    <p>Manage and track dealer orders</p>
+                    <p>Manage and track sales orders</p>
                 </div>
 
                 <div className="order-management-actions">
-                    <button type="button" className="order-header-btn">
+                    <input ref={importInput} type="file" accept=".csv" hidden onChange={handleImportOrders} />
+                    <button type="button" className="order-header-btn" disabled={importing} onClick={() => importInput.current?.click()}>
                         <Upload size={15} />
-                        <span>Import</span>
+                        <span>{importing ? "Importing..." : "Import CSV"}</span>
+                    </button>
+                    <button type="button" className="order-header-btn" onClick={downloadImportTemplate}>
+                        CSV Template
+                    </button>
+                    <button type="button" className="order-header-btn" onClick={downloadImportReferences}>
+                        Import IDs
                     </button>
 
-                    <button type="button" className="order-header-btn">
+                    <button type="button" className="order-header-btn" onClick={() => downloadOrderReportCSV(filteredOrders)} disabled={filteredOrders.length === 0}>
                         <Download size={15} />
                         <span>Export</span>
                     </button>
@@ -844,6 +974,8 @@ const OrderManagement = () => {
                     </button>
                 </div>
             </div>
+            {orderFetchWarning && <div role="alert" className="purchase-error">{orderFetchWarning}</div>}
+            <p className="sales-import-help">CSV import: download the template and IDs, then use one row per item. Rows with the same orderKey form one order.</p>
 
             {/*               ORDER SUMMARY CARDS                */}
             <section className="order-stats-grid">
@@ -920,7 +1052,7 @@ const OrderManagement = () => {
                     <Search size={17} />
                     <input
                         type="text"
-                        placeholder="Search by order no., dealer, invoice..."
+                        placeholder="Search by order no., dealer or executive..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                     />
@@ -931,6 +1063,8 @@ const OrderManagement = () => {
                     <select value={status} onChange={(e) => setStatus(e.target.value)}>
                         <option value="">All Status</option>
                         <option value="Draft">Draft</option>
+                        <option value="Submitted">Submitted</option>
+                        <option value="Under Review">Under Review</option>
                         <option value="New">New</option>
                         <option value="Processing">Processing</option>
                         <option value="Approved">Approved</option>
@@ -945,6 +1079,8 @@ const OrderManagement = () => {
                     <select value={orderType} onChange={(e) => setOrderType(e.target.value)}>
                         <option value="">All Types</option>
                         <option value="Dealer Order">Dealer Order</option>
+                        <option value="Project Order">Project Order</option>
+                        <option value="Retail Order">Retail Order</option>
                         <option value="Shop Order">Shop Order</option>
                     </select>
                 </div>
@@ -982,11 +1118,6 @@ const OrderManagement = () => {
                     </div>
                 </div>
 
-                <button type="button" className="order-filter-button">
-                    <Filter size={16} />
-                    Filters
-                </button>
-
                 <button
                     type="button"
                     className="order-reset-button"
@@ -1010,6 +1141,18 @@ const OrderManagement = () => {
                     <h3>Order Status Overview</h3>
 
                     <div className="order-status-overview">
+                        <div className="status-overview-card">
+                            <div className="status-overview-icon new"><FileText size={20} /></div>
+                            <div className="status-overview-content"><strong>{draftOrders}</strong><span>Draft</span></div>
+                        </div>
+                        <div className="status-overview-card">
+                            <div className="status-overview-icon new"><ShoppingCart size={20} /></div>
+                            <div className="status-overview-content"><strong>{submittedOrders}</strong><span>Submitted</span></div>
+                        </div>
+                        <div className="status-overview-card">
+                            <div className="status-overview-icon processing"><FileText size={20} /></div>
+                            <div className="status-overview-content"><strong>{reviewOrders}</strong><span>Under Review</span></div>
+                        </div>
                         <div className="status-overview-card">
                             <div className="status-overview-icon new">
                                 <ShoppingCart size={20} />
@@ -1086,27 +1229,12 @@ const OrderManagement = () => {
                     <table className="order-table">
                         <thead>
                             <tr>
-                                <th className="checkbox-column">
-                                    <input
-                                        type="checkbox"
-                                        checked={
-                                            currentOrders.length > 0 &&
-                                            selectedOrders.length === currentOrders.length
-                                        }
-                                        onChange={(e) => {
-                                            if (e.target.checked) {
-                                                setSelectedOrders(currentOrders.map((order) => order._id));
-                                            } else {
-                                                setSelectedOrders([]);
-                                            }
-                                        }}
-                                    />
-                                </th>
                                 <th>Order No.</th>
                                 <th>Date & Time</th>
                                 <th>Dealer</th>
                                 <th>Sales Executive</th>
                                 <th>Order Type</th>
+                                <th>Source</th>
                                 <th>Items</th>
                                 <th>Amount</th>
                                 <th>Status</th>
@@ -1131,22 +1259,6 @@ const OrderManagement = () => {
                             ) : (
                                 currentOrders.map((order) => (
                                     <tr key={order._id}>
-                                        <td className="checkbox-column">
-                                            <input
-                                                type="checkbox"
-                                                checked={selectedOrders.includes(order._id)}
-                                                onChange={(e) => {
-                                                    if (e.target.checked) {
-                                                        setSelectedOrders((prev) => [...prev, order._id]);
-                                                    } else {
-                                                        setSelectedOrders((prev) =>
-                                                            prev.filter((id) => id !== order._id)
-                                                        );
-                                                    }
-                                                }}
-                                            />
-                                        </td>
-
                                         <td>
                                             <div className="order-details">
                                                 <strong>{order.orderNumber}</strong>
@@ -1182,6 +1294,7 @@ const OrderManagement = () => {
                                         </td>
 
                                         <td>{order.orderType}</td>
+                                        <td>{order.source === "admin" ? "Superadmin" : order.source === "dealer" ? "Dealer" : "Sales Executive"}</td>
 
                                         <td>
                                             <span className="order-items-count">{order.items?.length || 0}</span>
@@ -1194,11 +1307,17 @@ const OrderManagement = () => {
                                         </td>
 
                                         <td>
-                                            <span className={getStatusClass(order.status)}>{order.status}</span>
+                                            {order.source === "admin" ? (
+                                                <span className={getStatusClass(order.status)}>{order.status}</span>
+                                            ) : (
+                                                <select aria-label={`Status for ${order.orderNumber}`} value={order.status} onChange={(e) => handleExternalStatus(order, e.target.value)}>
+                                                    {[order.status, ...(EXTERNAL_TRANSITIONS[order.status] || []).filter((value) => order.source === "dealer" || value !== "Under Review")].map((value) => <option key={value} value={value}>{value}</option>)}
+                                                </select>
+                                            )}
                                         </td>
 
                                         <td>
-                                            <span className="payment-status">{order.paymentStatus}</span>
+                                            <span className="payment-status">{order.paymentStatus || "Not recorded"}</span>
                                         </td>
 
                                         <td>
@@ -1212,23 +1331,23 @@ const OrderManagement = () => {
                                                     <Eye size={17} />
                                                 </button>
 
-                                                <button
+                                                {order.source === "admin" && <button
                                                     type="button"
                                                     title="Edit Order"
                                                     className="order-action"
                                                     onClick={() => openEditOrderModal(order)}
                                                 >
                                                     <Pencil size={17} />
-                                                </button>
+                                                </button>}
 
-                                                <button
+                                                {order.source === "admin" && <button
                                                     type="button"
                                                     title="Delete Order"
                                                     className="order-action delete"
                                                     onClick={() => handleDelete(order._id)}
                                                 >
                                                     <Trash2 size={17} />
-                                                </button>
+                                                </button>}
                                             </div>
                                         </td>
                                     </tr>
@@ -1239,7 +1358,7 @@ const OrderManagement = () => {
                 </div>
 
                 {/*                    PAGINATION           */}
-                {orders.length > 0 && (
+                {filteredOrders.length > 0 && (
                     <div className="order-pagination">
                         <span>
                             Showing {startIndex + 1}–{Math.min(startIndex + ORDERS_PER_PAGE, filteredOrders.length)}{" "}
@@ -1287,8 +1406,8 @@ const OrderManagement = () => {
                 <div className="order-bottom-card">
                     <div className="order-bottom-card-header">
                         <h3>Top Selling Products</h3>
-                        <button type="button" className="view-all-btn">
-                            View All
+                        <button type="button" className="view-all-btn" onClick={() => setShowAllProducts((value) => !value)}>
+                            {showAllProducts ? "Show Less" : "View All"}
                         </button>
                     </div>
 
@@ -1296,7 +1415,7 @@ const OrderManagement = () => {
                         {topProducts.length === 0 ? (
                             <div className="bottom-empty">No product data available</div>
                         ) : (
-                            topProducts.map((product, index) => (
+                            (showAllProducts ? topProducts : topProducts.slice(0, 5)).map((product, index) => (
                                 <div className="top-product-row" key={`${product.name}-${index}`}>
                                     <span className="product-rank">{index + 1}</span>
                                     <div className="product-small-icon">
@@ -1314,8 +1433,8 @@ const OrderManagement = () => {
                 <div className="order-bottom-card">
                     <div className="order-bottom-card-header">
                         <h3>Recent Orders</h3>
-                        <button type="button" className="view-all-btn">
-                            View All
+                        <button type="button" className="view-all-btn" onClick={() => setShowAllRecent((value) => !value)}>
+                            {showAllRecent ? "Show Less" : "View All"}
                         </button>
                     </div>
 
@@ -1323,7 +1442,7 @@ const OrderManagement = () => {
                         {recentOrders.length === 0 ? (
                             <div className="bottom-empty">No recent orders</div>
                         ) : (
-                            recentOrders.map((order) => (
+                            (showAllRecent ? recentOrders : recentOrders.slice(0, 5)).map((order) => (
                                 <div className="recent-order-row" key={order._id}>
                                     <div className="recent-order-icon">
                                         <ShoppingCart size={14} />
@@ -1353,7 +1472,7 @@ const OrderManagement = () => {
                 {/* ORDER SUMMARY */}
                 <div className="order-bottom-card">
                     <div className="order-bottom-card-header">
-                        <h3>Order Summary (This Month)</h3>
+                        <h3>Order Summary (All Time)</h3>
                     </div>
 
                     <div className="order-summary-content">
@@ -1421,7 +1540,7 @@ const OrderManagement = () => {
                             <span>Cancelled Orders</span>
                         </button>
 
-                        <button type="button" className="quick-action-btn">
+                        <button type="button" className="quick-action-btn" disabled={importing} onClick={() => importInput.current?.click()}>
                             <Upload size={18} />
                             <span>Bulk Upload</span>
                         </button>
@@ -1469,6 +1588,7 @@ const OrderManagement = () => {
                                 onSubmit={handleCreateReturn}
                             >
                                 <h3>Create Order Return</h3>
+                                <p>Returns are available for superadmin-created orders only.</p>
 
                                 <div className="order-return-form-grid">
 
@@ -1491,7 +1611,7 @@ const OrderManagement = () => {
                                             <option value="">Select Order</option>
 
                                             {orders
-                                                .filter((order) => order.status !== "Cancelled")
+                                                .filter((order) => order.source === "admin" && order.status !== "Cancelled")
                                                 .map((order) => (
                                                     <option key={order._id} value={order._id}>
                                                         {order.orderNumber} - {order.dealer?.name || "N/A"}
@@ -1757,7 +1877,7 @@ const OrderManagement = () => {
                                     <span>Pending Orders</span>
                                     <h3>
                                         {orders.filter((o) =>
-                                            ["New", "Processing", "Approved"].includes(o.status)
+                                            ["Draft", "Submitted", "Under Review", "New", "Processing", "Approved"].includes(o.status)
                                         ).length}
                                     </h3>
                                 </div>
@@ -1802,7 +1922,7 @@ const OrderManagement = () => {
                                     <button
                                         type="button"
                                         className="order-report-download"
-                                        onClick={downloadOrderReportCSV}
+                                        onClick={() => downloadOrderReportCSV()}
                                         disabled={filteredOrderReport.length === 0}
                                     >
                                         <Download size={16} />
@@ -2087,7 +2207,16 @@ const OrderManagement = () => {
                                     </div>
 
                                     {/* CANCELLED ORDER */}
-                                    {trackOrder.status === "Cancelled" ? (
+                                    {trackOrder.source !== "admin" ? (
+                                        <div className="track-order-timeline-section">
+                                            <h3>Status History</h3>
+                                            {trackOrder.trackingHistory?.length ? (
+                                                <ul>{trackOrder.trackingHistory.map((entry, index) => (
+                                                    <li key={index}>{entry.status} — {new Date(entry.date).toLocaleString("en-IN")}</li>
+                                                ))}</ul>
+                                            ) : <p>No status history recorded.</p>}
+                                        </div>
+                                    ) : trackOrder.status === "Cancelled" ? (
                                         <div className="track-order-cancelled">
                                             <XCircle size={24} />
                                             <div>
@@ -2101,30 +2230,26 @@ const OrderManagement = () => {
                                             <h3>Order Progress</h3>
 
                                             {(() => {
-                                                const steps = [
-                                                    "New",
-                                                    "Processing",
-                                                    "Approved",
-                                                    "Dispatched",
-                                                    "Delivered",
-                                                ];
+                                                const steps = trackOrder.source === "admin"
+                                                    ? ["Draft", "New", "Processing", "Approved", "Dispatched", "Delivered"]
+                                                    : trackOrder.source === "dealer"
+                                                        ? ["Submitted", "Under Review", "Approved", "Processing", "Dispatched", "Delivered"]
+                                                        : ["Draft", "Submitted", "Approved", "Processing", "Dispatched", "Delivered"];
 
                                                 const currentIndex = steps.indexOf(trackOrder.status);
 
                                                 return (
                                                     <div className="track-order-timeline">
                                                         {steps.map((step, index) => {
-                                                            const completed = currentIndex >= index;
                                                             const current = currentIndex === index;
 
                                                             return (
                                                                 <div
                                                                     key={step}
-                                                                    className={`track-order-step ${completed ? "is-completed" : ""
-                                                                        } ${current ? "is-current" : ""}`}
+                                                                    className={`track-order-step ${current ? "is-current" : ""}`}
                                                                 >
                                                                     <div className="track-order-step-marker">
-                                                                        {completed ? (
+                                                                        {current ? (
                                                                             <CheckCircle size={19} />
                                                                         ) : (
                                                                             index + 1
@@ -2136,9 +2261,7 @@ const OrderManagement = () => {
                                                                         <span>
                                                                             {current
                                                                                 ? "Current Status"
-                                                                                : completed
-                                                                                    ? "Completed"
-                                                                                    : "Pending"}
+                                                                                : "Not recorded"}
                                                                         </span>
                                                                     </div>
 
@@ -2239,6 +2362,8 @@ const OrderManagement = () => {
                                         onChange={handleOrderFormChange}
                                     >
                                         <option value="Dealer Order">Dealer Order</option>
+                                        <option value="Project Order">Project Order</option>
+                                        <option value="Retail Order">Retail Order</option>
                                     </select>
                                 </div>
 
@@ -2384,20 +2509,12 @@ const OrderManagement = () => {
                                     <strong>{viewOrder.orderType || "N/A"}</strong>
                                 </div>
 
-                                <div className="order-view-item">
-                                    <span>Product</span>
-                                    <strong>
-                                        {viewOrder.items?.[0]?.product?.name ||
-                                            viewOrder.items?.[0]?.product?.productName ||
-                                            viewOrder.items?.[0]?.product?.sku ||
-                                            "N/A"}
-                                    </strong>
-                                </div>
-
-                                <div className="order-view-item">
-                                    <span>Quantity</span>
-                                    <strong>{viewOrder.items?.[0]?.quantity ?? "N/A"}</strong>
-                                </div>
+                                {viewOrder.items?.map((item, index) => (
+                                    <div className="order-view-item" key={item._id || index}>
+                                        <span>Product {index + 1}</span>
+                                        <strong>{item.product?.productName || item.product?.name || item.productName || item.product?.sku || "Unavailable"} — {item.quantity}</strong>
+                                    </div>
+                                ))}
 
                                 <div className="order-view-item">
                                     <span>Amount</span>
@@ -2520,6 +2637,9 @@ const OrderManagement = () => {
                                         onChange={handleEditOrderFormChange}
                                     >
                                         <option value="Dealer Order">Dealer Order</option>
+                                        <option value="Project Order">Project Order</option>
+                                        <option value="Retail Order">Retail Order</option>
+                                        {editOrderForm.orderType === "Shop Order" && <option value="Shop Order">Shop Order (legacy)</option>}
                                     </select>
                                 </div>
 
@@ -2633,6 +2753,19 @@ const OrderManagement = () => {
                     </div>
                 </div>
             )}
+        </div>
+    );
+};
+
+const OrderManagement = () => {
+    const [activeTab, setActiveTab] = useState("sales");
+    return (
+        <div className="order-management-page">
+            <div className="order-tabs" role="tablist" aria-label="Order type">
+                <button type="button" role="tab" aria-selected={activeTab === "sales"} onClick={() => setActiveTab("sales")}>Sales Orders</button>
+                <button type="button" role="tab" aria-selected={activeTab === "purchase"} onClick={() => setActiveTab("purchase")}>Purchase Orders</button>
+            </div>
+            {activeTab === "sales" ? <SalesOrders /> : <PurchaseOrders />}
         </div>
     );
 };

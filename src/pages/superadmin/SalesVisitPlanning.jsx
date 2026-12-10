@@ -30,8 +30,9 @@ import {
   ClipboardList,
 } from "lucide-react";
 import "../../css/superadmin/salesVisitPlanning.css";
+import { API_BASE_URL as SERVER_URL } from "../../config/api";
 
-const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com/api/sales-visits";
+const API_BASE_URL = `${SERVER_URL}/api/sales-visits`;
 
 const initialVisitForm = {
   visitType: "DEALER",
@@ -84,6 +85,11 @@ const getDateOnly = (date) => {
   return d.toISOString().split("T")[0];
 };
 
+const getLocalToday = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+
 const formatDate = (date) => {
   if (!date) return "-";
 
@@ -95,6 +101,7 @@ const formatDate = (date) => {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: "UTC",
   });
 };
 
@@ -104,13 +111,15 @@ const getStatusLabel = (status) => {
     IN_PROGRESS: "In Progress",
     COMPLETED: "Completed",
     CANCELLED: "Cancelled",
+    MISSED: "Missed",
+    RESCHEDULED: "Rescheduled",
   };
 
   return map[status] || status || "-";
 };
 
 const getTypeLabel = (type) => {
-  return type === "PAINTER" ? "Painter" : "Dealer";
+  return { PAINTER: "Painter", DEALER: "Dealer", RETAILER: "Retailer" }[type] || type || "-";
 };
 
 function SalesVisitPlanning() {
@@ -133,6 +142,7 @@ function SalesVisitPlanning() {
   const [salesExecutives, setSalesExecutives] = useState([]);
 
   const [loading, setLoading] = useState(false);
+  const [loadErrors, setLoadErrors] = useState({});
 
   const [filters, setFilters] = useState({
     dateFrom: "",
@@ -145,9 +155,7 @@ function SalesVisitPlanning() {
     search: "",
   });
 
-  const [selectedDate, setSelectedDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+  const [selectedDate, setSelectedDate] = useState("");
 
   const [currentMonth, setCurrentMonth] = useState(new Date());
 
@@ -179,7 +187,7 @@ function SalesVisitPlanning() {
   });
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 10;
 
   const [openActionId, setOpenActionId] = useState(null);
 
@@ -187,99 +195,41 @@ function SalesVisitPlanning() {
   // FETCH DATA
   // =====================================================
 
-  const fetchDashboard = async () => {
+  const fetchData = async (label, url, key, setter, options) => {
     try {
-      const response = await axios.get(
-        `${API_BASE_URL}/dashboard`
-      );
-
-      if (response.data.success) {
-        setDashboard(response.data.dashboard);
+      const response = await axios.get(url, options);
+      if (!response.data.success || response.data[key] == null) {
+        throw new Error(response.data.message || `Invalid ${label} response`);
       }
+      if (!assignForm.route || !assignForm.assignedTo.trim()) {
+        alert("Please select a route and enter the assigned user.");
+        return;
+      }
+      setter(response.data[key]);
+      setLoadErrors((prev) => {
+        const next = { ...prev };
+        delete next[label];
+        return next;
+      });
     } catch (error) {
-      console.error("Dashboard error:", error);
+      console.error(`${label} error:`, error);
+      setLoadErrors((prev) => ({ ...prev, [label]: error.response?.data?.message || error.message }));
     }
   };
 
-  const fetchVisits = async () => {
-    try {
-      const response = await axios.get(API_BASE_URL);
-
-      if (response.data.success) {
-        setVisits(response.data.visits || []);
-      }
-    } catch (error) {
-      console.error("Visits error:", error);
-    }
-  };
-
-  const fetchBeats = async () => {
-    try {
-      const response = await axios.get(
-        `${API_BASE_URL}/beats`
-      );
-
-      if (response.data.success) {
-        setBeats(response.data.beats || []);
-      }
-    } catch (error) {
-      console.error("Beats error:", error);
-    }
-  };
-
-  const fetchTerritories = async () => {
-    try {
-      const response = await axios.get(
-        `${API_BASE_URL}/territories`
-      );
-
-      if (response.data.success) {
-        setTerritories(response.data.territories || []);
-      }
-    } catch (error) {
-      console.error("Territories error:", error);
-    }
-  };
-
-  const fetchRoutes = async () => {
-    try {
-      const response = await axios.get(
-        `${API_BASE_URL}/routes`
-      );
-
-      if (response.data.success) {
-        setRoutes(response.data.routes || []);
-      }
-    } catch (error) {
-      console.error("Routes error:", error);
-    }
-  };
+  const fetchDashboard = () => fetchData("Dashboard", `${API_BASE_URL}/dashboard`, "dashboard", setDashboard);
+  const fetchVisits = () => fetchData("Visits", API_BASE_URL, "visits", setVisits);
+  const fetchBeats = () => fetchData("Beats", `${API_BASE_URL}/beats`, "beats", setBeats);
+  const fetchTerritories = () => fetchData("Territories", `${API_BASE_URL}/territories`, "territories", setTerritories);
+  const fetchRoutes = () => fetchData("Routes", `${API_BASE_URL}/routes`, "routes", setRoutes);
 
   const fetchSalesExecutives = async () => {
-    try {
-      const token = localStorage.getItem("token");
-
-      const response = await axios.get(
-        "https://oneplussparkpaintsserver.onrender.com/api/users",
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      if (response.data.success) {
-        setSalesExecutives(
-          (response.data.users || []).filter(
-            (user) =>
-              user.role === "SALES_EXECUTIVE" &&
-              user.status === "ACTIVE"
-          )
-        );
-      }
-    } catch (error) {
-      console.error("Sales Executives error:", error);
-    }
+    const token = localStorage.getItem("token");
+    await fetchData("Sales executives", `${SERVER_URL}/api/users`, "users", (users) => {
+      setSalesExecutives(users.filter(
+        (user) => user.role === "SALES_EXECUTIVE" && user.status === "ACTIVE"
+      ));
+    }, { headers: { Authorization: `Bearer ${token}` } });
   };
 
   const loadAllData = async () => {
@@ -344,8 +294,8 @@ function SalesVisitPlanning() {
         visit.visitStatus === filters.visitStatus;
 
       const matchesAssigned =
-        !filters.assignedTo ||
-        visit.assignedTo === filters.assignedTo;
+        !filters.assignedTo.trim() ||
+        (visit.assignedTo || "").toLowerCase().includes(filters.assignedTo.trim().toLowerCase());
 
       return (
         matchesSearch &&
@@ -393,6 +343,7 @@ function SalesVisitPlanning() {
     });
 
     setCurrentPage(1);
+    setSelectedDate("");
   };
 
   // =====================================================
@@ -404,7 +355,7 @@ function SalesVisitPlanning() {
 
     setVisitForm({
       ...initialVisitForm,
-      visitDate: new Date().toISOString().split("T")[0],
+      visitDate: getLocalToday(),
     });
 
     setShowVisitModal(true);
@@ -453,6 +404,11 @@ function SalesVisitPlanning() {
 
     if (!visitForm.visitDate) {
       alert("Please select visit date.");
+      return;
+    }
+
+    if ((visitForm.latitude === "") !== (visitForm.longitude === "")) {
+      alert("Enter both latitude and longitude, or leave both blank.");
       return;
     }
 
@@ -622,6 +578,9 @@ function SalesVisitPlanning() {
   // =====================================================
 
   const handleGPSUpdate = async (visit) => {
+    if (!window.confirm(`Save your current device location for "${visit.customerName}"? This replaces the visit location.`)) {
+      return;
+    }
     if (!navigator.geolocation) {
       alert(
         "GPS is not supported by this browser."
@@ -822,6 +781,8 @@ function SalesVisitPlanning() {
         error.response?.data?.message ||
         "Unable to delete beat."
       );
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -1074,6 +1035,7 @@ function SalesVisitPlanning() {
   // =====================================================
 
   const openAssignRoute = (visit = null) => {
+    setOpenActionId(null);
     if (visit) {
       setSelectedVisit(visit);
 
@@ -1217,9 +1179,7 @@ function SalesVisitPlanning() {
   // SUMMARY
   // =====================================================
 
-  const todayString = new Date()
-    .toISOString()
-    .split("T")[0];
+  const todayString = getLocalToday();
 
   const todayVisits = visits.filter(
     (visit) =>
@@ -1233,7 +1193,6 @@ function SalesVisitPlanning() {
 
   const pendingToday = todayVisits.filter(
     (visit) =>
-      visit.visitStatus === "PLANNED" ||
       visit.visitStatus === "IN_PROGRESS"
   ).length;
 
@@ -1241,6 +1200,20 @@ function SalesVisitPlanning() {
     (visit) =>
       visit.visitStatus === "CANCELLED"
   ).length;
+  const todayStatusCounts = [
+    { label: "Completed", count: completedToday, type: "completed", color: "#18a66c" },
+    { label: "In Progress", count: pendingToday, type: "pending", color: "#f59b08" },
+    { label: "Not Started", count: todayVisits.filter((v) => v.visitStatus === "PLANNED").length, type: "notstarted", color: "#68738f" },
+    { label: "Cancelled", count: cancelledToday, type: "cancelled", color: "#ef4444" },
+    { label: "Missed", count: todayVisits.filter((v) => v.visitStatus === "MISSED").length, type: "missed", color: "#a855f7" },
+    { label: "Rescheduled", count: todayVisits.filter((v) => v.visitStatus === "RESCHEDULED").length, type: "rescheduled", color: "#2563eb" },
+  ];
+  let chartOffset = 0;
+  const chartSegments = todayStatusCounts.map(({ count, color }) => {
+    const start = chartOffset;
+    chartOffset += todayVisits.length ? (count / todayVisits.length) * 100 : 0;
+    return `${color} ${start}% ${chartOffset}%`;
+  });
 
   // =====================================================
   // RENDER
@@ -1270,6 +1243,13 @@ function SalesVisitPlanning() {
             Overview
           </div>
         </div>
+
+        {Object.keys(loadErrors).length > 0 && (
+          <div className="sales-visit-error" role="alert">
+            Could not load: {Object.entries(loadErrors).map(([name, message]) => `${name} (${message})`).join("; ")}.
+            <button type="button" onClick={loadAllData}>Retry</button>
+          </div>
+        )}
 
         <div className="sales-visit-header-actions">
           <button
@@ -1302,8 +1282,8 @@ function SalesVisitPlanning() {
         <StatCard
           icon={<CalendarDays />}
           title="Today's Visits"
-          value={dashboard.todayVisits}
-          subtitle="Planned Visits"
+          value={todayVisits.length}
+          subtitle="All visits today"
         />
 
         <StatCard
@@ -1316,14 +1296,14 @@ function SalesVisitPlanning() {
         <StatCard
           icon={<Clock />}
           title="Pending Visits"
-          value={dashboard.plannedVisits}
+          value={dashboard.plannedVisits + dashboard.inProgressVisits}
           subtitle="Pending"
         />
 
         <StatCard
           icon={<Users />}
           title="Active Field Users"
-          value="-"
+          value={salesExecutives.length}
           subtitle="Field users"
         />
 
@@ -1396,7 +1376,7 @@ function SalesVisitPlanning() {
         <FeatureCard
           icon={<CircleCheck />}
           title="Visit Status"
-          text="Track visits"
+          text="View visits"
           onClick={() => {
             setFilters((prev) => ({
               ...prev,
@@ -1409,15 +1389,10 @@ function SalesVisitPlanning() {
         <FeatureCard
           icon={<MapPin />}
           title="GPS Tracking"
-          text="Live tracking"
+          text="Select a visit"
           onClick={() => {
-            const firstVisit = filteredVisits[0];
-
-            if (firstVisit) {
-              handleGPSUpdate(firstVisit);
-            } else {
-              alert("No visit available for GPS tracking.");
-            }
+            document.querySelector(".visit-table-card")?.scrollIntoView({ behavior: "smooth" });
+            alert("Select GPS Tracking from a visit's More Options menu to save your current location for that visit.");
           }}
         />
 
@@ -1457,6 +1432,7 @@ function SalesVisitPlanning() {
                   type="date"
                   value={filters.dateFrom}
                   onChange={(e) => {
+                    setSelectedDate("");
                     setFilters((prev) => ({
                       ...prev,
                       dateFrom: e.target.value,
@@ -1472,6 +1448,7 @@ function SalesVisitPlanning() {
                   type="date"
                   value={filters.dateTo}
                   onChange={(e) => {
+                    setSelectedDate("");
                     setFilters((prev) => ({
                       ...prev,
                       dateTo: e.target.value,
@@ -1556,6 +1533,7 @@ function SalesVisitPlanning() {
                   <option value="PAINTER">
                     Painter
                   </option>
+                  <option value="RETAILER">Retailer</option>
                 </select>
               </div>
 
@@ -1586,6 +1564,8 @@ function SalesVisitPlanning() {
                   <option value="CANCELLED">
                     Cancelled
                   </option>
+                  <option value="MISSED">Missed</option>
+                  <option value="RESCHEDULED">Rescheduled</option>
                 </select>
               </div>
 
@@ -1646,7 +1626,11 @@ function SalesVisitPlanning() {
 
               <div className="summary-body">
 
-                <div className="summary-circle">
+                <div
+                  className="summary-circle"
+                  style={{ background: todayVisits.length ? `conic-gradient(${chartSegments.join(", ")})` : "#e7eaf2" }}
+                  aria-label={`Today's visits: ${todayStatusCounts.map(({ label, count }) => `${label} ${count}`).join(", ")}`}
+                >
                   <strong>
                     {todayVisits.length}
                   </strong>
@@ -1655,34 +1639,9 @@ function SalesVisitPlanning() {
 
                 <div className="summary-list">
 
-                  <SummaryItem
-                    label="Completed"
-                    value={completedToday}
-                    type="completed"
-                  />
-
-                  <SummaryItem
-                    label="Pending"
-                    value={pendingToday}
-                    type="pending"
-                  />
-
-                  <SummaryItem
-                    label="Not Started"
-                    value={
-                      todayVisits.filter(
-                        (v) =>
-                          v.visitStatus === "PLANNED"
-                      ).length
-                    }
-                    type="notstarted"
-                  />
-
-                  <SummaryItem
-                    label="Cancelled"
-                    value={cancelledToday}
-                    type="cancelled"
-                  />
+                  {todayStatusCounts.map(({ label, count, type }) => (
+                    <SummaryItem key={label} label={label} value={count} type={type} />
+                  ))}
 
                 </div>
 
@@ -1731,11 +1690,36 @@ function SalesVisitPlanning() {
               <MetricItem
                 icon={<Clock />}
                 label="Pending Visits"
-                value={dashboard.plannedVisits}
+                value={dashboard.plannedVisits + dashboard.inProgressVisits}
               />
 
             </div>
 
+          </div>
+          <p className="sales-visit-metrics-note">Distance and time metrics are unavailable because visits do not record journey distance or durations.</p>
+
+          <div className="sales-visit-management">
+            {[
+              { title: "Beats", items: beats, name: "beatName", edit: openEditBeat, remove: handleDeleteBeat },
+              { title: "Territories", items: territories, name: "territoryName", edit: openEditTerritory, remove: handleDeleteTerritory },
+              { title: "Routes", items: routes, name: "routeName", edit: openEditRoute, remove: handleDeleteRoute },
+            ].map((group) => (
+              <details key={group.title}>
+                <summary>{group.title} ({group.items.length})</summary>
+                {group.items.length === 0 ? <p>No {group.title.toLowerCase()} found.</p> : (
+                  <ul>
+                    {group.items.map((item) => (
+                      <li key={item._id}>
+                        <span>{item[group.name]} ({item.status})</span>
+                        <button type="button" onClick={() => group.edit(item)} aria-label={`Edit ${item[group.name]}`}><Pencil size={15} /></button>
+                        <button type="button" onClick={() => group.remove(item)} aria-label={`Delete ${item[group.name]}`}><Trash2 size={15} /></button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </details>
+            ))}
+            <p>Editing or deleting these names does not change existing visit assignments.</p>
           </div>
 
           {/* VISIT TABLE */}
@@ -1744,7 +1728,7 @@ function SalesVisitPlanning() {
             <div className="table-header">
 
               <div>
-                <h3>Today's Visit Plan</h3>
+                <h3>Visit Plan</h3>
                 <span>
                   {filteredVisits.length} visits
                 </span>
@@ -1804,13 +1788,7 @@ function SalesVisitPlanning() {
 
                           <td>
                             <strong className="visit-id">
-                              VIS-
-                              {String(
-                                (currentPage - 1) *
-                                pageSize +
-                                index +
-                                1
-                              ).padStart(4, "0")}
+                              {visit._id}
                             </strong>
                           </td>
 
@@ -1906,6 +1884,8 @@ function SalesVisitPlanning() {
                               <option value="CANCELLED">
                                 Cancelled
                               </option>
+                              <option value="MISSED">Missed</option>
+                              <option value="RESCHEDULED">Rescheduled</option>
                             </select>
                           </td>
 
@@ -2090,7 +2070,7 @@ function SalesVisitPlanning() {
                   },
                   (_, index) => index + 1
                 )
-                  .slice(0, 5)
+                  .slice(Math.max(0, Math.min(currentPage - 3, totalPages - 5)), Math.max(0, Math.min(currentPage - 3, totalPages - 5)) + 5)
                   .map((page) => (
                     <button
                       key={page}
@@ -2212,15 +2192,16 @@ function SalesVisitPlanning() {
                           ? "muted"
                           : ""
                         }
-                        ${selectedDate === date
+                        ${item.current && selectedDate === date
                           ? "selected"
                           : ""
                         }
-                        ${hasVisit
+                        ${item.current && hasVisit
                           ? "has-visit"
                           : ""
                         }
                       `}
+                      disabled={!item.current}
                       onClick={() =>
                         item.current &&
                         handleCalendarDate(
@@ -2242,27 +2223,7 @@ function SalesVisitPlanning() {
           <div className="sidebar-card">
 
             <div className="sidebar-card-header">
-              <h3>Field Force Live Tracking</h3>
-
-              <button
-                className="text-link"
-                onClick={() => {
-                  const firstVisit =
-                    filteredVisits[0];
-
-                  if (firstVisit) {
-                    handleGPSUpdate(
-                      firstVisit
-                    );
-                  } else {
-                    alert(
-                      "No visit available for GPS tracking."
-                    );
-                  }
-                }}
-              >
-                Update GPS
-              </button>
+              <h3>Field Visit Status</h3>
             </div>
 
             {filteredVisits.length === 0 ? (
@@ -2357,9 +2318,16 @@ function SalesVisitPlanning() {
                     ...prev,
                     dateFrom: "",
                     dateTo: "",
+                    territory: "",
+                    beat: "",
+                    visitType: "",
+                    visitStatus: "",
+                    assignedTo: "",
+                    search: "",
                   }));
 
                   setCurrentPage(1);
+                  setSelectedDate("");
 
                   document
                     .querySelector(
@@ -2427,6 +2395,7 @@ function SalesVisitPlanning() {
                   <option value="PAINTER">
                     Painter
                   </option>
+                  <option value="RETAILER">Retailer</option>
                 </select>
               </FormField>
 
@@ -2434,7 +2403,7 @@ function SalesVisitPlanning() {
                 <input
                   name="customerName"
                   value={visitForm.customerName}
-                  onChange={(e) => /^[A-Za-z\s]*$/.test(e.target.value) && handleVisitChange(e)}
+                  onChange={handleVisitChange}
                   placeholder="Enter customer name"
                   required
                 />
@@ -2581,6 +2550,8 @@ function SalesVisitPlanning() {
                   <option value="CANCELLED">
                     Cancelled
                   </option>
+                  <option value="MISSED">Missed</option>
+                  <option value="RESCHEDULED">Rescheduled</option>
                 </select>
               </FormField>
 
@@ -2588,6 +2559,8 @@ function SalesVisitPlanning() {
                 <input
                   type="number"
                   step="any"
+                  min="-90"
+                  max="90"
                   name="latitude"
                   value={visitForm.latitude}
                   onChange={handleVisitChange}
@@ -2599,6 +2572,8 @@ function SalesVisitPlanning() {
                 <input
                   type="number"
                   step="any"
+                  min="-180"
+                  max="180"
                   name="longitude"
                   value={visitForm.longitude}
                   onChange={handleVisitChange}
@@ -3153,12 +3128,24 @@ function SalesVisitPlanning() {
             onSubmit={handleAssignRoute}
           >
 
-            {!selectedVisit && (
-              <div className="assign-help">
-                Select a visit from the table's
-                More Options menu to assign a route.
-              </div>
-            )}
+            <FormField label="Visit">
+              <select
+                value={selectedVisit?._id || ""}
+                onChange={(e) => {
+                  const visit = visits.find((item) => item._id === e.target.value) || null;
+                  setSelectedVisit(visit);
+                  setAssignForm({ route: visit?.route || "", assignedTo: visit?.assignedTo || "" });
+                }}
+                required
+              >
+                <option value="">Select Visit</option>
+                {visits.map((visit) => (
+                  <option key={visit._id} value={visit._id}>
+                    {visit.customerName} - {formatDate(visit.visitDate)} - {visit._id}
+                  </option>
+                ))}
+              </select>
+            </FormField>
 
             {selectedVisit && (
               <>
@@ -3295,6 +3282,14 @@ function SalesVisitPlanning() {
                   ).length
                 }
               </strong>
+            </div>
+            <div>
+              <span>Missed</span>
+              <strong>{visits.filter((v) => v.visitStatus === "MISSED").length}</strong>
+            </div>
+            <div>
+              <span>Rescheduled</span>
+              <strong>{visits.filter((v) => v.visitStatus === "RESCHEDULED").length}</strong>
             </div>
 
           </div>
@@ -3470,6 +3465,9 @@ function Modal({
         <div className="sales-modal-header">
 
           <h2>{title}</h2>
+          <button type="button" className="modal-close-btn" onClick={onClose} aria-label={`Close ${title}`}>
+            <X size={18} />
+          </button>
 
         </div>
 
