@@ -18,9 +18,8 @@ import {
   X,
 } from "lucide-react";
 import "../../css/salesExecutive/SalesExecutiveComplaint.css";
-
-
-const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com";
+import { API_BASE_URL } from "../../config/api";
+import { getMediaUrl } from "../../utils/mediaUrl";
 
 
 const CATEGORIES = [
@@ -44,6 +43,7 @@ function getToken() {
   return (
     localStorage.getItem("token") ||
     localStorage.getItem("authToken") ||
+    localStorage.getItem("accessToken") ||
     ""
   );
 }
@@ -107,6 +107,11 @@ export default function SalesExecutiveComplaint() {
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [entityRetry, setEntityRetry] = useState(0);
+  const [entityError, setEntityError] = useState("");
+  const [historyError, setHistoryError] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyStatus, setHistoryStatus] = useState("");
 
   const isService = category === "SERVICE";
 
@@ -114,13 +119,17 @@ export default function SalesExecutiveComplaint() {
     setSelectedEntity("");
     setEntities([]);
     setError("");
+    setEntityError("");
 
     if (category !== "SERVICE") {
-      fetchEntities(category);
+      const controller = new AbortController();
+      fetchEntities(category, controller.signal);
+      return () => controller.abort();
     }
-  }, [category]);
+    setLoadingEntities(false);
+  }, [category, entityRetry]);
 
-  async function fetchEntities(type) {
+  async function fetchEntities(type, signal) {
     setLoadingEntities(true);
 
     try {
@@ -130,21 +139,17 @@ export default function SalesExecutiveComplaint() {
         throw new Error("Please login again. Authentication token not found.");
       }
 
-      /*
-       * IMPORTANT:
-       * Update these URLs if your project uses different list APIs.
-       * Painter list must return PainterProfile documents with _id.
-       */
       const endpoints = {
         PAINTER: `${API_BASE_URL}/api/sales-executive/painters`,
-        DEALER: `${API_BASE_URL}/api/users`,
-        PRODUCT: `${API_BASE_URL}/api/products`,
+        DEALER: `${API_BASE_URL}/api/sales-executive/orders/dealers`,
+        PRODUCT: `${API_BASE_URL}/api/sales-executive/orders/products`,
       };
 
       const response = await fetch(endpoints[type], {
         headers: {
           Authorization: `Bearer ${token}`,
         },
+        signal,
       });
 
       const data = await response.json();
@@ -161,28 +166,27 @@ export default function SalesExecutiveComplaint() {
           data.products ||
           data.users ||
           data.data ||
-          [];
+          null;
 
-      const filteredList =
-        type === "DEALER"
-          ? list.filter((item) => item.role === "DEALER")
-          : list;
-
-      setEntities(filteredList);
+      if (!Array.isArray(list)) throw new Error("Invalid list response.");
+      setEntities(list);
     } catch (err) {
+      if (err.name === "AbortError") return;
       setEntities([]);
-      setError(err.message || "Unable to load the list.");
+      setEntityError(err.message || "Unable to load the list.");
     } finally {
-      setLoadingEntities(false);
+      if (!signal.aborted) setLoadingEntities(false);
     }
   }
 
   async function fetchComplaintHistory() {
     setLoadingHistory(true);
     setError("");
+    setHistoryError("");
 
     try {
       const token = getToken();
+      if (!token) throw new Error("Please login again. Authentication token not found.");
 
       const response = await fetch(
         `${API_BASE_URL}/api/sales-executive/complaints`,
@@ -199,9 +203,10 @@ export default function SalesExecutiveComplaint() {
         throw new Error(data.message || "Unable to load complaint history.");
       }
 
-      setComplaints(data.complaints || []);
+      if (!Array.isArray(data.complaints)) throw new Error("Invalid complaint history response.");
+      setComplaints(data.complaints);
     } catch (err) {
-      setError(err.message || "Unable to load complaint history.");
+      setHistoryError(err.message || "Unable to load complaint history.");
     } finally {
       setLoadingHistory(false);
     }
@@ -212,6 +217,11 @@ export default function SalesExecutiveComplaint() {
     setError("");
     setSuccess("");
 
+    if (submitting) return;
+    if (!getToken()) {
+      setError("Please login again. Authentication token not found.");
+      return;
+    }
     if (!isService && !selectedEntity) {
       setError(`Please select a ${category.toLowerCase()}.`);
       return;
@@ -306,33 +316,30 @@ export default function SalesExecutiveComplaint() {
     }
 
     if (type === "images") {
-      if (selectedFiles.some((file) => !file.type.startsWith("image/"))) {
-        setError("Please select image files only.");
+      if (selectedFiles.some((file) => !/\.(jpe?g|png|webp)$/i.test(file.name))) {
+        setError("Please select JPG, PNG or WEBP images.");
         event.target.value = "";
         return;
       }
 
-      setImages((previous) => {
-        const combined = [...previous, ...selectedFiles];
-
-        if (combined.length > 10) {
-          setError("You can upload a maximum of 10 images.");
-          return previous;
-        }
-
-        return combined;
-      });
+      if (images.length + selectedFiles.length > 10) {
+        setError("You can upload a maximum of 10 images.");
+        event.target.value = "";
+        return;
+      }
+      setImages((previous) => [...previous, ...selectedFiles]);
     } else {
-      setDocuments((previous) => {
-        const combined = [...previous, ...selectedFiles];
-
-        if (combined.length > 10) {
-          setError("You can upload a maximum of 10 documents.");
-          return previous;
-        }
-
-        return combined;
-      });
+      if (selectedFiles.some((file) => !/\.(pdf|docx?|jpe?g|png|webp|mp3|wav|mp4|mov|avi)$/i.test(file.name))) {
+        setError("Please select a supported document.");
+        event.target.value = "";
+        return;
+      }
+      if (documents.length + selectedFiles.length > 10) {
+        setError("You can upload a maximum of 10 documents.");
+        event.target.value = "";
+        return;
+      }
+      setDocuments((previous) => [...previous, ...selectedFiles]);
     }
 
     setError("");
@@ -358,6 +365,13 @@ export default function SalesExecutiveComplaint() {
     setSuccess("");
   }
 
+  const filteredComplaints = complaints.filter((complaint) => {
+    const term = historySearch.trim().toLowerCase();
+    return (!historyStatus || complaint.status === historyStatus) &&
+      (!term || [complaint.complaintId, complaint.description, complaint.assignedDepartment]
+        .some((value) => String(value || "").toLowerCase().includes(term)));
+  });
+
   return (
     <div className="se-complaint-page">
       <div className="se-complaint-header">
@@ -370,6 +384,7 @@ export default function SalesExecutiveComplaint() {
           type="button"
           className={`se-complaint-history-btn ${showHistory ? "active" : ""}`}
           onClick={showHistory ? openForm : openHistory}
+          disabled={submitting}
         >
           {showHistory ? <ArrowLeft size={18} /> : <History size={18} />}
           {showHistory ? "Back to Complaint" : "Complaint History"}
@@ -412,6 +427,13 @@ export default function SalesExecutiveComplaint() {
               onClick={fetchComplaintHistory}
               disabled={loadingHistory}
             >
+              <div className="se-complaint-history-filters">
+                <input type="search" aria-label="Search complaints" placeholder="Search ID, description or department" value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} />
+                <select aria-label="Filter complaint status" value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value)}>
+                  <option value="">All statuses</option>
+                  {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </div>
               {loadingHistory ? (
                 <LoaderCircle className="se-complaint-spinner" size={17} />
               ) : (
@@ -425,11 +447,16 @@ export default function SalesExecutiveComplaint() {
               <LoaderCircle className="se-complaint-spinner" size={28} />
               <span>Loading complaints...</span>
             </div>
-          ) : complaints.length === 0 ? (
+          ) : historyError ? (
+            <div className="se-complaint-empty" role="alert">
+              <p>{historyError}</p>
+              <button type="button" onClick={fetchComplaintHistory}>Try Again</button>
+            </div>
+          ) : filteredComplaints.length === 0 ? (
             <div className="se-complaint-empty">
               <MessageSquare size={34} />
               <h3>No complaints found</h3>
-              <p>Your submitted complaints will appear here.</p>
+              <p>{complaints.length ? "Try changing the search or status filter." : "Your submitted complaints will appear here."}</p>
               <button type="button" onClick={openForm}>
                 Submit Complaint
               </button>
@@ -447,10 +474,11 @@ export default function SalesExecutiveComplaint() {
                     <th>Department</th>
                     <th>Status</th>
                     <th>Submitted On</th>
+                    <th>Attachments</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {complaints.map((complaint) => {
+                  {filteredComplaints.map((complaint) => {
                     const type = complaint.complaintType;
                     const entity =
                       type === "PAINTER"
@@ -486,6 +514,12 @@ export default function SalesExecutiveComplaint() {
                           </span>
                         </td>
                         <td>{formatDate(complaint.createdAt)}</td>
+                        <td>
+                          {[...(complaint.images || []), ...(complaint.documents || [])].map((path, index) => (
+                            <span key={`${path}-${index}`}><a href={getMediaUrl(path)} target="_blank" rel="noreferrer">File {index + 1}</a>{" "}</span>
+                          ))}
+                          {!complaint.images?.length && !complaint.documents?.length && "—"}
+                        </td>
                       </tr>
                     );
                   })}
@@ -523,6 +557,7 @@ export default function SalesExecutiveComplaint() {
                       type="button"
                       className={`se-complaint-category ${active ? "active" : ""}`}
                       onClick={() => setCategory(item.value)}
+                      disabled={submitting}
                     >
                       <span className="se-complaint-category-icon">
                         <Icon size={22} />
@@ -556,6 +591,7 @@ export default function SalesExecutiveComplaint() {
                       className="se-complaint-select"
                       value={selectedEntity}
                       onChange={(event) => setSelectedEntity(event.target.value)}
+                      disabled={submitting}
                       required
                     >
                       <option value="">Select {category.toLowerCase()}</option>
@@ -569,9 +605,11 @@ export default function SalesExecutiveComplaint() {
                       ))}
                     </select>
 
-                    {!entities.length && (
+                    {entityError ? (
+                      <p className="se-complaint-field-help" role="alert">{entityError} <button type="button" onClick={() => setEntityRetry((value) => value + 1)}>Retry</button></p>
+                    ) : !entities.length && (
                       <p className="se-complaint-field-help">
-                        No records found. Verify the list API endpoint and response format.
+                        No records found.
                       </p>
                     )}
                   </>
@@ -603,6 +641,7 @@ export default function SalesExecutiveComplaint() {
                     key={item}
                     className={`se-complaint-priority-option ${item.toLowerCase()} ${priority === item ? "active" : ""}`}
                     onClick={() => setPriority(item)}
+                    disabled={submitting}
                   >
                     <span className="se-complaint-priority-dot" />
                     {item.charAt(0) + item.slice(1).toLowerCase()}
@@ -624,6 +663,7 @@ export default function SalesExecutiveComplaint() {
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 maxLength={3000}
+                disabled={submitting}
                 required
               />
               <div className="se-complaint-character-count">
@@ -656,6 +696,7 @@ export default function SalesExecutiveComplaint() {
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   multiple
+                  disabled={submitting}
                   onChange={(event) => handleFiles(event, "images")}
                 />
 
@@ -668,6 +709,7 @@ export default function SalesExecutiveComplaint() {
                         <button
                           type="button"
                           onClick={() => removeFile("images", index)}
+                          disabled={submitting}
                           aria-label={`Remove ${file.name}`}
                         >
                           <X size={16} />
@@ -690,6 +732,7 @@ export default function SalesExecutiveComplaint() {
                   type="file"
                   accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,.mp3,.wav,.mp4,.mov,.avi"
                   multiple
+                  disabled={submitting}
                   onChange={(event) => handleFiles(event, "documents")}
                 />
 
@@ -702,6 +745,7 @@ export default function SalesExecutiveComplaint() {
                         <button
                           type="button"
                           onClick={() => removeFile("documents", index)}
+                          disabled={submitting}
                           aria-label={`Remove ${file.name}`}
                         >
                           <X size={16} />
@@ -723,7 +767,7 @@ export default function SalesExecutiveComplaint() {
             <button
               type="submit"
               className="se-complaint-submit-btn"
-              disabled={submitting || (!isService && loadingEntities)}
+              disabled={submitting || (!isService && (loadingEntities || Boolean(entityError)))}
             >
               {submitting ? (
                 <>

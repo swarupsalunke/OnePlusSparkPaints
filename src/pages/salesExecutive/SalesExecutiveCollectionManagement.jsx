@@ -14,29 +14,32 @@ import {
 } from "lucide-react";
 import "../../css/salesExecutive/SalesExecutiveCollectionManagement.css";
 import { getMediaUrl } from "../../utils/mediaUrl";
+import { API_BASE_URL as DEFAULT_API_BASE_URL } from "../../config/api";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "";
+const API_BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL;
 
 const getAuthConfig = () => {
   const token =
     localStorage.getItem("token") ||
-    localStorage.getItem("authToken");
+    localStorage.getItem("authToken") ||
+    localStorage.getItem("accessToken");
 
   return {
-    headers: {
-      Authorization: token ? `Bearer ${token}` : "",
-    },
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   };
 };
 
-const initialForm = {
+const initialForm = () => ({
   salesOrder: "",
   paymentAmount: "",
   paymentMethod: "Cash",
   transactionReference: "",
-  paymentDate: new Date().toISOString().slice(0, 10),
+  paymentDate: (() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  })(),
   remarks: "",
-};
+});
 
 const formatCurrency = (amount) =>
   new Intl.NumberFormat("en-IN", {
@@ -71,15 +74,21 @@ export default function SalesExecutiveCollectionManagement() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
+  const [fileKey, setFileKey] = useState(0);
 
   const selectedInvoice = invoices.find(
     (invoice) => invoice.salesOrderId === form.salesOrder
   );
+  const pendingForSelectedInvoice = collections
+    .filter((item) => item.status === "Pending" &&
+      String(item.salesOrder?._id || item.salesOrder) === form.salesOrder)
+    .reduce((total, item) => total + Number(item.paymentAmount || 0), 0);
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    setError("");
+    setLoadError("");
 
     try {
       const config = getAuthConfig();
@@ -89,26 +98,23 @@ export default function SalesExecutiveCollectionManagement() {
           `${API_BASE_URL}/api/sales-executive/collections/outstanding-invoices`,
           config
         ),
-        axios.get(
-          `${API_BASE_URL}/api/sales-executive/collections`,
-          {
-            ...config,
-            params: historyStatus ? { status: historyStatus } : {},
-          }
-        ),
+        axios.get(`${API_BASE_URL}/api/sales-executive/collections`, config),
       ]);
 
-      setInvoices(invoiceResponse.data.invoices || []);
-      setCollections(collectionResponse.data.collections || []);
+      if (!Array.isArray(invoiceResponse.data.invoices) || !Array.isArray(collectionResponse.data.collections)) {
+        throw new Error("Invalid collection data received.");
+      }
+      setInvoices(invoiceResponse.data.invoices);
+      setCollections(collectionResponse.data.collections);
     } catch (err) {
-      setError(
+      setLoadError(
         err.response?.data?.message ||
-          "Failed to load collection data. Please refresh the page."
+          err.message || "Failed to load collection data. Please refresh the page."
       );
     } finally {
       setLoading(false);
     }
-  }, [historyStatus]);
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -117,15 +123,15 @@ export default function SalesExecutiveCollectionManagement() {
   const updateField = (event) => {
     const { name, value } = event.target;
     setForm((previous) => ({ ...previous, [name]: value }));
+    if (name === "paymentMethod") {
+      setChequeImage(null);
+      setPaymentScreenshot(null);
+    }
     setNotice("");
   };
 
   const handleInvoiceChange = (event) => {
     const salesOrderId = event.target.value;
-    const invoice = invoices.find(
-      (item) => item.salesOrderId === salesOrderId
-    );
-
     setForm((previous) => ({
       ...previous,
       salesOrder: salesOrderId,
@@ -140,6 +146,10 @@ export default function SalesExecutiveCollectionManagement() {
     setError("");
     setNotice("");
 
+    if (loading || loadError) {
+      setError("Refresh collection data before saving a payment.");
+      return;
+    }
     if (!selectedInvoice) {
       setError("Please select an outstanding invoice.");
       return;
@@ -171,6 +181,17 @@ export default function SalesExecutiveCollectionManagement() {
       return;
     }
 
+    const files = [receipt, chequeImage, paymentScreenshot].filter(Boolean);
+    if (files.some((file) => file.size > 10 * 1024 * 1024)) {
+      setError("Each file must be 10 MB or smaller.");
+      return;
+    }
+    if ((receipt && !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(receipt.type)) ||
+        [chequeImage, paymentScreenshot].some((file) => file && !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
+      setError("Receipt must be a PDF or image; cheque and UPI evidence must be JPG, PNG or WEBP images.");
+      return;
+    }
+
     try {
       setSubmitting(true);
 
@@ -199,17 +220,12 @@ export default function SalesExecutiveCollectionManagement() {
       setNotice(
         "Payment entry saved successfully. It is pending verification."
       );
-      setForm(initialForm);
+      setForm(initialForm());
       setReceipt(null);
       setChequeImage(null);
       setPaymentScreenshot(null);
 
-      const fileInputs = document.querySelectorAll(
-        ".scm-file-input"
-      );
-      fileInputs.forEach((input) => {
-        input.value = "";
-      });
+      setFileKey((key) => key + 1);
 
       await loadData();
     } catch (err) {
@@ -223,7 +239,7 @@ export default function SalesExecutiveCollectionManagement() {
   };
 
   const filteredInvoices = invoices.filter((invoice) => {
-    const searchText = search.toLowerCase();
+    const searchText = search.trim().toLowerCase();
 
     return (
       invoice.orderId?.toLowerCase().includes(searchText) ||
@@ -237,14 +253,17 @@ export default function SalesExecutiveCollectionManagement() {
     0
   );
 
-  const totalCollected = invoices.reduce(
-    (total, invoice) => total + Number(invoice.collectedAmount || 0),
+  const totalCollected = collections.filter((item) => item.status === "Verified").reduce(
+    (total, item) => total + Number(item.paymentAmount || 0),
     0
   );
 
   const pendingCount = collections.filter(
     (item) => item.status === "Pending"
   ).length;
+  const filteredCollections = historyStatus
+    ? collections.filter((item) => item.status === historyStatus)
+    : collections;
 
   const fileUrl = (path) => getMediaUrl(path, API_BASE_URL);
 
@@ -260,7 +279,7 @@ export default function SalesExecutiveCollectionManagement() {
           type="button"
           className="scm-refresh-btn"
           onClick={loadData}
-          disabled={loading}
+          disabled={loading || submitting}
         >
           <RefreshCw size={16} className={loading ? "scm-spin" : ""} />
           Refresh
@@ -274,6 +293,13 @@ export default function SalesExecutiveCollectionManagement() {
           <button type="button" onClick={() => setError("")}>
             <X size={16} />
           </button>
+        </div>
+      )}
+      {loadError && (
+        <div className="scm-alert scm-alert-error" role="alert">
+          <AlertCircle size={18} />
+          <span>{loadError} Use Refresh to try again.</span>
+          <button type="button" onClick={loadData} disabled={loading}>Retry</button>
         </div>
       )}
 
@@ -294,7 +320,7 @@ export default function SalesExecutiveCollectionManagement() {
           </div>
           <div>
             <span>Outstanding Invoices</span>
-            <h2>{invoices.length}</h2>
+            <h2>{loadError ? "—" : invoices.length}</h2>
           </div>
         </div>
 
@@ -304,7 +330,7 @@ export default function SalesExecutiveCollectionManagement() {
           </div>
           <div>
             <span>Total Outstanding</span>
-            <h2>{formatCurrency(totalOutstanding)}</h2>
+            <h2>{loadError ? "—" : formatCurrency(totalOutstanding)}</h2>
           </div>
         </div>
 
@@ -314,7 +340,7 @@ export default function SalesExecutiveCollectionManagement() {
           </div>
           <div>
             <span>Verified Collections</span>
-            <h2>{formatCurrency(totalCollected)}</h2>
+            <h2>{loadError ? "—" : formatCurrency(totalCollected)}</h2>
           </div>
         </div>
 
@@ -324,7 +350,7 @@ export default function SalesExecutiveCollectionManagement() {
           </div>
           <div>
             <span>Pending Verification</span>
-            <h2>{pendingCount}</h2>
+            <h2>{loadError ? "—" : pendingCount}</h2>
           </div>
         </div>
       </div>
@@ -351,6 +377,8 @@ export default function SalesExecutiveCollectionManagement() {
 
           {loading ? (
             <div className="scm-state">Loading invoices...</div>
+          ) : loadError ? (
+            <div className="scm-state">Invoice data is unavailable.</div>
           ) : filteredInvoices.length === 0 ? (
             <div className="scm-state">
               No outstanding invoices found.
@@ -366,6 +394,7 @@ export default function SalesExecutiveCollectionManagement() {
                       ? "scm-invoice-selected"
                       : ""
                   }`}
+                  disabled={submitting || !!loadError}
                   onClick={() =>
                     handleInvoiceChange({
                       target: { value: invoice.salesOrderId },
@@ -419,6 +448,7 @@ export default function SalesExecutiveCollectionManagement() {
                 value={form.salesOrder}
                 onChange={handleInvoiceChange}
                 required
+                disabled={submitting || loading || !!loadError}
               >
                 <option value="">Select invoice</option>
                 {invoices.map((invoice) => (
@@ -448,6 +478,12 @@ export default function SalesExecutiveCollectionManagement() {
                 </div>
               </div>
             )}
+            {pendingForSelectedInvoice > 0 && (
+              <p className="scm-pending-hint" role="status">
+                {formatCurrency(pendingForSelectedInvoice)} is pending verification for this invoice.
+                Pending payments do not yet reduce the outstanding balance.
+              </p>
+            )}
 
             <div className="scm-form-row">
               <div className="scm-field">
@@ -462,6 +498,7 @@ export default function SalesExecutiveCollectionManagement() {
                   placeholder="Enter amount"
                   value={form.paymentAmount}
                   onChange={updateField}
+                  disabled={submitting}
                   required
                 />
               </div>
@@ -474,6 +511,7 @@ export default function SalesExecutiveCollectionManagement() {
                   name="paymentDate"
                   value={form.paymentDate}
                   onChange={updateField}
+                  disabled={submitting}
                   required
                 />
               </div>
@@ -486,6 +524,7 @@ export default function SalesExecutiveCollectionManagement() {
                 name="paymentMethod"
                 value={form.paymentMethod}
                 onChange={updateField}
+                disabled={submitting}
                 required
               >
                 <option value="Cash">Cash</option>
@@ -506,6 +545,7 @@ export default function SalesExecutiveCollectionManagement() {
                 placeholder="Enter reference number"
                 value={form.transactionReference}
                 onChange={updateField}
+                disabled={submitting}
               />
             </div>
 
@@ -518,10 +558,12 @@ export default function SalesExecutiveCollectionManagement() {
                   <small>PDF or image, max 10 MB</small>
                 </label>
                 <input
+                  key={`receipt-${fileKey}`}
                   className="scm-file-input"
                   id="receipt"
                   type="file"
                   accept=".pdf,.jpg,.jpeg,.png,.webp"
+                  disabled={submitting}
                   onChange={(event) =>
                     setReceipt(event.target.files?.[0] || null)
                   }
@@ -539,10 +581,12 @@ export default function SalesExecutiveCollectionManagement() {
                     <small>JPG, PNG or WEBP</small>
                   </label>
                   <input
+                    key={`cheque-${fileKey}`}
                     className="scm-file-input"
                     id="chequeImage"
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
+                    disabled={submitting}
                     onChange={(event) =>
                       setChequeImage(event.target.files?.[0] || null)
                     }
@@ -566,10 +610,12 @@ export default function SalesExecutiveCollectionManagement() {
                     <small>JPG, PNG or WEBP</small>
                   </label>
                   <input
+                    key={`upi-${fileKey}`}
                     className="scm-file-input"
                     id="paymentScreenshot"
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
+                    disabled={submitting}
                     onChange={(event) =>
                       setPaymentScreenshot(event.target.files?.[0] || null)
                     }
@@ -587,6 +633,7 @@ export default function SalesExecutiveCollectionManagement() {
                 placeholder="Add payment notes..."
                 value={form.remarks}
                 onChange={updateField}
+                disabled={submitting}
               />
             </div>
 
@@ -595,20 +642,22 @@ export default function SalesExecutiveCollectionManagement() {
                 type="button"
                 className="scm-reset-btn"
                 onClick={() => {
-                  setForm(initialForm);
+                  setForm(initialForm());
                   setReceipt(null);
                   setChequeImage(null);
                   setPaymentScreenshot(null);
+                  setFileKey((key) => key + 1);
                   setError("");
                   setNotice("");
                 }}
+                disabled={submitting}
               >
                 Reset
               </button>
               <button
                 type="submit"
                 className="scm-submit-btn"
-                disabled={submitting || loading}
+                disabled={submitting || loading || !!loadError || !selectedInvoice}
               >
                 {submitting ? "Saving..." : "Save Payment"}
               </button>
@@ -639,7 +688,9 @@ export default function SalesExecutiveCollectionManagement() {
 
         {loading ? (
           <div className="scm-state">Loading collection history...</div>
-        ) : collections.length === 0 ? (
+        ) : loadError ? (
+          <div className="scm-state">Collection history is unavailable.</div>
+        ) : filteredCollections.length === 0 ? (
           <div className="scm-state">
             <FileText size={28} />
             <span>No collection history found.</span>
@@ -656,44 +707,43 @@ export default function SalesExecutiveCollectionManagement() {
                   <th>Method</th>
                   <th>Amount</th>
                   <th>Status</th>
-                  <th>Receipt</th>
+                  <th>Attachments</th>
+                  <th>Remarks</th>
                 </tr>
               </thead>
               <tbody>
-                {collections.map((collection) => (
+                {filteredCollections.map((collection) => (
                   <tr key={collection._id}>
-                    <td>
+                    <td data-label="Collection ID">
                       <strong>{collection.collectionId}</strong>
                     </td>
-                    <td>
+                    <td data-label="Invoice">
                       {collection.salesOrder?.orderId || "—"}
                     </td>
-                    <td>{collection.dealer?.name || "—"}</td>
-                    <td>{formatDate(collection.paymentDate)}</td>
-                    <td>{collection.paymentMethod}</td>
-                    <td className="scm-amount">
+                    <td data-label="Dealer">{collection.dealer?.name || "—"}</td>
+                    <td data-label="Payment Date">{formatDate(collection.paymentDate)}</td>
+                    <td data-label="Method">{collection.paymentMethod}</td>
+                    <td data-label="Amount" className="scm-amount">
                       {formatCurrency(collection.paymentAmount)}
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <span className={getStatusClass(collection.status)}>
                         {collection.status}
                       </span>
                     </td>
-                    <td>
-                      {collection.receiptUrl ? (
-                        <a
-                          className="scm-receipt-link"
-                          href={fileUrl(collection.receiptUrl)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <FileText size={15} />
-                          View
+                    <td data-label="Attachments">
+                      {[
+                        ["Receipt", collection.receiptUrl],
+                        ["Cheque", collection.chequeImageUrl],
+                        ["UPI screenshot", collection.paymentScreenshotUrl],
+                      ].filter(([, path]) => path).map(([label, path]) => (
+                        <a key={label} className="scm-receipt-link" href={fileUrl(path)} target="_blank" rel="noreferrer">
+                          <FileText size={15} /> {label}
                         </a>
-                      ) : (
-                        "—"
-                      )}
+                      ))}
+                      {!collection.receiptUrl && !collection.chequeImageUrl && !collection.paymentScreenshotUrl && "—"}
                     </td>
+                    <td data-label="Remarks">{collection.remarks || "—"}</td>
                   </tr>
                 ))}
               </tbody>

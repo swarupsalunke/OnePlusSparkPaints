@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
     IndianRupee,
     TrendingUp,
@@ -16,38 +16,36 @@ import {
     AlertCircle,
     CalendarDays,
     ArrowUpRight,
+    RefreshCw,
 } from "lucide-react";
 import "../../css/salesExecutive/AnalyticsDashboard.css";
-
-const API_BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+import { API_BASE_URL as configuredApiBaseUrl } from "../../config/api";
+import { summarizeProductSales } from "../../utils/salesExecutiveReporting";
+const API_BASE_URL = configuredApiBaseUrl.replace(/\/+$/, "");
 
 const AnalyticsDashboard = () => {
     const [dashboardData, setDashboardData] = useState(null);
     const [targetData, setTargetData] = useState(null);
-    const [visits, setVisits] = useState([]);
-    const [orders, setOrders] = useState([]);
-    const [leads, setLeads] = useState([]);
-    const [dealerRegistrations, setDealerRegistrations] = useState([]);
-    const [painterRegistrations, setPainterRegistrations] = useState([]);
-    const [collections, setCollections] = useState([]);
-    const [complaints, setComplaints] = useState([]);
+    const [visits, setVisits] = useState(null);
+    const [orders, setOrders] = useState(null);
+    const [leads, setLeads] = useState(null);
+    const [dealerRegistrations, setDealerRegistrations] = useState(null);
+    const [painterRegistrations, setPainterRegistrations] = useState(null);
+    const [collections, setCollections] = useState(null);
+    const [complaints, setComplaints] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
-    useEffect(() => {
-        const fetchAnalytics = async () => {
+    const fetchAnalytics = useCallback(async () => {
             try {
                 setLoading(true);
                 setError("");
-
-                if (!API_BASE_URL) {
-                    throw new Error("VITE_API_URL missing hai. Frontend .env check karo.");
-                }
 
                 const token =
                     localStorage.getItem("token") ||
                     localStorage.getItem("authToken") ||
                     localStorage.getItem("accessToken");
+                if (!token) throw new Error("Please log in again.");
 
                 const headers = {
                     Accept: "application/json",
@@ -76,92 +74,55 @@ const AnalyticsDashboard = () => {
                     return result;
                 };
 
-                const requests = [
-                    fetchJSON("/api/sales-executive/dashboard"),
-                    fetchJSON("/api/sales-executive/targets/dashboard"),
-                    fetchJSON("/api/sales-visits"),
-                    fetchJSON("/api/sales-executive/orders"),
-                    fetchJSON("/api/sales-executive/leads"),
-                    fetchJSON("/api/sales-executive/dealer-registrations"),
-                    fetchJSON("/api/sales-executive/painter-registrations"),
-                    fetchJSON("/api/sales-executive/collections"),
-                    fetchJSON("/api/sales-executive/complaints"),
+                const sources = [
+                    ["Dashboard", "/api/sales-executive/dashboard", "dashboard", false],
+                    ["Targets", "/api/sales-executive/targets/dashboard", "dashboard", true],
+                    ["Visits", "/api/sales-executive/beat/my-visits", "data", true],
+                    ["Orders", "/api/sales-executive/orders", "orders", true],
+                    ["Leads", "/api/sales-executive/leads", "leads", true],
+                    ["Dealer registrations", "/api/sales-executive/dealer-registrations", "registrations", true],
+                    ["Painter registrations", "/api/sales-executive/painter-registrations", "data", true],
+                    ["Collections", "/api/sales-executive/collections", "collections", true],
+                    ["Complaints", "/api/sales-executive/complaints", "complaints", true],
                 ];
 
-                const results = await Promise.allSettled(requests);
-
-                const getResult = (index) =>
-                    results[index].status === "fulfilled"
-                        ? results[index].value
-                        : null;
-
-                results.forEach((result) => {
-                    if (result.status === "rejected") {
-                        console.error("Analytics API error:", result.reason);
+                const results = await Promise.allSettled(sources.map(async ([name, path, key, list]) => {
+                    const result = await fetchJSON(path);
+                    if (list ? !Array.isArray(result[key]) : !result[key] || typeof result[key] !== "object") {
+                        throw new Error(`Invalid ${name.toLowerCase()} response.`);
                     }
-                });
-
-                const dashboardResult = getResult(0);
-                const targetResult = getResult(1);
-                const visitsResult = getResult(2);
-                const ordersResult = getResult(3);
-                const leadsResult = getResult(4);
-                const dealerResult = getResult(5);
-                const painterResult = getResult(6);
-                const collectionsResult = getResult(7);
-                const complaintsResult = getResult(8);
-
-                setDashboardData(dashboardResult?.dashboard || null);
-                setTargetData(targetResult || null);
-                setVisits(
-                    visitsResult?.visits ||
-                    visitsResult?.data ||
-                    []
+                    if (name === "Orders" && result.orders.some((order) =>
+                        order.totalAmount == null || !Number.isFinite(Number(order.totalAmount)))) {
+                        throw new Error("Order totals are incomplete.");
+                    }
+                    return result;
+                }));
+                const getResult = (index) => results[index].status === "fulfilled" ? results[index].value : null;
+                setDashboardData(getResult(0)?.dashboard ?? null);
+                setTargetData(getResult(1));
+                setVisits(getResult(2)?.data ?? null);
+                setOrders(getResult(3)?.orders ?? null);
+                setLeads(getResult(4)?.leads ?? null);
+                setDealerRegistrations(getResult(5)?.registrations ?? null);
+                setPainterRegistrations(getResult(6)?.data ?? null);
+                setCollections(getResult(7)?.collections ?? null);
+                setComplaints(getResult(8)?.complaints ?? null);
+                const failures = results.flatMap((result, index) =>
+                    result.status === "rejected" ? [`${sources[index][0]}: ${result.reason?.message || "Request failed"}`] : []
                 );
-                setOrders(
-                    ordersResult?.orders ||
-                    ordersResult?.data ||
-                    []
-                );
-                setLeads(
-                    leadsResult?.leads ||
-                    leadsResult?.data ||
-                    []
-                );
-                setDealerRegistrations(
-                    dealerResult?.registrations ||
-                    dealerResult?.data ||
-                    []
-                );
-                setPainterRegistrations(
-                    painterResult?.registrations ||
-                    painterResult?.data ||
-                    []
-                );
-                setCollections(
-                    collectionsResult?.collections ||
-                    collectionsResult?.data ||
-                    []
-                );
-                setComplaints(
-                    complaintsResult?.complaints ||
-                    complaintsResult?.data ||
-                    []
-                );
-
-                if (results.every((result) => result.status === "rejected")) {
-                    setError("Analytics data load nahi hua. Backend routes aur server check karo.");
-                }
+                const visitWarning = getResult(2)?.warning;
+                if (visitWarning) failures.push(`Visits: ${visitWarning}`);
+                if (failures.length) setError(`Some analytics are unavailable. ${failures.join(" | ")}`);
             } catch (err) {
                 console.error("Analytics dashboard error:", err);
                 setError(err.message || "Analytics data load nahi ho paya.");
             } finally {
                 setLoading(false);
             }
-        };
-
-        fetchAnalytics();
     }, []);
+    useEffect(() => {
+        fetchAnalytics();
+    }, [fetchAnalytics]);
 
     const today = new Date();
     const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -185,21 +146,21 @@ const AnalyticsDashboard = () => {
         value == null
             ? "—"
             : `₹${Number(value).toLocaleString("en-IN", {
-                maximumFractionDigits: 0,
+                maximumFractionDigits: 2,
             })}`;
 
     const monthlyTarget = targetData?.dashboard?.find(
         (item) => item.periodType === "MONTHLY"
     );
 
-    const todayOrders = orders.filter((order) => isToday(order.createdAt));
-    const monthlyOrders = orders.filter((order) => isThisMonth(order.createdAt));
+    const todayOrders = orders?.filter((order) => isToday(order.createdAt));
+    const monthlyOrders = orders?.filter((order) => isThisMonth(order.createdAt));
 
-    const deliveredToday = todayOrders.filter(
+    const deliveredToday = todayOrders?.filter(
         (order) => order.status === "Delivered"
     );
 
-    const deliveredThisMonth = monthlyOrders.filter(
+    const deliveredThisMonth = monthlyOrders?.filter(
         (order) => order.status === "Delivered"
     );
 
@@ -207,56 +168,48 @@ const AnalyticsDashboard = () => {
         Number(order.totalAmount ?? order.grandTotal ?? order.total ?? 0);
 
     const todaySales = dashboardData?.todaySales ??
-        deliveredToday.reduce((sum, order) => sum + getOrderAmount(order), 0);
+        deliveredToday?.reduce((sum, order) => sum + getOrderAmount(order), 0) ?? null;
 
     const monthlySales = monthlyTarget?.achievedAmount ??
-        deliveredThisMonth.reduce((sum, order) => sum + getOrderAmount(order), 0);
+        dashboardData?.monthlySales ??
+        deliveredThisMonth?.reduce((sum, order) => sum + getOrderAmount(order), 0) ?? null;
 
-    const targetAmount = monthlyTarget?.targetAmount ??
+    const targetAmount = (monthlyTarget?.targetAssigned ? monthlyTarget.targetAmount : null) ??
         dashboardData?.monthlyTarget;
 
-    const achievement = monthlyTarget?.achievementPercent ??
-        (Number(targetAmount) > 0
+    const achievement = (monthlyTarget?.targetAssigned ? monthlyTarget.achievementPercent : null) ??
+        (monthlySales != null && Number(targetAmount) > 0
             ? Number(((Number(monthlySales) / Number(targetAmount)) * 100).toFixed(1))
             : null);
 
-    const todayVisits = visits.filter((visit) => isToday(visit.visitDate));
-    const dealerVisits = todayVisits.filter(
+    const todayVisits = visits?.filter((visit) => isToday(visit.visitDate));
+    const dealerVisits = todayVisits?.filter(
         (visit) => String(visit.visitType || "").toUpperCase().includes("DEALER")
-    ).length;
-    const painterVisits = todayVisits.filter(
+    ).length ?? null;
+    const painterVisits = todayVisits?.filter(
         (visit) => String(visit.visitType || "").toUpperCase().includes("PAINTER")
-    ).length;
+    ).length ?? null;
 
-    const activeLeads = leads.filter((lead) =>
+    const activeLeads = leads?.filter((lead) =>
         !["CONVERTED", "LOST"].includes(String(lead.status || "").toUpperCase())
-    ).length;
+    ).length ?? null;
 
-    const convertedLeads = leads.filter(
+    const convertedLeads = leads?.filter(
         (lead) => String(lead.status || "").toUpperCase() === "CONVERTED"
-    ).length;
+    ).length ?? null;
 
-    const leadConversionRate = leads.length
+    const leadConversionRate = leads == null ? "—" : leads.length
         ? `${((convertedLeads / leads.length) * 100).toFixed(1)}%`
         : "0%";
 
-    const outstandingAmount = collections.reduce((sum, collection) => {
-        const status = String(collection.status || "").toUpperCase();
-        if (["VERIFIED", "REJECTED"].includes(status)) return sum;
+    const outstandingAmount = dashboardData?.pendingCollections ?? null;
 
-        return sum + Number(
-            collection.outstandingAmount ??
-            collection.pendingAmount ??
-            collection.amount ??
-            0
-        );
-    }, 0);
-
-    const pendingComplaints = complaints.filter((complaint) =>
+    const pendingComplaints = complaints?.filter((complaint) =>
         ["NEW", "ASSIGNED", "UNDER_REVIEW"].includes(
             String(complaint.status || "").toUpperCase()
         )
-    ).length;
+    ).length ?? null;
+    const productSales = summarizeProductSales(deliveredThisMonth);
 
     const salesMetrics = [
         {
@@ -268,7 +221,7 @@ const AnalyticsDashboard = () => {
         {
             title: "Monthly Sales",
             value: formatCurrency(monthlySales),
-            subtitle: "Delivered sales this month",
+            subtitle: "Delivered orders created this month",
             icon: TrendingUp,
         },
         {
@@ -279,25 +232,25 @@ const AnalyticsDashboard = () => {
         },
         {
             title: "Orders Booked",
-            value: loading ? "..." : orders.length,
+            value: orders?.length ?? "—",
             subtitle: "Orders available to your account",
             icon: ShoppingCart,
         },
     ];
 
     const activityMetrics = [
-        { title: "Dealer Visits", value: dealerVisits, icon: Users },
-        { title: "Painter Visits", value: painterVisits, icon: UserCheck },
-        { title: "New Dealer Registrations", value: dealerRegistrations.filter((item) => isThisMonth(item.createdAt)).length, icon: UserPlus },
-        { title: "New Painter Registrations", value: painterRegistrations.filter((item) => isThisMonth(item.createdAt)).length, icon: UserPlus },
+        { title: "Dealer Visits", value: dealerVisits ?? "—", icon: Users, description: "Assigned visits today" },
+        { title: "Painter Visits", value: painterVisits ?? "—", icon: UserCheck, description: "Assigned visits today" },
+        { title: "New Dealer Registrations", value: dealerRegistrations?.filter((item) => isThisMonth(item.createdAt)).length ?? "—", icon: UserPlus, description: "Submitted this month" },
+        { title: "New Painter Registrations", value: painterRegistrations?.filter((item) => isThisMonth(item.createdAt)).length ?? "—", icon: UserPlus, description: "Submitted this month" },
         { title: "Lead Conversion Rate", value: leadConversionRate, icon: TrendingUp },
-        { title: "Active Leads", value: activeLeads, icon: ClipboardList },
+        { title: "Active Leads", value: activeLeads ?? "—", icon: ClipboardList },
     ];
 
     const financeMetrics = [
         {
             title: "Collection Performance",
-            value: collections.length,
+            value: collections?.length ?? "—",
             icon: Wallet,
             description: "Collection entries recorded",
         },
@@ -305,11 +258,11 @@ const AnalyticsDashboard = () => {
             title: "Outstanding Amount",
             value: formatCurrency(outstandingAmount),
             icon: CreditCard,
-            description: "Estimated pending collection amount",
+            description: "Order balances after verified payments",
         },
         {
             title: "Pending Complaints",
-            value: pendingComplaints,
+            value: pendingComplaints ?? "—",
             icon: AlertCircle,
             description: "Complaints awaiting resolution",
         },
@@ -333,6 +286,9 @@ const AnalyticsDashboard = () => {
                         })}
                     </span>
                 </div>
+                <button type="button" className="ad-refresh-btn" onClick={fetchAnalytics} disabled={loading}>
+                    <RefreshCw size={17} /> {loading ? "Loading..." : "Refresh"}
+                </button>
             </div>
 
             {error && (
@@ -403,7 +359,7 @@ const AnalyticsDashboard = () => {
                                 <div className="ad-activity-info">
                                     <p>{metric.title}</p>
                                     <strong>{loading ? "..." : metric.value}</strong>
-                                    <span>Based on available records</span>
+                                    <span>{metric.description || "Based on available records"}</span>
                                 </div>
                             </article>
                         );
@@ -414,7 +370,7 @@ const AnalyticsDashboard = () => {
             <section className="ad-section">
                 <div className="ad-section-heading">
                     <div>
-                        <h2>Collections & Follow-ups</h2>
+                        <h2>Collections & Complaints</h2>
                         <p>Financial status and pending actions</p>
                     </div>
                 </div>
@@ -443,7 +399,7 @@ const AnalyticsDashboard = () => {
                 <div className="ad-section-heading">
                     <div>
                         <h2>Business Performance</h2>
-                        <p>Territory and product-level insights</p>
+                        <p>Delivered orders created this month</p>
                     </div>
                 </div>
 
@@ -479,13 +435,17 @@ const AnalyticsDashboard = () => {
                             </div>
                         </div>
 
-                        <div className="ad-placeholder">
-                            <Package size={30} />
-                            <strong>Product analytics</strong>
-                            <span>
-                                Product-wise sales needs the order items and product details.
-                            </span>
-                        </div>
+                        {productSales == null ? (
+                            <div className="ad-placeholder"><span>Product sales data is unavailable.</span></div>
+                        ) : productSales.length === 0 ? (
+                            <div className="ad-placeholder"><span>No delivered product sales this month.</span></div>
+                        ) : (
+                            <ul className="ad-product-list">
+                                {productSales.map((product, index) => (
+                                    <li key={`${product.name}-${index}`}><span>{product.name} · {product.quantity} units</span><strong>{formatCurrency(product.amount)}</strong></li>
+                                ))}
+                            </ul>
+                        )}
                     </article>
 
                     <article className="ad-insight-card ad-best-selling">
@@ -495,17 +455,21 @@ const AnalyticsDashboard = () => {
                             </div>
                             <div>
                                 <h3>Best Selling Products</h3>
-                                <p>Products ranked by sales</p>
+                                <p>Top five products by sales value</p>
                             </div>
                         </div>
 
-                        <div className="ad-placeholder">
-                            <Package size={30} />
-                            <strong>Best sellers</strong>
-                            <span>
-                                Product ranking requires aggregation of order items.
-                            </span>
-                        </div>
+                        {productSales == null ? (
+                            <div className="ad-placeholder"><span>Product ranking is unavailable.</span></div>
+                        ) : productSales.length === 0 ? (
+                            <div className="ad-placeholder"><span>No delivered product sales this month.</span></div>
+                        ) : (
+                            <ol className="ad-product-list">
+                                {productSales.slice(0, 5).map((product, index) => (
+                                    <li key={`${product.name}-${index}`}><span>{index + 1}. {product.name}</span><strong>{formatCurrency(product.amount)}</strong></li>
+                                ))}
+                            </ol>
+                        )}
                     </article>
                 </div>
             </section>

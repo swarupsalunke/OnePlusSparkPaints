@@ -16,8 +16,9 @@ import {
 } from "lucide-react";
 import "../../css/salesExecutive/SalesExecutiveDealerReg.css";
 import { getMediaUrl } from "../../utils/mediaUrl";
+import { API_BASE_URL as DEFAULT_API_BASE_URL } from "../../config/api";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://oneplussparkpaintsserver.onrender.com";
+const API_BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL;
 const API_URL = `${API_BASE_URL}/api/sales-executive/dealer-registrations`;
 
 const INITIAL_FORM = {
@@ -57,7 +58,7 @@ const REGISTRATION_STATUSES = [
   "CORRECTION_REQUIRED",
 ];
 
-const getToken = () => localStorage.getItem("token");
+const getToken = () => localStorage.getItem("token") || localStorage.getItem("authToken") || localStorage.getItem("accessToken");
 
 const getAuthHeaders = () => ({
   ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
@@ -81,6 +82,7 @@ const formatStatus = (status) =>
 const SalesExecutiveDealerRegistration = () => {
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [selectedRegistration, setSelectedRegistration] = useState(null);
@@ -88,9 +90,11 @@ const SalesExecutiveDealerRegistration = () => {
   const [statusFilter, setStatusFilter] = useState("All");
   const [form, setForm] = useState({ ...INITIAL_FORM });
   const [documents, setDocuments] = useState({});
+  const [editingRegistration, setEditingRegistration] = useState(null);
 
   const fetchRegistrations = async () => {
     setLoading(true);
+    setLoadError("");
 
     try {
       const response = await fetch(API_URL, {
@@ -103,9 +107,12 @@ const SalesExecutiveDealerRegistration = () => {
         throw new Error(data.message || "Unable to fetch registrations");
       }
 
-      setRegistrations(data.registrations || []);
+      if (!Array.isArray(data.registrations)) throw new Error("Invalid registrations response");
+      setRegistrations(data.registrations);
     } catch (error) {
-      toast.error(error.message || "Failed to load registrations");
+      const message = error.message || "Failed to load registrations";
+      setLoadError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -124,6 +131,11 @@ const SalesExecutiveDealerRegistration = () => {
     const { name, files } = event.target;
     const file = files?.[0];
 
+    setDocuments((previous) => {
+      const next = { ...previous };
+      delete next[name];
+      return next;
+    });
     if (!file) return;
 
     if (file.size > 10 * 1024 * 1024) {
@@ -144,8 +156,9 @@ const SalesExecutiveDealerRegistration = () => {
 
     const extension = file.name.split(".").pop().toLowerCase();
 
-    if (!allowedExtensions.includes(extension)) {
-      toast.error("Select a supported document or image file");
+    const isPhoto = name === "shopPhotograph";
+    if (!(isPhoto ? ["jpg", "jpeg", "png", "webp"] : allowedExtensions).includes(extension)) {
+      toast.error(isPhoto ? "Shop photograph must be JPG, PNG or WEBP" : "Select a supported document or image file");
       event.target.value = "";
       return;
     }
@@ -157,8 +170,25 @@ const SalesExecutiveDealerRegistration = () => {
   };
 
   const openAddForm = () => {
+    setEditingRegistration(null);
     setForm({ ...INITIAL_FORM });
     setDocuments({});
+    setShowForm(true);
+  };
+
+  const openCorrectionForm = (registration) => {
+    const values = Object.fromEntries(
+      Object.keys(INITIAL_FORM).map((key) => [
+        key,
+        key === "latitude" || key === "longitude"
+          ? registration.gpsCoordinates?.[key] ?? ""
+          : registration[key] ?? "",
+      ])
+    );
+    setForm(values);
+    setDocuments({});
+    setEditingRegistration(registration);
+    setSelectedRegistration(null);
     setShowForm(true);
   };
 
@@ -166,6 +196,7 @@ const SalesExecutiveDealerRegistration = () => {
     if (saving) return;
 
     setShowForm(false);
+    setEditingRegistration(null);
     setForm({ ...INITIAL_FORM });
     setDocuments({});
   };
@@ -174,13 +205,17 @@ const SalesExecutiveDealerRegistration = () => {
     event.preventDefault();
 
     if (saving) return;
+    if (!getToken()) {
+      toast.error("Please log in again.");
+      return;
+    }
 
     const requiredDocuments = DOCUMENT_FIELDS.filter(
       (document) => document.required
     );
 
     const missingDocuments = requiredDocuments.filter(
-      (document) => !documents[document.name]
+      (document) => !documents[document.name] && !editingRegistration?.[document.name]
     );
 
     if (missingDocuments.length > 0) {
@@ -196,9 +231,7 @@ const SalesExecutiveDealerRegistration = () => {
       const formData = new FormData();
 
       Object.entries(form).forEach(([key, value]) => {
-        if (value !== "") {
-          formData.append(key, value);
-        }
+        formData.append(key, value);
       });
 
       DOCUMENT_FIELDS.forEach(({ name }) => {
@@ -207,8 +240,8 @@ const SalesExecutiveDealerRegistration = () => {
         }
       });
 
-      const response = await fetch(API_URL, {
-        method: "POST",
+      const response = await fetch(editingRegistration ? `${API_URL}/${editingRegistration._id}` : API_URL, {
+        method: editingRegistration ? "PATCH" : "POST",
         headers: getAuthHeaders(),
         body: formData,
       });
@@ -219,9 +252,10 @@ const SalesExecutiveDealerRegistration = () => {
         throw new Error(data.message || "Unable to submit registration");
       }
 
-      toast.success("Dealer registration submitted successfully");
+      toast.success(data.message || "Dealer registration submitted successfully");
 
       setShowForm(false);
+      setEditingRegistration(null);
       setForm({ ...INITIAL_FORM });
       setDocuments({});
 
@@ -371,6 +405,11 @@ const SalesExecutiveDealerRegistration = () => {
           <div className="dealer-registration-message">
             Loading registrations...
           </div>
+        ) : loadError ? (
+          <div className="dealer-registration-message" role="alert">
+            <p>{loadError}</p>
+            <button type="button" className="dealer-registration-secondary-btn" onClick={fetchRegistrations}>Retry</button>
+          </div>
         ) : filteredRegistrations.length === 0 ? (
           <div className="dealer-registration-empty">
             <Store size={36} />
@@ -499,9 +538,10 @@ const SalesExecutiveDealerRegistration = () => {
             <div className="dealer-registration-modal-header">
               <div>
                 <h2 id="dealer-registration-form-title">
-                  New Dealer Registration
+                  {editingRegistration ? "Correct Dealer Registration" : "New Dealer Registration"}
                 </h2>
                 <p>Enter business details and upload KYC documents.</p>
+                {editingRegistration?.adminRemarks && <p>Review remarks: {editingRegistration.adminRemarks}</p>}
               </div>
 
               <button
@@ -714,8 +754,8 @@ const SalesExecutiveDealerRegistration = () => {
                       <input
                         type="file"
                         name={document.name}
-                        accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"
-                        required={document.required}
+                        accept={document.name === "shopPhotograph" ? ".jpg,.jpeg,.png,.webp" : ".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"}
+                        required={document.required && !editingRegistration?.[document.name]}
                         onChange={handleDocumentChange}
                       />
 
@@ -724,6 +764,7 @@ const SalesExecutiveDealerRegistration = () => {
                           Selected: {documents[document.name].name}
                         </small>
                       )}
+                      {!documents[document.name] && editingRegistration?.[document.name] && <small>Existing document retained unless replaced</small>}
                     </label>
                   ))}
                 </div>
@@ -790,7 +831,7 @@ const SalesExecutiveDealerRegistration = () => {
                   className="dealer-registration-primary-btn"
                   disabled={saving}
                 >
-                  {saving ? "Submitting..." : "Submit Registration"}
+                  {saving ? "Submitting..." : editingRegistration ? "Resubmit Registration" : "Submit Registration"}
                 </button>
               </div>
             </form>
@@ -904,6 +945,11 @@ const SalesExecutiveDealerRegistration = () => {
             </div>
 
             <div className="dealer-registration-form-footer">
+              {selectedRegistration.status === "CORRECTION_REQUIRED" && (
+                <button type="button" className="dealer-registration-primary-btn" onClick={() => openCorrectionForm(selectedRegistration)}>
+                  Edit and Resubmit
+                </button>
+              )}
               <button
                 type="button"
                 className="dealer-registration-secondary-btn"

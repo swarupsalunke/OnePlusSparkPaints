@@ -16,9 +16,11 @@ import {
   XCircle,
 } from "lucide-react";
 import "../../css/salesExecutive/SalesExecutivePainterReg.css";
+import { API_BASE_URL as DEFAULT_API_BASE_URL } from "../../config/api";
+import { getMediaUrl } from "../../utils/mediaUrl";
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "https://oneplussparkpaintsserver.onrender.com";
+  import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL;
 
 const API_URL = `${API_BASE_URL}/api/sales-executive/painter-registrations`;
 
@@ -61,36 +63,29 @@ const formatDate = (date) => {
   });
 };
 
-const getDocumentUrl = (path) => {
-  if (!path) return "";
-
-  if (/^https?:\/\//i.test(path)) {
-    return path;
-  }
-
-  return `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
-};
+const getToken = () => localStorage.getItem("token") || localStorage.getItem("authToken") || localStorage.getItem("accessToken");
 
 const SalesExecutivePainterRegistration = () => {
   const [form, setForm] = useState(initialForm);
   const [documents, setDocuments] = useState({});
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [showForm, setShowForm] = useState(false);
   const [selectedRegistration, setSelectedRegistration] = useState(null);
-
-  const token = localStorage.getItem("token");
+  const [editingRegistration, setEditingRegistration] = useState(null);
 
   const fetchRegistrations = async () => {
     setLoading(true);
+    setLoadError("");
 
     try {
       const response = await fetch(API_URL, {
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
         },
       });
 
@@ -102,11 +97,12 @@ const SalesExecutivePainterRegistration = () => {
         );
       }
 
-      setRegistrations(
-        Array.isArray(result.data) ? result.data : []
-      );
+      if (!Array.isArray(result.data)) throw new Error("Invalid registrations response.");
+      setRegistrations(result.data);
     } catch (error) {
-      toast.error(error.message || "Something went wrong.");
+      const message = error.message || "Failed to load registrations.";
+      setLoadError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -129,6 +125,11 @@ const SalesExecutivePainterRegistration = () => {
     const { name, files } = event.target;
     const file = files?.[0];
 
+    setDocuments((previous) => {
+      const next = { ...previous };
+      delete next[name];
+      return next;
+    });
     if (!file) return;
 
     const allowedExtensions = [
@@ -143,8 +144,9 @@ const SalesExecutivePainterRegistration = () => {
 
     const extension = file.name.split(".").pop().toLowerCase();
 
-    if (!allowedExtensions.includes(extension)) {
-      toast.error("Please upload a PDF, image or supported document.");
+    const isPhoto = name === "profilePhoto";
+    if (!(isPhoto ? ["jpg", "jpeg", "png", "webp"] : allowedExtensions).includes(extension)) {
+      toast.error(isPhoto ? "Profile photo must be JPG, PNG or WEBP." : "Please upload a PDF, image or supported document.");
       event.target.value = "";
       return;
     }
@@ -164,22 +166,33 @@ const SalesExecutivePainterRegistration = () => {
   const resetForm = () => {
     setForm(initialForm);
     setDocuments({});
+    setEditingRegistration(null);
+  };
+
+  const openCorrectionForm = (registration) => {
+    setForm(Object.fromEntries(Object.keys(initialForm).map((key) => [key, registration[key] ?? ""])));
+    setDocuments({});
+    setEditingRegistration(registration);
+    setSelectedRegistration(null);
+    setShowForm(true);
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
 
+    if (submitting) return;
+    const token = getToken();
     if (!token) {
       toast.error("Please log in again.");
       return;
     }
 
-    if (!documents.aadhaar || !documents.profilePhoto) {
+    if ((!documents.aadhaar && !editingRegistration?.aadhaar) || (!documents.profilePhoto && !editingRegistration?.profilePhoto)) {
       toast.error("Please upload Aadhaar and Profile Photo.");
       return;
     }
 
-    if (!documents.passbook && !documents.cancelledCheque) {
+    if (!documents.passbook && !documents.cancelledCheque && !editingRegistration?.passbook && !editingRegistration?.cancelledCheque) {
       toast.error("Please upload either Passbook or Cancelled Cheque.");
       return;
     }
@@ -199,8 +212,8 @@ const SalesExecutivePainterRegistration = () => {
     setSubmitting(true);
 
     try {
-      const response = await fetch(API_URL, {
-        method: "POST",
+      const response = await fetch(editingRegistration ? `${API_URL}/${editingRegistration._id}` : API_URL, {
+        method: editingRegistration ? "PATCH" : "POST",
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -261,7 +274,7 @@ const SalesExecutivePainterRegistration = () => {
     try {
       const response = await fetch(`${API_URL}/${registration._id}`, {
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
         },
       });
 
@@ -271,7 +284,8 @@ const SalesExecutivePainterRegistration = () => {
         throw new Error(result.message || "Failed to fetch registration details.");
       }
 
-      setSelectedRegistration(result.data);
+      if (!result.data) throw new Error("Invalid registration details.");
+      setSelectedRegistration((current) => current?._id === registration._id ? result.data : current);
     } catch (error) {
       toast.error(error.message || "Failed to load registration details.");
     }
@@ -286,7 +300,7 @@ const SalesExecutivePainterRegistration = () => {
 
       {path ? (
         <a
-          href={getDocumentUrl(path)}
+          href={getMediaUrl(path, API_BASE_URL)}
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -396,6 +410,11 @@ const SalesExecutivePainterRegistration = () => {
 
         {loading ? (
           <div className="painter-empty-state">Loading registrations...</div>
+        ) : loadError ? (
+          <div className="painter-empty-state" role="alert">
+            <p>{loadError}</p>
+            <button type="button" className="painter-secondary-btn" onClick={fetchRegistrations}>Retry</button>
+          </div>
         ) : filteredRegistrations.length === 0 ? (
           <div className="painter-empty-state">
             No painter registrations found.
@@ -513,8 +532,9 @@ const SalesExecutivePainterRegistration = () => {
           >
             <div className="painter-modal-header">
               <div>
-                <h2 id="painter-form-title">Register New Painter</h2>
+                <h2 id="painter-form-title">{editingRegistration ? "Correct Painter Registration" : "Register New Painter"}</h2>
                 <p>Enter painter details and upload required documents.</p>
+                {editingRegistration?.adminRemarks && <p>Review remarks: {editingRegistration.adminRemarks}</p>}
               </div>
 
               <button
@@ -524,6 +544,7 @@ const SalesExecutivePainterRegistration = () => {
                   setShowForm(false);
                   resetForm();
                 }}
+                disabled={submitting}
                 aria-label="Close registration form"
               >
                 <X size={20} />
@@ -558,8 +579,9 @@ const SalesExecutivePainterRegistration = () => {
                       value={form.mobile}
                       onChange={handleChange}
                       required
-                      maxLength={15}
-                      placeholder="Enter mobile number"
+                      maxLength={10}
+                      pattern="[0-9]{10}"
+                      placeholder="10-digit mobile number"
                     />
                   </label>
 
@@ -677,7 +699,7 @@ const SalesExecutivePainterRegistration = () => {
 
                 <p className="painter-form-help">
                   Maximum 10 MB per file. Upload PDF, JPG, PNG, WEBP, DOC or
-                  DOCX. Aadhaar and Profile Photo are required. Passbook or
+                  DOCX. Profile Photo must be JPG, PNG or WEBP. Aadhaar and Profile Photo are required. Passbook or
                   Cancelled Cheque is required.
                 </p>
 
@@ -697,16 +719,16 @@ const SalesExecutivePainterRegistration = () => {
                         <input
                           type="file"
                           name={document.name}
-                          accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"
+                          accept={document.name === "profilePhoto" ? ".jpg,.jpeg,.png,.webp" : ".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"}
                           onChange={handleDocumentChange}
-                          required={document.required}
+                          required={document.required && !editingRegistration?.[document.name]}
                         />
                       </div>
 
                       <small>
                         {documents[document.name]
                           ? documents[document.name].name
-                          : "No file selected"}
+                          : editingRegistration?.[document.name] ? "Existing document retained unless replaced" : "No file selected"}
                       </small>
                     </label>
                   ))}
@@ -731,7 +753,7 @@ const SalesExecutivePainterRegistration = () => {
                   className="painter-primary-btn"
                   disabled={submitting}
                 >
-                  {submitting ? "Submitting..." : "Submit Registration"}
+                  {submitting ? "Submitting..." : editingRegistration ? "Resubmit Registration" : "Submit Registration"}
                 </button>
               </div>
             </form>
@@ -884,6 +906,11 @@ const SalesExecutivePainterRegistration = () => {
             </div>
 
             <div className="painter-modal-footer">
+              {selectedRegistration.status === "CORRECTION_REQUIRED" && (
+                <button type="button" className="painter-primary-btn" onClick={() => openCorrectionForm(selectedRegistration)}>
+                  Edit and Resubmit
+                </button>
+              )}
               <button
                 type="button"
                 className="painter-secondary-btn"

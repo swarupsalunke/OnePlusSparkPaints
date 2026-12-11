@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import {
   CalendarDays,
@@ -13,17 +13,40 @@ import {
   Play,
   Save,
 } from "lucide-react";
+import { API_BASE_URL as configuredApiBaseUrl } from "../../config/api.js";
 import "../../css/salesExecutive/SalesExecutiveBeatPlan.css";
 
-const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com";
+const API_BASE_URL = configuredApiBaseUrl.replace(/\/+$/, "");
+const BEAT_API_URL = `${API_BASE_URL}/api/sales-executive/beat`;
+
+const getAuthHeaders = () => {
+  const token = localStorage.getItem("token") || localStorage.getItem("authToken") || localStorage.getItem("accessToken");
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+const localDateKey = (date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+const formatDateForInput = (date) => {
+  if (!date) return "";
+  const parsedDate = new Date(date);
+  if (Number.isNaN(parsedDate.getTime())) return "";
+  return parsedDate.toISOString().split("T")[0];
+};
+
+const getPhotoUrl = (path) =>
+  /^(https?:\/\/|data:|blob:)/i.test(path) ? path : `${API_BASE_URL}/${path.replace(/^\/+/, "")}`;
 
 const SalesExecutiveBeatPlan = () => {
   const [visits, setVisits] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [warning, setWarning] = useState("");
   const [selectedVisit, setSelectedVisit] = useState(null);
   const [saving, setSaving] = useState(false);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState("");
+  const [gpsCaptured, setGpsCaptured] = useState(false);
   const photoInputRef = useRef(null);
 
   const [visitForm, setVisitForm] = useState({
@@ -39,36 +62,36 @@ const SalesExecutiveBeatPlan = () => {
     longitude: null,
   });
 
-  const today = new Date().toISOString().split("T")[0];
-
-  const fetchTodayBeatPlan = async () => {
+  const fetchTodayBeatPlan = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await axios.get(`${API_BASE_URL}/api/sales-visits`);
-
-      if (response.data.success) {
-        const todayVisits = (response.data.visits || [])
-          .filter(
-            (visit) =>
-              visit.assignedTo &&
-              new Date(visit.visitDate).toISOString().split("T")[0] === today
-          )
-          .sort((a, b) =>
-            (a.visitTime || "").localeCompare(b.visitTime || "")
-          );
-
-        setVisits(todayVisits);
+      setError("");
+      setWarning("");
+      const response = await axios.get(`${BEAT_API_URL}/my-visits`, { headers: getAuthHeaders() });
+      if (!response.data?.success || !Array.isArray(response.data.data)) {
+        throw new Error(response.data?.message || "Invalid beat plan response.");
       }
+      const today = localDateKey(new Date());
+      const todayVisits = response.data.data
+        .filter((visit) => formatDateForInput(visit.visitDate) === today)
+        .sort((a, b) => (a.visitTime || "").localeCompare(b.visitTime || ""));
+      setVisits(todayVisits);
+      setWarning(response.data.warning || "");
     } catch (error) {
       console.error("Today's Beat Plan error:", error);
+      setError(error.response?.data?.message || error.message || "Unable to load beat plan.");
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchTodayBeatPlan();
-  }, []);
+  }, [fetchTodayBeatPlan]);
+
+  useEffect(() => () => {
+    if (photoPreview.startsWith("blob:")) URL.revokeObjectURL(photoPreview);
+  }, [photoPreview]);
 
   const getStatusLabel = (status) => {
     const statusMap = {
@@ -83,14 +106,16 @@ const SalesExecutiveBeatPlan = () => {
   };
 
   const handleNavigation = (visit) => {
-    const latitude = visit.location?.latitude;
-    const longitude = visit.location?.longitude;
+    const rawLatitude = visit.location?.latitude;
+    const rawLongitude = visit.location?.longitude;
+    const latitude = Number(rawLatitude);
+    const longitude = Number(rawLongitude);
 
     if (
-      latitude === null ||
-      latitude === undefined ||
-      longitude === null ||
-      longitude === undefined
+      rawLatitude == null || rawLongitude == null ||
+      rawLatitude === "" || rawLongitude === "" ||
+      !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180
     ) {
       alert("Visit location is not available.");
       return;
@@ -98,22 +123,15 @@ const SalesExecutiveBeatPlan = () => {
 
     window.open(
       `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`,
-      "_blank"
+      "_blank",
+      "noopener,noreferrer"
     );
-  };
-
-  const formatDateForInput = (date) => {
-    if (!date) return "";
-    const parsedDate = new Date(date);
-    if (Number.isNaN(parsedDate.getTime())) return "";
-    return parsedDate.toISOString().split("T")[0];
   };
 
   const openVisitDetails = (visit) => {
     setSelectedVisit(visit);
-    setPhotoPreview(
-      visit.visitPhoto ? `${API_BASE_URL}${visit.visitPhoto}` : ""
-    );
+    setPhotoPreview(visit.visitPhoto ? getPhotoUrl(visit.visitPhoto) : "");
+    setGpsCaptured(false);
 
     setVisitForm({
       visitStatus: visit.visitStatus || "PLANNED",
@@ -125,20 +143,17 @@ const SalesExecutiveBeatPlan = () => {
       complaintRegistration: visit.complaintRegistration || "",
       remarks: visit.remarks || "",
       latitude:
-        visit.gpsTracking?.lastLatitude ??
-        visit.location?.latitude ??
-        null,
+        visit.gpsTracking?.lastLatitude ?? null,
       longitude:
-        visit.gpsTracking?.lastLongitude ??
-        visit.location?.longitude ??
-        null,
+        visit.gpsTracking?.lastLongitude ?? null,
     });
   };
 
   const closeVisitDetails = () => {
-    if (saving) return;
+    if (saving || gpsLoading) return;
     setSelectedVisit(null);
     setPhotoPreview("");
+    setGpsCaptured(false);
     setVisitForm({
       visitStatus: "PLANNED",
       meetingNotes: "",
@@ -176,6 +191,7 @@ const SalesExecutiveBeatPlan = () => {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
         }));
+        setGpsCaptured(true);
         setGpsLoading(false);
       },
       (error) => {
@@ -195,8 +211,8 @@ const SalesExecutiveBeatPlan = () => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      alert("Please select a valid image.");
+    if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      alert("Please select a JPG, PNG or WEBP image up to 5 MB.");
       event.target.value = "";
       return;
     }
@@ -210,10 +226,14 @@ const SalesExecutiveBeatPlan = () => {
     try {
       setSaving(true);
 
-      await axios.put(
-        `${API_BASE_URL}/api/sales-visits/${selectedVisit._id}/status`,
-        { visitStatus: "IN_PROGRESS" }
+      const response = await axios.patch(
+        `${BEAT_API_URL}/${selectedVisit._id}/start`,
+        {},
+        { headers: getAuthHeaders() }
       );
+      if (!response.data?.success || !response.data.visit) {
+        throw new Error(response.data?.message || "Unable to start visit.");
+      }
 
       setVisitForm((previous) => ({
         ...previous,
@@ -234,7 +254,7 @@ const SalesExecutiveBeatPlan = () => {
       );
     } catch (error) {
       console.error("Start visit error:", error);
-      alert(error.response?.data?.message || "Unable to start visit.");
+      alert(error.response?.data?.message || error.message || "Unable to start visit.");
     } finally {
       setSaving(false);
     }
@@ -261,6 +281,7 @@ const SalesExecutiveBeatPlan = () => {
       formData.append("remarks", visitForm.remarks);
 
       if (
+        gpsCaptured &&
         visitForm.latitude !== null &&
         visitForm.longitude !== null
       ) {
@@ -273,17 +294,15 @@ const SalesExecutiveBeatPlan = () => {
         formData.append("visitPhoto", photoFile);
       }
 
-      const response = await axios.put(
-        `${API_BASE_URL}/api/sales-visits/${selectedVisit._id}`,
+      const response = await axios.patch(
+        `${BEAT_API_URL}/${selectedVisit._id}/details`,
         formData,
         {
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
+          headers: getAuthHeaders(),
         }
       );
 
-      if (response.data.success) {
+      if (response.data?.success && response.data.visit) {
         const updatedVisit = response.data.visit;
 
         setSelectedVisit(updatedVisit);
@@ -294,16 +313,18 @@ const SalesExecutiveBeatPlan = () => {
           )
         );
 
-        if (updatedVisit.visitPhoto) {
-          setPhotoPreview(`${API_BASE_URL}${updatedVisit.visitPhoto}`);
-        }
+        setPhotoPreview(updatedVisit.visitPhoto ? getPhotoUrl(updatedVisit.visitPhoto) : "");
+        setGpsCaptured(false);
+        if (photoInputRef.current) photoInputRef.current.value = "";
 
         alert("Visit details saved successfully.");
+      } else {
+        throw new Error(response.data?.message || "Unable to save visit details.");
       }
     } catch (error) {
       console.error("Save visit details error:", error);
       alert(
-        error.response?.data?.message || "Unable to save visit details."
+        error.response?.data?.message || error.message || "Unable to save visit details."
       );
     } finally {
       setSaving(false);
@@ -330,9 +351,17 @@ const SalesExecutiveBeatPlan = () => {
         </div>
       </div>
 
+      {warning && <p className="sales-executive-beat-plan-warning" role="status">{warning}</p>}
       {loading ? (
         <div className="sales-executive-beat-plan-empty">
           Loading today's beat plan...
+        </div>
+      ) : error ? (
+        <div className="sales-executive-beat-plan-empty" role="alert">
+          <p>{error}</p>
+          <button type="button" className="sales-executive-beat-plan-details-button" onClick={fetchTodayBeatPlan}>
+            Retry
+          </button>
         </div>
       ) : visits.length === 0 ? (
         <div className="sales-executive-beat-plan-empty">
@@ -432,10 +461,13 @@ const SalesExecutiveBeatPlan = () => {
           <div
             className="sales-executive-beat-plan-modal sales-executive-beat-plan-visit-modal"
             onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="beat-visit-details-title"
           >
             <div className="sales-executive-beat-plan-modal-header">
               <div>
-                <h2>Visit Details</h2>
+                <h2 id="beat-visit-details-title">Visit Details</h2>
                 <p>{selectedVisit.customerName}</p>
               </div>
 
@@ -443,6 +475,7 @@ const SalesExecutiveBeatPlan = () => {
                 type="button"
                 className="sales-executive-beat-plan-modal-close"
                 onClick={closeVisitDetails}
+                aria-label="Close visit details"
               >
                 <X size={20} />
               </button>
@@ -500,6 +533,7 @@ const SalesExecutiveBeatPlan = () => {
                           day: "2-digit",
                           month: "short",
                           year: "numeric",
+                          timeZone: "UTC",
                         }
                       )
                     : "-"}
@@ -541,8 +575,9 @@ const SalesExecutiveBeatPlan = () => {
 
                 <div className="sales-executive-beat-plan-form-grid">
                   <div className="sales-executive-beat-plan-form-group">
-                    <label>Visit Status</label>
+                    <label htmlFor="beat-visit-status">Visit Status</label>
                     <select
+                      id="beat-visit-status"
                       name="visitStatus"
                       value={visitForm.visitStatus}
                       onChange={handleFormChange}
@@ -551,12 +586,15 @@ const SalesExecutiveBeatPlan = () => {
                       <option value="IN_PROGRESS">In Progress</option>
                       <option value="COMPLETED">Completed</option>
                       <option value="CANCELLED">Cancelled</option>
+                      <option value="MISSED">Missed</option>
+                      <option value="RESCHEDULED">Rescheduled</option>
                     </select>
                   </div>
 
                   <div className="sales-executive-beat-plan-form-group">
-                    <label>Follow-up Date</label>
+                    <label htmlFor="beat-follow-up-date">Follow-up Date</label>
                     <input
+                      id="beat-follow-up-date"
                       type="date"
                       name="followUpDate"
                       value={visitForm.followUpDate}
@@ -565,8 +603,9 @@ const SalesExecutiveBeatPlan = () => {
                   </div>
 
                   <div className="sales-executive-beat-plan-form-group full-width">
-                    <label>Meeting Notes</label>
+                    <label htmlFor="beat-meeting-notes">Meeting Notes</label>
                     <textarea
+                      id="beat-meeting-notes"
                       name="meetingNotes"
                       value={visitForm.meetingNotes}
                       onChange={handleFormChange}
@@ -576,8 +615,9 @@ const SalesExecutiveBeatPlan = () => {
                   </div>
 
                   <div className="sales-executive-beat-plan-form-group full-width">
-                    <label>Product Discussion</label>
+                    <label htmlFor="beat-product-discussion">Product Discussion</label>
                     <textarea
+                      id="beat-product-discussion"
                       name="productDiscussion"
                       value={visitForm.productDiscussion}
                       onChange={handleFormChange}
@@ -587,8 +627,9 @@ const SalesExecutiveBeatPlan = () => {
                   </div>
 
                   <div className="sales-executive-beat-plan-form-group full-width">
-                    <label>Order Booking</label>
+                    <label htmlFor="beat-order-booking">Order Booking</label>
                     <textarea
+                      id="beat-order-booking"
                       name="orderBooking"
                       value={visitForm.orderBooking}
                       onChange={handleFormChange}
@@ -598,8 +639,9 @@ const SalesExecutiveBeatPlan = () => {
                   </div>
 
                   <div className="sales-executive-beat-plan-form-group full-width">
-                    <label>Collection Entry</label>
+                    <label htmlFor="beat-collection-entry">Collection Entry</label>
                     <textarea
+                      id="beat-collection-entry"
                       name="collectionEntry"
                       value={visitForm.collectionEntry}
                       onChange={handleFormChange}
@@ -609,8 +651,9 @@ const SalesExecutiveBeatPlan = () => {
                   </div>
 
                   <div className="sales-executive-beat-plan-form-group full-width">
-                    <label>Complaint Registration</label>
+                    <label htmlFor="beat-complaint-registration">Complaint Registration</label>
                     <textarea
+                      id="beat-complaint-registration"
                       name="complaintRegistration"
                       value={visitForm.complaintRegistration}
                       onChange={handleFormChange}
@@ -620,8 +663,9 @@ const SalesExecutiveBeatPlan = () => {
                   </div>
 
                   <div className="sales-executive-beat-plan-form-group full-width">
-                    <label>Remarks</label>
+                    <label htmlFor="beat-remarks">Remarks</label>
                     <textarea
+                      id="beat-remarks"
                       name="remarks"
                       value={visitForm.remarks}
                       onChange={handleFormChange}
@@ -647,7 +691,7 @@ const SalesExecutiveBeatPlan = () => {
                       type="button"
                       className="sales-executive-beat-plan-gps-button"
                       onClick={captureGPS}
-                      disabled={gpsLoading}
+                      disabled={gpsLoading || saving}
                     >
                       <LocateFixed size={17} />
                       {gpsLoading ? "Capturing..." : "Capture GPS"}
@@ -666,6 +710,7 @@ const SalesExecutiveBeatPlan = () => {
                       type="button"
                       className="sales-executive-beat-plan-photo-button"
                       onClick={() => photoInputRef.current?.click()}
+                      disabled={saving}
                     >
                       <Camera size={17} />
                       Capture Photo
@@ -702,7 +747,7 @@ const SalesExecutiveBeatPlan = () => {
                     type="button"
                     className="sales-executive-beat-plan-save-button"
                     onClick={saveVisitDetails}
-                    disabled={saving}
+                    disabled={saving || gpsLoading}
                   >
                     <Save size={17} />
                     {saving ? "Saving..." : "Save Visit Details"}

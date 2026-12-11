@@ -863,7 +863,7 @@ const UserManagement = () => {
 
             const response = await axios.patch(
                 endpoint,
-                { status, adminRemarks: adminRemarks.trim() },
+                { status, remarks: adminRemarks.trim() },
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,

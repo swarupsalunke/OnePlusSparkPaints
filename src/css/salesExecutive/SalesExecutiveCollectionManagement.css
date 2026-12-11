@@ -262,6 +262,13 @@
   color: #e8751a;
 }
 
+.scm-pending-hint {
+  margin: 0;
+  color: #825110;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 /* Invoice search */
 
 .scm-search {
@@ -621,7 +628,7 @@
   border: 0;
 }
 
-.scm-file-input:focus-visible + .scm-upload-box {
+.scm-field:focus-within .scm-upload-box {
   outline: 3px solid rgba(232, 117, 26, 0.3);
   outline-offset: 3px;
 }
@@ -1163,6 +1170,13 @@
     font-size: 11px;
     line-height: 1.6;
     overflow-wrap: anywhere;
+  }
+
+  .scm-table tbody td::before {
+    display: block;
+    color: #8792a3;
+    font-size: 10px;
+    content: attr(data-label);
   }
 
   .scm-table tbody td:nth-child(1) {

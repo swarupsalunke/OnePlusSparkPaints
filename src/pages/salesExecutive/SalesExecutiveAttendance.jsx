@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import {
   Camera,
@@ -12,13 +12,20 @@ import {
 } from "lucide-react";
 import "../../css/salesExecutive/SalesExecutiveAttendance.css";
 import { getMediaUrl } from "../../utils/mediaUrl";
-
-// const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com";
+import { API_BASE_URL } from "../../config/api";
 
 const SalesExecutiveAttendance = () => {
   const [todayAttendance, setTodayAttendance] = useState(null);
   const [attendanceHistory, setAttendanceHistory] = useState([]);
+  const [historyFilters, setHistoryFilters] = useState({
+    startDate: "",
+    endDate: "",
+    status: "",
+  });
+  const [historyError, setHistoryError] = useState("");
+  const [pageError, setPageError] = useState("");
+  const [todayLoading, setTodayLoading] = useState(true);
+  const [historyLoading, setHistoryLoading] = useState(true);
 
   const [latitude, setLatitude] = useState(null);
   const [longitude, setLongitude] = useState(null);
@@ -28,18 +35,27 @@ const SalesExecutiveAttendance = () => {
   const [selfiePreview, setSelfiePreview] = useState("");
 
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraOpening, setCameraOpening] = useState(false);
+  const [cameraError, setCameraError] = useState("");
   const [loading, setLoading] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
+  const cameraRequestRef = useRef(0);
 
-  const getToken = () => localStorage.getItem("token");
+  const getToken = () =>
+    localStorage.getItem("token") ||
+    localStorage.getItem("authToken") ||
+    localStorage.getItem("accessToken");
 
-  const fetchTodayAttendance = async () => {
+  const fetchTodayAttendance = useCallback(async () => {
+    setTodayLoading(true);
     try {
       const token = getToken();
+      if (!token) throw new Error("Please sign in again to view attendance.");
 
       const response = await axios.get(
         `${API_BASE_URL}/api/sales-executive/attendance/today`,
@@ -50,15 +66,29 @@ const SalesExecutiveAttendance = () => {
         }
       );
 
-      setTodayAttendance(response.data.attendance || null);
+      if (!response.data?.success || !("attendance" in response.data)) {
+        throw new Error("Invalid attendance response.");
+      }
+      setTodayAttendance(response.data.attendance);
+      setPageError("");
     } catch (error) {
       console.error("Today's attendance error:", error);
+      setTodayAttendance(null);
+      setPageError(
+        error.response?.data?.message ||
+          error.message ||
+          "Unable to load today's attendance."
+      );
+    } finally {
+      setTodayLoading(false);
     }
-  };
+  }, []);
 
-  const fetchAttendanceHistory = async () => {
+  const fetchAttendanceHistory = useCallback(async (filters = {}) => {
+    setHistoryLoading(true);
     try {
       const token = getToken();
+      if (!token) throw new Error("Please sign in again to view attendance.");
 
       const response = await axios.get(
         `${API_BASE_URL}/api/sales-executive/attendance/history`,
@@ -66,25 +96,60 @@ const SalesExecutiveAttendance = () => {
           headers: {
             Authorization: `Bearer ${token}`,
           },
+          params: Object.fromEntries(
+            Object.entries(filters).filter(([, value]) => value)
+          ),
         }
       );
 
-      setAttendanceHistory(response.data.attendance || []);
+      if (!response.data?.success || !Array.isArray(response.data.attendance)) {
+        throw new Error("Invalid attendance history response.");
+      }
+      setAttendanceHistory(response.data.attendance);
+      setHistoryError("");
     } catch (error) {
       console.error("Attendance history error:", error);
+      setAttendanceHistory([]);
+      setHistoryError(
+        error.response?.data?.message ||
+          error.message ||
+          "Unable to load attendance history."
+      );
+    } finally {
+      setHistoryLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchTodayAttendance();
-    fetchAttendanceHistory();
+    void fetchTodayAttendance();
+    void fetchAttendanceHistory();
 
     return () => {
+      cameraRequestRef.current += 1;
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
       }
     };
-  }, []);
+  }, [fetchAttendanceHistory, fetchTodayAttendance]);
+
+  useEffect(() => {
+    let active = true;
+    if (cameraOpen && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch((error) => {
+        console.error("Camera preview error:", error);
+        if (active) setCameraError("Unable to start the camera preview. Please try again.");
+      });
+    }
+    return () => { active = false; };
+  }, [cameraOpen]);
+
+  useEffect(
+    () => () => {
+      if (selfiePreview) URL.revokeObjectURL(selfiePreview);
+    },
+    [selfiePreview]
+  );
 
   const getCurrentLocation = () => {
     return new Promise((resolve, reject) => {
@@ -134,6 +199,10 @@ const SalesExecutiveAttendance = () => {
   };
 
   const startCamera = async () => {
+    if (cameraOpening || cameraOpen) return;
+    const requestId = ++cameraRequestRef.current;
+    setCameraOpening(true);
+    setCameraError("");
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
         alert("Camera is not supported by this browser/device.");
@@ -147,21 +216,26 @@ const SalesExecutiveAttendance = () => {
         audio: false,
       });
 
+      if (requestId !== cameraRequestRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       setCameraOpen(true);
-
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-        }
-      }, 100);
     } catch (error) {
-      console.error("Camera error:", error);
-      alert("Camera permission is required for selfie capture.");
+      if (requestId === cameraRequestRef.current) {
+        console.error("Camera error:", error);
+        alert("Camera permission is required for selfie capture.");
+      }
+    } finally {
+      if (requestId === cameraRequestRef.current) setCameraOpening(false);
     }
   };
 
   const stopCamera = () => {
+    cameraRequestRef.current += 1;
+    setCameraOpening(false);
+    setCameraError("");
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -175,17 +249,30 @@ const SalesExecutiveAttendance = () => {
 
     const video = videoRef.current;
     const canvas = canvasRef.current;
+    if (!video.videoWidth || !video.videoHeight) {
+      alert("Camera is not ready yet. Please try again.");
+      return;
+    }
 
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
 
     const context = canvas.getContext("2d");
+    if (!context) {
+      alert("Unable to capture an image from the camera.");
+      return;
+    }
 
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
+    const requestId = cameraRequestRef.current;
     canvas.toBlob(
       (blob) => {
-        if (!blob) return;
+        if (requestId !== cameraRequestRef.current) return;
+        if (!blob) {
+          alert("Unable to capture an image from the camera.");
+          return;
+        }
 
         const file = new File(
           [blob],
@@ -205,6 +292,33 @@ const SalesExecutiveAttendance = () => {
     );
   };
 
+  const handleGetLocation = async () => {
+    try {
+      await getCurrentLocation();
+    } catch (error) {
+      alert(error.message || "Unable to get your location.");
+    }
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([
+      fetchTodayAttendance(),
+      fetchAttendanceHistory(historyFilters),
+    ]);
+    setRefreshing(false);
+  };
+
+  const handleApplyHistoryFilters = () => {
+    void fetchAttendanceHistory(historyFilters);
+  };
+
+  const handleClearHistoryFilters = () => {
+    const clearedFilters = { startDate: "", endDate: "", status: "" };
+    setHistoryFilters(clearedFilters);
+    void fetchAttendanceHistory(clearedFilters);
+  };
+
   const handleCheckIn = async () => {
     if (todayAttendance) {
       alert("Attendance is already marked for today.");
@@ -218,6 +332,8 @@ const SalesExecutiveAttendance = () => {
 
     try {
       setLoading(true);
+      const token = getToken();
+      if (!token) throw new Error("Please sign in again to check in.");
 
       const location = await getCurrentLocation();
 
@@ -227,8 +343,6 @@ const SalesExecutiveAttendance = () => {
       formData.append("longitude", location.longitude);
       formData.append("remarks", remarks);
       formData.append("selfie", selfie);
-
-      const token = getToken();
 
       const response = await axios.post(
         `${API_BASE_URL}/api/sales-executive/attendance/check-in`,
@@ -240,19 +354,20 @@ const SalesExecutiveAttendance = () => {
         }
       );
 
+      if (!response.data?.success) {
+        throw new Error(response.data?.message || "Failed to check in.");
+      }
       alert(response.data.message);
 
       setRemarks("");
       setSelfie(null);
 
-      if (selfiePreview) {
-        URL.revokeObjectURL(selfiePreview);
-      }
-
       setSelfiePreview("");
 
-      await fetchTodayAttendance();
-      await fetchAttendanceHistory();
+      await Promise.all([
+        fetchTodayAttendance(),
+        fetchAttendanceHistory(historyFilters),
+      ]);
     } catch (error) {
       console.error("Check-in error:", error);
 
@@ -279,10 +394,10 @@ const SalesExecutiveAttendance = () => {
 
     try {
       setLoading(true);
+      const token = getToken();
+      if (!token) throw new Error("Please sign in again to check out.");
 
       const location = await getCurrentLocation();
-
-      const token = getToken();
 
       const response = await axios.post(
         `${API_BASE_URL}/api/sales-executive/attendance/check-out`,
@@ -297,10 +412,15 @@ const SalesExecutiveAttendance = () => {
         }
       );
 
+      if (!response.data?.success) {
+        throw new Error(response.data?.message || "Failed to check out.");
+      }
       alert(response.data.message);
 
-      await fetchTodayAttendance();
-      await fetchAttendanceHistory();
+      await Promise.all([
+        fetchTodayAttendance(),
+        fetchAttendanceHistory(historyFilters),
+      ]);
     } catch (error) {
       console.error("Check-out error:", error);
 
@@ -308,6 +428,39 @@ const SalesExecutiveAttendance = () => {
         error.response?.data?.message ||
           error.message ||
           "Failed to check-out."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdateLiveLocation = async () => {
+    try {
+      setLoading(true);
+      const token = getToken();
+      if (!token) throw new Error("Please sign in again to update your location.");
+      const location = await getCurrentLocation();
+
+      const response = await axios.put(
+        `${API_BASE_URL}/api/sales-executive/attendance/live-location`,
+        location,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!response.data?.success || !response.data.liveLocation) {
+        throw new Error(response.data?.message || "Unable to update live location.");
+      }
+      setTodayAttendance((attendance) =>
+        attendance
+          ? { ...attendance, liveLocation: response.data.liveLocation }
+          : attendance
+      );
+      alert(response.data.message);
+    } catch (error) {
+      console.error("Live location update error:", error);
+      alert(
+        error.response?.data?.message ||
+          error.message ||
+          "Unable to update live location."
       );
     } finally {
       setLoading(false);
@@ -336,6 +489,8 @@ const SalesExecutiveAttendance = () => {
 
   const isCheckedOut =
     todayAttendance?.status === "CHECKED_OUT";
+  const hasCoordinates = (lat, lon) =>
+    lat !== null && lat !== undefined && lon !== null && lon !== undefined;
 
   return (
     <div className="sales-executive-attendance">
@@ -348,15 +503,19 @@ const SalesExecutiveAttendance = () => {
         <button
           type="button"
           className="sales-executive-attendance-refresh"
-          onClick={() => {
-            fetchTodayAttendance();
-            fetchAttendanceHistory();
-          }}
+          onClick={handleRefresh}
+          disabled={refreshing || todayLoading || historyLoading || loading}
         >
           <RefreshCw size={18} />
-          Refresh
+          {refreshing ? "Refreshing..." : "Refresh"}
         </button>
       </div>
+
+      {pageError && (
+        <div className="attendance-error" role="alert">
+          {pageError}
+        </div>
+      )}
 
       <div className="sales-executive-attendance-grid">
         <div className="sales-executive-attendance-card">
@@ -366,7 +525,11 @@ const SalesExecutiveAttendance = () => {
               <p>Check-in and check-out details</p>
             </div>
 
-            {isCheckedOut ? (
+            {todayLoading ? (
+              <span className="attendance-status not-marked">Loading</span>
+            ) : pageError ? (
+              <span className="attendance-status not-marked">Unavailable</span>
+            ) : isCheckedOut ? (
               <span className="attendance-status checked-out">
                 Checked Out
               </span>
@@ -407,9 +570,41 @@ const SalesExecutiveAttendance = () => {
               <div>
                 <span>Check-In Location</span>
                 <strong>
-                  {todayAttendance?.checkIn?.latitude &&
-                  todayAttendance?.checkIn?.longitude
+                  {hasCoordinates(
+                    todayAttendance?.checkIn?.latitude,
+                    todayAttendance?.checkIn?.longitude
+                  )
                     ? `${todayAttendance.checkIn.latitude}, ${todayAttendance.checkIn.longitude}`
+                    : "-"}
+                </strong>
+              </div>
+            </div>
+
+            <div className="attendance-detail-item">
+              <MapPin size={19} />
+              <div>
+                <span>Check-Out Location</span>
+                <strong>
+                  {hasCoordinates(
+                    todayAttendance?.checkOut?.latitude,
+                    todayAttendance?.checkOut?.longitude
+                  )
+                    ? `${todayAttendance.checkOut.latitude}, ${todayAttendance.checkOut.longitude}`
+                    : "-"}
+                </strong>
+              </div>
+            </div>
+
+            <div className="attendance-detail-item">
+              <MapPin size={19} />
+              <div>
+                <span>Latest Live Location</span>
+                <strong>
+                  {hasCoordinates(
+                    todayAttendance?.liveLocation?.latitude,
+                    todayAttendance?.liveLocation?.longitude
+                  )
+                    ? `${todayAttendance.liveLocation.latitude}, ${todayAttendance.liveLocation.longitude}`
                     : "-"}
                 </strong>
               </div>
@@ -437,11 +632,12 @@ const SalesExecutiveAttendance = () => {
             </div>
           )}
 
-          {!todayAttendance && (
+          {!todayAttendance && !todayLoading && !pageError && (
             <div className="sales-executive-attendance-form">
               <div className="attendance-camera-section">
                 {cameraOpen ? (
                   <div className="attendance-camera-preview">
+                    {cameraError && <p className="attendance-error" role="alert">{cameraError}</p>}
                     <video
                       ref={videoRef}
                       autoPlay
@@ -479,7 +675,6 @@ const SalesExecutiveAttendance = () => {
                       type="button"
                       onClick={() => {
                         setSelfie(null);
-                        URL.revokeObjectURL(selfiePreview);
                         setSelfiePreview("");
                       }}
                       className="attendance-secondary-button"
@@ -492,9 +687,10 @@ const SalesExecutiveAttendance = () => {
                     type="button"
                     onClick={startCamera}
                     className="attendance-camera-button"
+                    disabled={cameraOpening}
                   >
                     <Camera size={24} />
-                    <span>Capture Selfie</span>
+                    <span>{cameraOpening ? "Opening camera..." : "Capture Selfie"}</span>
                     <small>Selfie is mandatory for check-in</small>
                   </button>
                 )}
@@ -512,7 +708,7 @@ const SalesExecutiveAttendance = () => {
                   <strong>GPS Location</strong>
 
                   <span>
-                    {latitude && longitude
+                    {hasCoordinates(latitude, longitude)
                       ? `${latitude}, ${longitude}`
                       : "Location will be captured during check-in"}
                   </span>
@@ -520,7 +716,7 @@ const SalesExecutiveAttendance = () => {
 
                 <button
                   type="button"
-                  onClick={getCurrentLocation}
+                  onClick={handleGetLocation}
                   disabled={locationLoading}
                 >
                   {locationLoading ? "Getting..." : "Get Location"}
@@ -545,7 +741,7 @@ const SalesExecutiveAttendance = () => {
                 type="button"
                 className="attendance-check-in-button"
                 onClick={handleCheckIn}
-                disabled={loading || !selfie}
+                disabled={loading || todayLoading || locationLoading || !selfie}
               >
                 <LogIn size={19} />
                 {loading ? "Processing..." : "Check In"}
@@ -553,16 +749,27 @@ const SalesExecutiveAttendance = () => {
             </div>
           )}
 
-          {isCheckedIn && (
-            <button
-              type="button"
-              className="attendance-check-out-button"
-              onClick={handleCheckOut}
-              disabled={loading}
-            >
-              <LogOut size={19} />
-              {loading ? "Processing..." : "Check Out"}
-            </button>
+          {isCheckedIn && !pageError && (
+            <div className="attendance-active-actions">
+              <button
+                type="button"
+                className="attendance-live-location-button"
+                onClick={handleUpdateLiveLocation}
+                disabled={loading || todayLoading || locationLoading}
+              >
+                <MapPin size={18} />
+                Update Live Location
+              </button>
+              <button
+                type="button"
+                className="attendance-check-out-button"
+                onClick={handleCheckOut}
+                disabled={loading || todayLoading || locationLoading}
+              >
+                <LogOut size={19} />
+                {loading ? "Processing..." : "Check Out"}
+              </button>
+            </div>
           )}
         </div>
 
@@ -576,11 +783,75 @@ const SalesExecutiveAttendance = () => {
             <History size={20} />
           </div>
 
+          <div className="attendance-history-filters">
+            <label>
+              From
+              <input
+                type="date"
+                value={historyFilters.startDate}
+                onChange={(event) =>
+                  setHistoryFilters((filters) => ({
+                    ...filters,
+                    startDate: event.target.value,
+                  }))
+                }
+              />
+            </label>
+            <label>
+              To
+              <input
+                type="date"
+                value={historyFilters.endDate}
+                onChange={(event) =>
+                  setHistoryFilters((filters) => ({
+                    ...filters,
+                    endDate: event.target.value,
+                  }))
+                }
+              />
+            </label>
+            <label>
+              Status
+              <select
+                value={historyFilters.status}
+                onChange={(event) =>
+                  setHistoryFilters((filters) => ({
+                    ...filters,
+                    status: event.target.value,
+                  }))
+                }
+              >
+                <option value="">All statuses</option>
+                <option value="CHECKED_IN">Checked In</option>
+                <option value="CHECKED_OUT">Checked Out</option>
+              </select>
+            </label>
+            <div className="attendance-history-filter-actions">
+              <button type="button" onClick={handleApplyHistoryFilters} disabled={historyLoading || refreshing}>
+                Apply
+              </button>
+              <button type="button" onClick={handleClearHistoryFilters} disabled={historyLoading || refreshing}>
+                Clear
+              </button>
+            </div>
+          </div>
+
+          {historyError && (
+            <div className="attendance-error" role="alert">
+              {historyError}
+            </div>
+          )}
+
           <div className="attendance-history-list">
-            {attendanceHistory.length === 0 ? (
+            {historyLoading && attendanceHistory.length === 0 ? (
               <div className="attendance-history-empty">
                 <History size={32} />
-                <p>No attendance records found.</p>
+                <p>Loading attendance history...</p>
+              </div>
+            ) : attendanceHistory.length === 0 && !historyError ? (
+              <div className="attendance-history-empty">
+                <History size={32} />
+                <p>No attendance records match these filters.</p>
               </div>
             ) : (
               attendanceHistory.map((attendance) => (
@@ -628,9 +899,24 @@ const SalesExecutiveAttendance = () => {
                     <MapPin size={16} />
 
                     <span>
-                      {attendance.checkIn?.latitude &&
-                      attendance.checkIn?.longitude
+                      Check-In:{" "}
+                      {hasCoordinates(
+                        attendance.checkIn?.latitude,
+                        attendance.checkIn?.longitude
+                      )
                         ? `${attendance.checkIn.latitude}, ${attendance.checkIn.longitude}`
+                        : "-"}
+                    </span>
+                  </div>
+                  <div className="attendance-history-location">
+                    <LogOut size={16} />
+                    <span>
+                      Check-Out:{" "}
+                      {hasCoordinates(
+                        attendance.checkOut?.latitude,
+                        attendance.checkOut?.longitude
+                      )
+                        ? `${attendance.checkOut.latitude}, ${attendance.checkOut.longitude}`
                         : "-"}
                     </span>
                   </div>

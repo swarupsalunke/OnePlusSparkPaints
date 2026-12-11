@@ -50,6 +50,7 @@
 }
 
 .sales-executive-menu-btn {
+  display: none;
   width: 42px;
   height: 42px;
 }
@@ -147,6 +148,12 @@
 
   .sales-executive-navbar-user-name {
     max-width: 135px;
+  }
+}
+
+@media (max-width: 768px) {
+  .sales-executive-menu-btn {
+    display: inline-flex;
   }
 }
 

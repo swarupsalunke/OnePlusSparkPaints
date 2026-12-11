@@ -56,6 +56,21 @@
   margin-bottom: 25px;
 }
 
+.followup-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.followup-header-actions .followup-cancel-btn {
+  gap: 8px;
+}
+
+.followup-success {
+  margin: 0 20px 16px;
+  color: #166534;
+}
+
 .followup-eyebrow {
   display: inline-block;
   margin-bottom: 7px;
@@ -624,7 +639,7 @@
 .followup-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: 1300;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -962,7 +977,7 @@
     font-size: 12px;
   }
 
-  .followup-header > .followup-primary-btn {
+  .followup-header-actions {
     align-self: flex-start;
   }
 

@@ -28,6 +28,21 @@
   box-sizing: border-box;
 }
 
+.se-complaint-history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.se-complaint-history-filters input,
+.se-complaint-history-filters select {
+  min-width: 180px;
+  padding: 10px;
+  border: 1px solid var(--complaint-border);
+  border-radius: 8px;
+}
+
 /* Header */
 
 .se-complaint-header {

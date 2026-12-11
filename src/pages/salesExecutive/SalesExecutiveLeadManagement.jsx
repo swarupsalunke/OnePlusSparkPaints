@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   Plus,
@@ -15,9 +15,11 @@ import {
   RefreshCw,
 } from "lucide-react";
 import "../../css/salesExecutive/SalesExecutiveLeadManagement.css";
+import { API_BASE_URL as DEFAULT_API_BASE_URL } from "../../config/api";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://oneplussparkpaintsserver.onrender.com";
+const API_BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL;
 const API_URL = `${API_BASE_URL}/api/sales-executive/leads`;
+const PRODUCT_API_URL = `${API_BASE_URL}/api/products`;
 
 const INITIAL_FORM = {
   customerName: "",
@@ -44,11 +46,21 @@ const LEAD_STATUSES = [
   "Hold",
 ];
 
-const getToken = () => localStorage.getItem("token");
+const getToken = () =>
+  localStorage.getItem("token") || localStorage.getItem("authToken") || localStorage.getItem("accessToken");
+
+const requestHeaders = () => {
+  const token = getToken();
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
 
 const SalesExecutiveLeadManagement = () => {
   const [leads, setLeads] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [showForm, setShowForm] = useState(false);
@@ -60,16 +72,11 @@ const SalesExecutiveLeadManagement = () => {
 
   const [products, setProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(false);
+  const [productsError, setProductsError] = useState("");
 
-  const requestHeaders = () => ({
-    "Content-Type": "application/json",
-    ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
-  });
-
-  const PRODUCT_API_URL = `${API_BASE_URL}/api/products`;
-
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     setProductsLoading(true);
+    setProductsError("");
 
     try {
       const response = await fetch(PRODUCT_API_URL, {
@@ -84,14 +91,17 @@ const SalesExecutiveLeadManagement = () => {
 
       setProducts(data.products || []);
     } catch (error) {
-      toast.error(error.message || "Failed to load products");
+      const message = error.message || "Failed to load products";
+      setProductsError(message);
+      toast.error(message);
     } finally {
       setProductsLoading(false);
     }
-  };
+  }, []);
 
-  const fetchLeads = async () => {
+  const fetchLeads = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
 
     try {
       const response = await fetch(API_URL, {
@@ -103,19 +113,20 @@ const SalesExecutiveLeadManagement = () => {
         throw new Error(data.message || "Unable to fetch leads");
       }
 
-      setLeads(data.leads || []);
+      setLeads(Array.isArray(data.leads) ? data.leads : []);
     } catch (error) {
-      toast.error(error.message || "Failed to load leads");
+      const message = error.message || "Failed to load leads";
+      setLoadError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchLeads();
     fetchProducts();
-
-  }, []);
+  }, [fetchLeads, fetchProducts]);
 
   const handleFormChange = (event) => {
     const { name, value } = event.target;
@@ -276,8 +287,12 @@ const SalesExecutiveLeadManagement = () => {
         lead.contactDetails,
         lead.businessType,
         lead.address,
+        lead.city,
+        lead.state,
         lead.productInterest,
         lead.source,
+        lead.status,
+        lead.remarks,
       ].some((value) =>
         String(value || "").toLowerCase().includes(searchText)
       );
@@ -410,6 +425,17 @@ const SalesExecutiveLeadManagement = () => {
 
         {loading ? (
           <div className="se-lead-message">Loading leads...</div>
+        ) : loadError ? (
+          <div className="se-lead-message" role="alert">
+            <p>{loadError}</p>
+            <button
+              type="button"
+              className="se-lead-secondary-btn"
+              onClick={fetchLeads}
+            >
+              Retry
+            </button>
+          </div>
         ) : filteredLeads.length === 0 ? (
           <div className="se-lead-empty">
             <Users size={36} />
@@ -674,6 +700,9 @@ const SalesExecutiveLeadManagement = () => {
                       {productsLoading ? "Loading products..." : "Select Product"}
                     </option>
 
+                    {form.productInterest && !products.some((product) => product.productName === form.productInterest) && (
+                      <option value={form.productInterest}>{form.productInterest}</option>
+                    )}
                     {products.map((product) => (
                       <option
                         key={product._id}
@@ -684,6 +713,14 @@ const SalesExecutiveLeadManagement = () => {
                     ))}
                   </select>
                 </label>
+                {productsError && (
+                  <div className="se-lead-field" role="alert">
+                    <span>{productsError}</span>
+                    <button type="button" className="se-lead-secondary-btn" onClick={fetchProducts} disabled={productsLoading}>
+                      Retry products
+                    </button>
+                  </div>
+                )}
 
                 <label className="se-lead-field se-lead-field-full">
                   Address *
@@ -874,6 +911,18 @@ const SalesExecutiveLeadManagement = () => {
               <div>
                 <span>Source</span>
                 <strong>{selectedLead.source}</strong>
+              </div>
+              <div>
+                <span>City</span>
+                <strong>{selectedLead.city || "—"}</strong>
+              </div>
+              <div>
+                <span>State</span>
+                <strong>{selectedLead.state || "—"}</strong>
+              </div>
+              <div>
+                <span>Pin Code</span>
+                <strong>{selectedLead.pinCode || "—"}</strong>
               </div>
               <div className="se-lead-detail-full">
                 <span>Address</span>

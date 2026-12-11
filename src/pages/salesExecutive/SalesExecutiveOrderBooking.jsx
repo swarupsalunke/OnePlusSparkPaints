@@ -3,17 +3,17 @@ import axios from "axios";
 import { toast } from "sonner";
 import { Search, Package, RefreshCw } from "lucide-react";
 import "../../css/salesExecutive/SalesExecutiveOrderBooking.css";
-
-const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com";
+import { API_BASE_URL } from "../../config/api";
+import { getSellingPrice } from "../../utils/productPricing";
 
 const getAuthConfig = () => {
-    const token = localStorage.getItem("token") || localStorage.getItem("authToken");
+    const token = localStorage.getItem("token") || localStorage.getItem("authToken") || localStorage.getItem("accessToken");
     return { headers: token ? { Authorization: `Bearer ${token}` } : {} };
 };
 
 const getList = (data) => {
     if (Array.isArray(data)) return data;
-    return data?.users || data?.products || data?.data || [];
+    return data?.dealers || data?.products || data?.data || [];
 };
 
 const getId = (item) => item?._id || item?.id || "";
@@ -26,32 +26,44 @@ const SalesExecutiveOrderBooking = () => {
     const [cart, setCart] = useState([]);
     const [remarks, setRemarks] = useState("");
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [leads, setLeads] = useState([]);
     const [lead, setLead] = useState("");
 
     const loadData = async () => {
         setLoading(true);
+        setLoadError("");
         try {
             const config = getAuthConfig();
             const [dealerRes, productRes, leadRes] = await Promise.all([
-                axios.get(`${API_BASE_URL}/api/users`, config),
+                axios.get(`${API_BASE_URL}/api/sales-executive/orders/dealers`, config),
                 axios.get(`${API_BASE_URL}/api/sales-executive/orders/products`, config),
                 axios.get(`${API_BASE_URL}/api/sales-executive/leads`, config),
             ]);
 
-            setDealers(
-                getList(dealerRes.data).filter((user) =>
-                    String(user.role || user.userRole || user.userType || "")
-                        .toUpperCase()
-                        .includes("DEALER")
-                )
-            );
-
-            setProducts(getList(productRes.data));
+            const latestProducts = getList(productRes.data);
+            setDealers(getList(dealerRes.data));
+            setProducts(latestProducts);
             setLeads(leadRes.data.leads || []);
+            setCart((current) => current.map((item) => {
+                const product = latestProducts.find((entry) => getId(entry) === item.product);
+                const price = product && getSellingPrice(product);
+                if (!product || price == null) {
+                    return { ...item, available: false, stockQuantity: 0 };
+                }
+                return {
+                    ...item,
+                    available: true,
+                    stockQuantity: Number(product.stockQuantity || 0),
+                    unitPrice: price,
+                    discount: Math.min(item.discount, price * item.quantity),
+                };
+            }));
         } catch (error) {
-            toast.error(error.response?.data?.message || "Unable to load order booking data");
+            const message = error.response?.data?.message || "Unable to load order booking data. Please retry.";
+            setLoadError(message);
+            toast.error(message);
         } finally {
             setLoading(false);
         }
@@ -71,6 +83,11 @@ const SalesExecutiveOrderBooking = () => {
     const addToCart = (product) => {
         const productId = getId(product);
         const stock = Number(product.stockQuantity || 0);
+        const price = getSellingPrice(product);
+        if (price == null) {
+            toast.error("Product price is unavailable");
+            return;
+        }
         if (stock < 1) {
             toast.error("This product is out of stock");
             return;
@@ -90,10 +107,11 @@ const SalesExecutiveOrderBooking = () => {
                 productName: product.productName,
                 sku: product.sku,
                 unit: product.packingSize || "Unit",
-                unitPrice: Number(product.discountPrice ?? product.mrp ?? 0),
+                unitPrice: price,
                 quantity: 1,
                 discount: 0,
                 stockQuantity: stock,
+                available: true,
             }];
         });
     };
@@ -102,7 +120,8 @@ const SalesExecutiveOrderBooking = () => {
         setCart((current) => current.map((item) => {
             if (item.product !== productId) return item;
             if (field === "quantity") {
-                return { ...item, quantity: Math.max(1, Math.min(item.stockQuantity, Number(value) || 1)) };
+                const quantity = Math.max(1, Math.min(item.stockQuantity || 1, Math.floor(Number(value) || 1)));
+                return { ...item, quantity, discount: Math.min(item.discount, item.unitPrice * quantity) };
             }
             if (field === "discount") {
                 const gross = item.unitPrice * item.quantity;
@@ -121,6 +140,9 @@ const SalesExecutiveOrderBooking = () => {
 
 
     const submitOrder = async (status) => {
+        if (loading || loadError) {
+            return toast.error("Please reload order data before submitting");
+        }
         if (!lead) {
             return toast.error("Please select a lead");
         }
@@ -132,10 +154,17 @@ const SalesExecutiveOrderBooking = () => {
         if (!cart.length) {
             return toast.error("Please add at least one product");
         }
+        if (!leads.some((item) => getId(item) === lead) || !dealers.some((item) => getId(item) === dealer)) {
+            return toast.error("Selected lead or dealer is no longer available. Please select again.");
+        }
+        if (cart.some((item) => !item.available || item.quantity > item.stockQuantity)) {
+            return toast.error("Some products are unavailable or exceed current stock. Update the cart.");
+        }
 
         const token =
             localStorage.getItem("token") ||
-            localStorage.getItem("authToken");
+            localStorage.getItem("authToken") ||
+            localStorage.getItem("accessToken");
 
         if (!token) {
             return toast.error("Login token not found. Please log in again.");
@@ -154,6 +183,7 @@ const SalesExecutiveOrderBooking = () => {
                         quantity: item.quantity,
                         unit: item.unit,
                         discount: item.discount,
+                        expectedUnitPrice: item.unitPrice,
                     })),
                     remarks,
                     status,
@@ -197,6 +227,8 @@ const SalesExecutiveOrderBooking = () => {
                 </button>
             </div>
 
+            {loadError && <p className="se-order-empty" role="alert">{loadError} Use Refresh to try again.</p>}
+
             <div className="se-order-content">
                 <section className="se-order-panel">
                     <div className="se-order-panel-heading">
@@ -221,15 +253,15 @@ const SalesExecutiveOrderBooking = () => {
                                             <span>{product.category || product.group || "Product"}</span>
                                         </div>
                                         <div className="se-product-price">
-                                            <strong>{formatCurrency(product.discountPrice ?? product.mrp)}</strong>
-                                            {product.discountPrice != null && product.mrp != null &&
+                                            <strong>{getSellingPrice(product) == null ? "Price unavailable" : formatCurrency(getSellingPrice(product))}</strong>
+                                            {Number(product.discountPrice) > 0 && product.mrp != null &&
                                                 Number(product.discountPrice) < Number(product.mrp) &&
                                                 <del>{formatCurrency(product.mrp)}</del>}
                                             <small>Stock: {product.stockQuantity ?? 0}</small>
                                         </div>
                                         <button type="button" className="se-add-product" onClick={() => addToCart(product)}
-                                            disabled={Number(product.stockQuantity || 0) < 1}>
-                                            {Number(product.stockQuantity || 0) < 1 ? "Out of stock" : "Add to Order"}
+                                            disabled={loading || submitting || !!loadError || getSellingPrice(product) == null || Number(product.stockQuantity || 0) < 1}>
+                                            {getSellingPrice(product) == null ? "Price unavailable" : Number(product.stockQuantity || 0) < 1 ? "Out of stock" : "Add to Order"}
                                         </button>
                                     </article>
                                 ))}
@@ -250,6 +282,7 @@ const SalesExecutiveOrderBooking = () => {
                     <select
                         id="se-lead"
                         value={lead}
+                        disabled={submitting}
                         onChange={(event) => setLead(event.target.value)}
                     >
                         <option value="">Choose a lead</option>
@@ -267,14 +300,14 @@ const SalesExecutiveOrderBooking = () => {
 
 
                     <label className="se-order-label" htmlFor="se-dealer">Select Dealer</label>
-                    <select id="se-dealer" value={dealer} onChange={(event) => setDealer(event.target.value)}>
+                    <select id="se-dealer" value={dealer} disabled={submitting} onChange={(event) => setDealer(event.target.value)}>
                         <option value="">Choose a dealer</option>
                         {dealers.map((item) => <option key={getId(item)} value={getId(item)}>
                             {item.name || item.fullName || item.username || item.email || "Dealer"}
                         </option>)}
                     </select>
                     {dealers.length === 0 && !loading &&
-                        <p className="se-order-hint">No dealers found. Check the response and role field from /api/users.</p>}
+                        <p className="se-order-hint">No active dealers found.</p>}
 
                     <div className="se-cart-items">
                         {cart.length === 0 ? <div className="se-order-empty">Your order is empty. Add products from the catalogue.</div>
@@ -283,14 +316,16 @@ const SalesExecutiveOrderBooking = () => {
                                     <div><strong>{item.productName}</strong>
                                         <small>{item.sku || "No SKU"} · {formatCurrency(item.unitPrice)} / {item.unit}</small>
                                     </div>
-                                    <button type="button" className="se-remove-item" onClick={() => removeCartItem(item.product)}>Remove</button>
+                                    <button type="button" className="se-remove-item" disabled={submitting} onClick={() => removeCartItem(item.product)}>Remove</button>
                                 </div>
                                 <div className="se-cart-fields">
-                                    <label>Quantity<input type="number" min="1" max={item.stockQuantity} value={item.quantity}
+                                    <label>Quantity<input type="number" min="1" step="1" max={item.stockQuantity} value={item.quantity} disabled={submitting}
                                         onChange={(event) => updateCartItem(item.product, "quantity", event.target.value)} /></label>
                                     <label>Discount (₹)<input type="number" min="0" max={item.unitPrice * item.quantity}
-                                        value={item.discount} onChange={(event) => updateCartItem(item.product, "discount", event.target.value)} /></label>
+                                        value={item.discount} disabled={submitting} onChange={(event) => updateCartItem(item.product, "discount", event.target.value)} /></label>
                                 </div>
+                                {(!item.available || item.quantity > item.stockQuantity) &&
+                                    <p className="se-order-hint" role="alert">Unavailable or insufficient stock. Update quantity or remove this item.</p>}
                                 <div className="se-cart-line-total">Line total:
                                     <strong>{formatCurrency(item.unitPrice * item.quantity - item.discount)}</strong>
                                 </div>
@@ -299,8 +334,9 @@ const SalesExecutiveOrderBooking = () => {
 
                     <label className="se-order-label" htmlFor="se-order-remarks">Remarks (optional)</label>
                     <textarea id="se-order-remarks" rows="3" placeholder="Add order notes..."
-                        value={remarks} onChange={(event) => setRemarks(event.target.value)} />
+                        value={remarks} disabled={submitting} onChange={(event) => setRemarks(event.target.value)} />
 
+                    <p className="se-order-hint">Refresh updates cart prices and stock; review your order before submitting.</p>
                     <div className="se-order-totals">
                         <div><span>Subtotal</span><strong>{formatCurrency(subtotal)}</strong></div>
                         <div><span>Total discount</span><strong>- {formatCurrency(totalDiscount)}</strong></div>
@@ -308,9 +344,9 @@ const SalesExecutiveOrderBooking = () => {
                     </div>
                     <div className="se-order-actions">
                         <button type="button" className="se-order-draft-btn" onClick={() => submitOrder("Draft")}
-                            disabled={submitting || !cart.length}>Save Draft</button>
+                            disabled={loading || !!loadError || submitting || !cart.length}>Save Draft</button>
                         <button type="button" className="se-order-submit-btn" onClick={() => submitOrder("Submitted")}
-                            disabled={submitting || !cart.length}>{submitting ? "Submitting..." : "Submit Order"}</button>
+                            disabled={loading || !!loadError || submitting || !cart.length}>{submitting ? "Submitting..." : "Submit Order"}</button>
                     </div>
                 </aside>
             </div>

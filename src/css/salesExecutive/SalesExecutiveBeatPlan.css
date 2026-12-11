@@ -59,6 +59,14 @@
 }
 
 /* Empty and Loading State */
+.sales-executive-beat-plan-warning {
+  padding: 12px 16px;
+  border: 1px solid #facc15;
+  border-radius: 8px;
+  background: #fefce8;
+  color: #854d0e;
+}
+
 .sales-executive-beat-plan-empty {
   display: flex;
   flex-direction: column;
@@ -306,7 +314,7 @@
 .sales-executive-beat-plan-modal-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: 1300;
   display: flex;
   align-items: center;
   justify-content: center;

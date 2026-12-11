@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Search, RefreshCw, Eye, XCircle, Send, ChevronDown } from "lucide-react";
 import "../../css/salesExecutive/SalesExecutiveOrderHistory.css";
+import { API_BASE_URL as DEFAULT_API_BASE_URL } from "../../config/api";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || "";
+const API_BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL;
 
 const ORDER_STATUSES = [
     "Draft",
@@ -73,11 +74,12 @@ export default function SalesExecutiveOrderHistory() {
             const response = await fetch(`${API_BASE_URL}/api/sales-executive/orders`, {
                 ...authConfig(),
             });
-            const data = await response.json().catch(() => ({}));
+            const data = await response.json();
             if (!response.ok) {
                 throw new Error(data.message || data.error || `Unable to load orders (${response.status})`);
             }
-            const list = Array.isArray(data) ? data : data.orders || data.data || [];
+            const list = Array.isArray(data) ? data : data.orders || data.data;
+            if (!Array.isArray(list)) throw new Error("Invalid order history response.");
             setOrders(list);
         } catch (err) {
             setError(err.message || "Something went wrong while loading order history.");
@@ -112,7 +114,10 @@ export default function SalesExecutiveOrderHistory() {
 
     const updateStatus = async (order, status) => {
         const id = order._id;
-        if (!id) return;
+        if (!id) {
+            setNotice({ type: "error", text: "This order has no valid ID. Refresh and try again." });
+            return;
+        }
         const confirmation =
             status === "Cancelled"
                 ? "Are you sure you want to cancel this submitted order?"
@@ -134,10 +139,13 @@ export default function SalesExecutiveOrderHistory() {
                     body: JSON.stringify({ status }),
                 }
             );
-            const data = await response.json().catch(() => ({}));
+            const data = await response.json();
             if (!response.ok) {
                 throw new Error(data.message || data.error || "Unable to update order status.");
             }
+            setOrders((current) => current.map((item) =>
+                item._id === id ? { ...item, status } : item
+            ));
             setNotice({ type: "success", text: data.message || `Order ${status.toLowerCase()} successfully.` });
             await loadOrders(true);
             setSelectedOrder((current) =>
@@ -165,7 +173,7 @@ export default function SalesExecutiveOrderHistory() {
                     type="button"
                     className="seh-refresh-btn"
                     onClick={() => loadOrders(true)}
-                    disabled={refreshing || loading}
+                    disabled={refreshing || loading || !!busyOrderId}
                 >
                     <RefreshCw size={16} className={refreshing ? "seh-spin" : ""} />
                     <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
@@ -227,7 +235,7 @@ export default function SalesExecutiveOrderHistory() {
                 </div>
 
                 {error && (
-                    <div className="seh-error">
+                    <div className="seh-error" role="alert">
                         <p>{error}</p>
                         <button type="button" onClick={() => loadOrders()}>Try again</button>
                     </div>
@@ -279,7 +287,7 @@ export default function SalesExecutiveOrderHistory() {
                                                         <button
                                                             type="button"
                                                             className="seh-action-btn seh-submit-btn"
-                                                            disabled={busyOrderId === order._id}
+                                                            disabled={!!busyOrderId || refreshing}
                                                             onClick={() => updateStatus(order, "Submitted")}
                                                         >
                                                             <Send size={14} /> Submit
@@ -289,7 +297,7 @@ export default function SalesExecutiveOrderHistory() {
                                                         <button
                                                             type="button"
                                                             className="seh-action-btn seh-cancel-btn"
-                                                            disabled={busyOrderId === order._id}
+                                                            disabled={!!busyOrderId || refreshing}
                                                             onClick={() => updateStatus(order, "Cancelled")}
                                                         >
                                                             <XCircle size={14} /> Cancel
@@ -323,9 +331,14 @@ export default function SalesExecutiveOrderHistory() {
                         </div>
                         <div className="seh-modal-meta">
                             <div><span>Dealer</span><strong>{getDealerName(selectedOrder)}</strong></div>
+                            <div><span>Lead</span><strong>{selectedOrder.lead?.customerName || "—"}</strong></div>
                             <div><span>Date</span><strong>{formatDate(selectedOrder.createdAt)}</strong></div>
                             <div><span>Status</span><strong><span className={statusClass(selectedOrder.status)}>{selectedOrder.status}</span></strong></div>
                             <div><span>Total</span><strong>{formatCurrency(selectedOrder.totalAmount)}</strong></div>
+                        </div>
+                        <div className="seh-modal-meta">
+                            <div><span>Subtotal</span><strong>{selectedOrder.subtotal == null ? "—" : formatCurrency(selectedOrder.subtotal)}</strong></div>
+                            <div><span>Discount</span><strong>{selectedOrder.totalDiscount == null ? "—" : formatCurrency(selectedOrder.totalDiscount)}</strong></div>
                         </div>
                         <h3 className="seh-items-title">Products</h3>
                         <div className="seh-detail-items">
@@ -344,6 +357,14 @@ export default function SalesExecutiveOrderHistory() {
                         </div>
                         {selectedOrder.remarks && (
                             <div className="seh-remarks"><span>Remarks</span><p>{selectedOrder.remarks}</p></div>
+                        )}
+                        {selectedOrder.trackingHistory?.length > 0 && (
+                            <div className="seh-remarks">
+                                <span>Order tracking</span>
+                                {selectedOrder.trackingHistory.map((entry, index) => (
+                                    <p key={`${entry.status}-${index}`}>{entry.status} — {formatDate(entry.date)}</p>
+                                ))}
+                            </div>
                         )}
                         <div className="seh-modal-footer">
                             <button type="button" className="seh-close-btn" onClick={() => setSelectedOrder(null)}>Close</button>

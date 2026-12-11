@@ -88,6 +88,32 @@
   color: var(--ad-primary-dark);
 }
 
+.ad-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #fff;
+  border: 1px solid var(--ad-border);
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.ad-product-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ad-product-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ad-border);
+  overflow-wrap: anywhere;
+}
+
 /* ==========================================
    SECTIONS
 ========================================== */

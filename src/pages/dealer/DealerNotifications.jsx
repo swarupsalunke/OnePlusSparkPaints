@@ -1,15 +1,19 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
+import { useLocation, useNavigate } from "react-router-dom";
 import { API_BASE_URL } from "../../config/api.js";
 import "../../css/dealer/DealerNotifications.css";
 
 export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const openedLocationKey = useRef(null);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedNotification, setSelectedNotification] = useState(null);
   const [error, setError] = useState("");
 
-  const fetchNotifications = useCallback(async () => {
+  const fetchNotifications = useCallback(async (notifyBell = false) => {
     try {
       setLoading(true);
       setError("");
@@ -39,6 +43,7 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
               notification.userType === "ALL_USERS")
         )
       );
+      if (notifyBell) window.dispatchEvent(new Event("notifications:updated"));
     } catch (error) {
       console.error("Notification fetch error:", error);
       setError(
@@ -55,10 +60,26 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
     fetchNotifications();
   }, [fetchNotifications]);
 
+  useEffect(() => {
+    const notificationId = location.state?.notificationId;
+    if (!notificationId || loading || error || openedLocationKey.current === location.key) return;
+    const notification = notifications.find((item) => item._id === notificationId);
+    if (notification) {
+      openedLocationKey.current = location.key;
+      setSelectedNotification(notification);
+    }
+    navigate(`${location.pathname}${location.search}${location.hash}`, {
+      replace: true,
+      state: null,
+    });
+  }, [location, loading, error, navigate, notifications]);
+
   const formatDate = (date) => {
     if (!date) return "-";
 
-    return new Date(date).toLocaleString("en-IN", {
+    const parsedDate = new Date(date);
+    if (Number.isNaN(parsedDate.getTime())) return "-";
+    return parsedDate.toLocaleString("en-IN", {
       day: "2-digit",
       month: "short",
       year: "numeric",
@@ -87,7 +108,7 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
         <button
           type="button"
           className="notification-refresh-btn"
-          onClick={fetchNotifications}
+          onClick={() => fetchNotifications(true)}
           disabled={loading}
         >
           Refresh
@@ -104,9 +125,11 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
             <p>Your latest notifications</p>
           </div>
 
-          <span className="notification-count">
-            {notifications.length} Notifications
-          </span>
+          {!loading && !error && (
+            <span className="notification-count">
+              {notifications.length} Notifications
+            </span>
+          )}
         </div>
 
         {loading ? (
@@ -186,18 +209,19 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
       {selectedNotification && (
         <div className="notification-modal-overlay">
 
-          <div className="notification-modal">
+          <div className="notification-modal" role="dialog" aria-modal="true" aria-labelledby="notification-details-title">
 
             <div className="notification-modal-header">
 
               <div>
-                <h2>Notification Details</h2>
+                <h2 id="notification-details-title">Notification Details</h2>
                 <p>Notification information</p>
               </div>
 
               <button
                 type="button"
                 className="notification-modal-close"
+                aria-label="Close notification details"
                 onClick={() =>
                   setSelectedNotification(null)
                 }

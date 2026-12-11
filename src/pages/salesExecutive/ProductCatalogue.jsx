@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     Search,
     Package,
@@ -18,67 +18,59 @@ import {
     ImageOff,
 } from "lucide-react";
 import "../../css/salesExecutive/ProductCatalogue.css";
-
-const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com";
+import { API_BASE_URL } from "../../config/api";
+import { getSellingPrice } from "../../utils/productPricing";
+import { getMediaUrl } from "../../utils/mediaUrl";
 
 const getToken = () =>
     localStorage.getItem("token") ||
     localStorage.getItem("authToken") ||
+    localStorage.getItem("accessToken") ||
     "";
 
 const formatPrice = (price) =>
-    Number(price || 0).toLocaleString("en-IN", {
+    price == null ? "Price unavailable" : Number(price).toLocaleString("en-IN", {
         style: "currency",
         currency: "INR",
         maximumFractionDigits: 2,
     });
 
-const getImageUrl = (image) => {
-    if (!image) return "";
-    if (image.startsWith("http://") || image.startsWith("https://")) {
-        return image;
-    }
-    return `${API_BASE_URL}${image.startsWith("/") ? "" : "/"}${image}`;
-};
+const requestHeaders = () => ({
+    Authorization: `Bearer ${getToken()}`,
+});
 
 export default function ProductCatalogue() {
     const [products, setProducts] = useState([]);
     const [dealers, setDealers] = useState([]);
+    const [leads, setLeads] = useState([]);
     const [search, setSearch] = useState("");
+    const [searchQuery, setSearchQuery] = useState("");
     const [category, setCategory] = useState("");
     const [subCategory, setSubCategory] = useState("");
     const [group, setGroup] = useState("");
     const [brand, setBrand] = useState("");
     const [loading, setLoading] = useState(true);
     const [loadingDealers, setLoadingDealers] = useState(false);
+    const [loadingLeads, setLoadingLeads] = useState(false);
     const [error, setError] = useState("");
+    const [productError, setProductError] = useState("");
     const [notice, setNotice] = useState("");
     const [selectedProduct, setSelectedProduct] = useState(null);
     const [orderProduct, setOrderProduct] = useState(null);
     const [dealerId, setDealerId] = useState("");
+    const [leadId, setLeadId] = useState("");
     const [quantity, setQuantity] = useState(1);
     const [remarks, setRemarks] = useState("");
     const [orderStatus, setOrderStatus] = useState("Submitted");
     const [submitting, setSubmitting] = useState(false);
 
-    const requestHeaders = () => ({
-        Authorization: `Bearer ${getToken()}`,
-    });
-
-    async function fetchProducts() {
+    const fetchProducts = useCallback(async () => {
         setLoading(true);
-        setError("");
+        setProductError("");
 
         try {
-            const params = new URLSearchParams();
-
-            if (search.trim()) params.set("search", search.trim());
-            if (category) params.set("category", category);
-            if (group) params.set("group", group);
-            if (brand) params.set("brand", brand);
-
             const response = await fetch(
-                `${API_BASE_URL}/api/sales-executive/orders/products?${params}`,
+                `${API_BASE_URL}/api/sales-executive/orders/products`,
                 { headers: requestHeaders() }
             );
 
@@ -88,20 +80,20 @@ export default function ProductCatalogue() {
                 throw new Error(data.message || "Unable to fetch products.");
             }
 
-            setProducts(data.products || []);
+            if (!Array.isArray(data.products)) throw new Error("Invalid product catalogue response.");
+            setProducts(data.products);
         } catch (err) {
-            setProducts([]);
-            setError(err.message || "Unable to fetch products.");
+            setProductError(err.message || "Unable to fetch products.");
         } finally {
             setLoading(false);
         }
-    }
+    }, []);
 
     async function fetchDealers() {
         setLoadingDealers(true);
 
         try {
-            const response = await fetch(`${API_BASE_URL}/api/users`, {
+            const response = await fetch(`${API_BASE_URL}/api/sales-executive/orders/dealers`, {
                 headers: requestHeaders(),
             });
 
@@ -110,21 +102,12 @@ export default function ProductCatalogue() {
             if (!response.ok) {
                 throw new Error(
                     data.message ||
-                    "Unable to load dealers. Check access to the users API."
+                    "Unable to load dealers."
                 );
             }
 
-            const users = data.users || [];
-
-            const activeDealers = users.filter(
-                (user) =>
-                    user.role === "DEALER" &&
-                    user.status === "ACTIVE" &&
-                    !user.isRegistrationRequest &&
-                    user._id
-            );
-
-            setDealers(activeDealers);
+            if (!Array.isArray(data.dealers)) throw new Error("Invalid dealer list response.");
+            setDealers(data.dealers);
         } catch (err) {
             setError(err.message || "Unable to load dealers.");
             setDealers([]);
@@ -133,13 +116,27 @@ export default function ProductCatalogue() {
         }
     }
 
-    useEffect(() => {
-        fetchProducts();
-    }, [category, group, brand]);
+    async function fetchLeads() {
+        setLoadingLeads(true);
+        try {
+            const response = await fetch(`${API_BASE_URL}/api/sales-executive/leads`, {
+                headers: requestHeaders(),
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || "Unable to load leads.");
+            if (!Array.isArray(data.leads)) throw new Error("Invalid lead list response.");
+            setLeads(data.leads);
+        } catch (err) {
+            setLeads([]);
+            setError(err.message || "Unable to load leads.");
+        } finally {
+            setLoadingLeads(false);
+        }
+    }
 
     useEffect(() => {
-        fetchDealers();
-    }, []);
+        fetchProducts();
+    }, [fetchProducts]);
 
     const categories = useMemo(
         () => [...new Set(products.map((p) => p.category).filter(Boolean))].sort(),
@@ -171,15 +168,21 @@ export default function ProductCatalogue() {
 
     const filteredProducts = useMemo(
         () =>
-            products.filter(
-                (product) =>
-                    (!subCategory || product.subCategory === subCategory)
-            ),
-        [products, subCategory]
+            products.filter((product) => {
+                const term = searchQuery.trim().toLowerCase();
+                return (!category || product.category === category) &&
+                    (!subCategory || product.subCategory === subCategory) &&
+                    (!group || product.group === group) &&
+                    (!brand || product.brand === brand) &&
+                    (!term || [product.productName, product.sku, product.barcode, product.brand]
+                        .some((value) => String(value || "").toLowerCase().includes(term)));
+            }),
+        [products, searchQuery, category, subCategory, group, brand]
     );
 
     function resetFilters() {
         setSearch("");
+        setSearchQuery("");
         setCategory("");
         setSubCategory("");
         setGroup("");
@@ -190,15 +193,19 @@ export default function ProductCatalogue() {
         setOrderProduct(product);
         setSelectedProduct(null);
         setDealerId("");
+        setLeadId("");
         setQuantity(1);
         setRemarks("");
         setOrderStatus("Submitted");
         setError("");
         setNotice("");
+        fetchDealers();
+        fetchLeads();
     }
 
     async function submitOrder(event) {
         event.preventDefault();
+        if (submitting) return;
         setError("");
         setNotice("");
 
@@ -209,6 +216,14 @@ export default function ProductCatalogue() {
 
         if (!dealerId) {
             setError("Please select a dealer.");
+            return;
+        }
+        if (!leadId) {
+            setError("Please select a lead.");
+            return;
+        }
+        if (getSellingPrice(orderProduct) == null) {
+            setError("Product price is unavailable.");
             return;
         }
 
@@ -240,12 +255,14 @@ export default function ProductCatalogue() {
                     },
                     body: JSON.stringify({
                         dealer: dealerId,
+                        lead: leadId,
                         items: [
                             {
                                 product: orderProduct._id,
                                 quantity: requestedQuantity,
                                 unit: orderProduct.packingSize || "Unit",
                                 discount: 0,
+                                expectedUnitPrice: getSellingPrice(orderProduct),
                             },
                         ],
                         remarks: remarks.trim(),
@@ -273,13 +290,15 @@ export default function ProductCatalogue() {
     }
 
     async function shareProduct(product) {
+        setError("");
+        setNotice("");
         const text = [
             product.productName,
             `SKU: ${product.sku || "—"}`,
             `Brand: ${product.brand || "—"}`,
             `Packing: ${product.packingSize || "—"}`,
             `MRP: ${formatPrice(product.mrp)}`,
-            `Price: ${formatPrice(product.discountPrice)}`,
+            `Price: ${formatPrice(getSellingPrice(product))}`,
             `Availability: ${product.status === "ACTIVE" && Number(product.stockQuantity) > 0
                 ? "In stock"
                 : "Currently unavailable"
@@ -319,7 +338,7 @@ export default function ProductCatalogue() {
                 </div>
             </header>
 
-            {error && (
+            {error && !orderProduct && (
                 <div className="pc-alert pc-alert-error" role="alert">
                     <AlertCircle size={19} />
                     <span>{error}</span>
@@ -348,10 +367,10 @@ export default function ProductCatalogue() {
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         onKeyDown={(event) => {
-                            if (event.key === "Enter") fetchProducts();
+                            if (event.key === "Enter") setSearchQuery(search);
                         }}
                     />
-                    <button type="button" onClick={fetchProducts}>Search</button>
+                    <button type="button" onClick={() => setSearchQuery(search)}>Search</button>
                 </div>
 
                 <div className="pc-filters">
@@ -414,6 +433,12 @@ export default function ProductCatalogue() {
                     <LoaderCircle className="pc-spinner" size={32} />
                     <p>Loading product catalogue...</p>
                 </div>
+            ) : productError ? (
+                <div className="pc-state" role="alert">
+                    <AlertCircle size={32} />
+                    <p>{productError}</p>
+                    <button type="button" onClick={fetchProducts}>Try Again</button>
+                </div>
             ) : filteredProducts.length === 0 ? (
                 <div className="pc-state pc-empty">
                     <Package size={42} />
@@ -433,7 +458,7 @@ export default function ProductCatalogue() {
                                 <div className="pc-product-image">
                                     {product.image ? (
                                         <img
-                                            src={getImageUrl(product.image)}
+                                            src={getMediaUrl(product.image)}
                                             alt={product.productName}
                                             loading="lazy"
                                             onError={(event) => {
@@ -470,8 +495,8 @@ export default function ProductCatalogue() {
                                     </div>
 
                                     <div className="pc-price-row">
-                                        <strong>{formatPrice(product.discountPrice)}</strong>
-                                        {Number(product.mrp) > Number(product.discountPrice) && (
+                                        <strong>{formatPrice(getSellingPrice(product))}</strong>
+                                        {Number(product.discountPrice) > 0 && Number(product.mrp) > Number(product.discountPrice) && (
                                             <del>{formatPrice(product.mrp)}</del>
                                         )}
                                     </div>
@@ -505,7 +530,7 @@ export default function ProductCatalogue() {
                                         type="button"
                                         className="pc-add-order-btn"
                                         onClick={() => startOrder(product)}
-                                        disabled={!inStock}
+                                        disabled={!inStock || getSellingPrice(product) == null}
                                     >
                                         <ShoppingCart size={18} />
                                         Add to Order
@@ -540,7 +565,7 @@ export default function ProductCatalogue() {
                             <div className="pc-detail-image">
                                 {selectedProduct.image ? (
                                     <img
-                                        src={getImageUrl(selectedProduct.image)}
+                                        src={getMediaUrl(selectedProduct.image)}
                                         alt={selectedProduct.productName}
                                     />
                                 ) : (
@@ -558,8 +583,8 @@ export default function ProductCatalogue() {
                                     ["Group", selectedProduct.group],
                                     ["Packing Size", selectedProduct.packingSize],
                                     ["MRP", formatPrice(selectedProduct.mrp)],
-                                    ["Selling Price", formatPrice(selectedProduct.discountPrice)],
-                                    ["Availability", Number(selectedProduct.stockQuantity) > 0 ? "In Stock" : "Out of Stock"],
+                                    ["Selling Price", formatPrice(getSellingPrice(selectedProduct))],
+                                    ["Availability", selectedProduct.status === "ACTIVE" && Number(selectedProduct.stockQuantity) > 0 ? "In Stock" : "Out of Stock"],
                                     ["Available Quantity", selectedProduct.stockQuantity],
                                 ].map(([label, value]) => (
                                     <div className="pc-detail-row" key={label}>
@@ -570,6 +595,8 @@ export default function ProductCatalogue() {
                             </div>
                         </div>
 
+                        {error && <div className="pc-alert pc-alert-error" role="alert">{error}</div>}
+                        {notice && <div className="pc-alert pc-alert-success" role="status">{notice}</div>}
                         <div className="pc-modal-footer">
                             <button
                                 type="button"
@@ -583,7 +610,8 @@ export default function ProductCatalogue() {
                                 className="pc-add-order-btn"
                                 disabled={
                                     selectedProduct.status !== "ACTIVE" ||
-                                    Number(selectedProduct.stockQuantity) <= 0
+                                    Number(selectedProduct.stockQuantity) <= 0 ||
+                                    getSellingPrice(selectedProduct) == null
                                 }
                                 onClick={() => startOrder(selectedProduct)}
                             >
@@ -621,19 +649,41 @@ export default function ProductCatalogue() {
 
                         <div className="pc-order-product">
                             {orderProduct.image ? (
-                                <img src={getImageUrl(orderProduct.image)} alt={orderProduct.productName} />
+                                <img src={getMediaUrl(orderProduct.image)} alt={orderProduct.productName} />
                             ) : (
                                 <div className="pc-order-image-placeholder"><Package size={27} /></div>
                             )}
                             <div>
                                 <h3>{orderProduct.productName}</h3>
                                 <p>SKU: {orderProduct.sku || "—"} · {orderProduct.packingSize || "Unit"}</p>
-                                <strong>{formatPrice(orderProduct.discountPrice)} / unit</strong>
+                                <strong>{formatPrice(getSellingPrice(orderProduct))} / unit</strong>
                                 <span>Stock: {orderProduct.stockQuantity}</span>
                             </div>
                         </div>
 
                         <form onSubmit={submitOrder}>
+                            {error && <div className="pc-alert pc-alert-error" role="alert">{error}</div>}
+                            <label className="pc-form-label" htmlFor="pc-lead">
+                                Select Lead <span>*</span>
+                            </label>
+                            <select
+                                id="pc-lead"
+                                className="pc-form-control"
+                                value={leadId}
+                                onChange={(event) => setLeadId(event.target.value)}
+                                required
+                                disabled={loadingLeads || submitting}
+                            >
+                                <option value="">{loadingLeads ? "Loading leads..." : "Select a lead"}</option>
+                                {leads.map((lead) => (
+                                    <option key={lead._id} value={lead._id}>
+                                        {lead.customerName} - {lead.businessType}
+                                    </option>
+                                ))}
+                            </select>
+                            {!loadingLeads && leads.length === 0 && (
+                                <p className="pc-field-help">No leads available. <button type="button" onClick={fetchLeads} disabled={submitting}>Retry</button></p>
+                            )}
                             <label className="pc-form-label" htmlFor="pc-dealer">
                                 Select Dealer <span>*</span>
                             </label>
@@ -657,7 +707,7 @@ export default function ProductCatalogue() {
 
                             {!loadingDealers && dealers.length === 0 && (
                                 <p className="pc-field-help">
-                                    No active Dealer accounts found. Check the users API response and permissions.
+                                    No active dealers available. <button type="button" onClick={fetchDealers} disabled={submitting}>Retry</button>
                                 </p>
                             )}
 
@@ -737,7 +787,7 @@ export default function ProductCatalogue() {
                                 <strong>
                                     <IndianRupee size={17} />
                                     {(
-                                        Number(orderProduct.discountPrice || 0) *
+                                        getSellingPrice(orderProduct) *
                                         Math.max(0, Number(quantity) || 0)
                                     ).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                                 </strong>
@@ -759,7 +809,7 @@ export default function ProductCatalogue() {
                                 <button
                                     type="submit"
                                     className="pc-add-order-btn"
-                                    disabled={submitting || loadingDealers || dealers.length === 0}
+                                    disabled={submitting || loadingDealers || loadingLeads || dealers.length === 0 || leads.length === 0}
                                 >
                                     {submitting ? (
                                         <>

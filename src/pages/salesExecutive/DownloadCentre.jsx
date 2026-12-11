@@ -13,9 +13,8 @@ import {
     File,
 } from "lucide-react";
 import "../../css/salesExecutive/DownloadCentre.css";
-
-const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com";
-
+import { API_BASE_URL } from "../../config/api";
+import { fetchDocumentBlob, getDownloadErrorMessage, saveBlob } from "../../utils/documentDownloads";
 
 const CATEGORIES = [
     { value: "ALL", label: "All Documents", icon: FolderOpen },
@@ -23,6 +22,8 @@ const CATEGORIES = [
     { value: "COLOUR_PALETTE", label: "Colour Palette", icon: Palette },
     { value: "PRODUCT_CATALOGUE", label: "Product Catalogue", icon: FileText },
     { value: "PRICE_LIST", label: "Price List", icon: Tag },
+    { value: "WARRANTY", label: "Warranty", icon: FileText },
+    { value: "APPLICATION_GUIDE", label: "Application Guide", icon: BookOpen },
     {
         value: "TECHNICAL_DATA_SHEET",
         label: "Technical Data Sheets",
@@ -50,6 +51,7 @@ const getCategoryLabel = (document) => {
 
 const formatFileSize = (bytes = 0) => {
     if (!bytes) return "Size unavailable";
+    if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 };
@@ -71,22 +73,30 @@ const DownloadCentre = () => {
     const [loading, setLoading] = useState(true);
     const [downloadingId, setDownloadingId] = useState(null);
     const [error, setError] = useState("");
+    const [loadError, setLoadError] = useState("");
 
     const fetchDocuments = async () => {
         try {
             setLoading(true);
             setError("");
+            setLoadError("");
+            const token = localStorage.getItem("token") || localStorage.getItem("authToken") || localStorage.getItem("accessToken");
+            if (!token) throw new Error("Please log in again.");
 
             const response = await axios.get(
                 `${API_BASE_URL}/api/documents/sales-executive`,
-                { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }
+                { headers: { Authorization: `Bearer ${token}` } }
             );
 
-            setDocuments(response.data.documents || []);
+            if (!response.data?.success || !Array.isArray(response.data.documents)) {
+                throw new Error(response.data?.message || "Invalid documents response.");
+            }
+            setDocuments(response.data.documents);
         } catch (err) {
             console.error("Fetch documents error:", err);
-            setError(
+            setLoadError(
                 err.response?.data?.message ||
+                err.message ||
                 "Unable to load documents. Please try again."
             );
         } finally {
@@ -117,35 +127,15 @@ const DownloadCentre = () => {
     }, [documents, searchTerm, selectedCategory]);
 
     const handleDownload = async (document) => {
+        if (downloadingId) return;
         try {
             setDownloadingId(document._id);
-
-            const response = await axios.get(
-                `${API_BASE_URL}/api/documents/${document._id}/download`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${localStorage.getItem("token")}`,
-                    },
-                    responseType: "blob",
-                }
-            );
-
-            const blobUrl = window.URL.createObjectURL(
-                new Blob([response.data])
-            );
-
-            const link = window.document.createElement("a");
-            link.href = blobUrl;
-            link.download = document.fileName || `${document.documentName}.pdf`;
-            window.document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.URL.revokeObjectURL(blobUrl);
+            setError("");
+            const blob = await fetchDocumentBlob(document._id, API_BASE_URL);
+            saveBlob(blob, document.fileName || document.documentName);
         } catch (err) {
             console.error("Download document error:", err);
-            setError(
-                "Download failed. Please check your access or try again."
-            );
+            setError(await getDownloadErrorMessage(err, "Download failed. Please try again."));
         } finally {
             setDownloadingId(null);
         }
@@ -185,7 +175,7 @@ const DownloadCentre = () => {
                 </div>
                 <div>
                     <span>Available Documents</span>
-                    <strong>{documents.length}</strong>
+                    <strong>{loading ? "..." : loadError ? "—" : documents.length}</strong>
                 </div>
             </div>
 
@@ -247,6 +237,11 @@ const DownloadCentre = () => {
                     <div className="dc-loader" />
                     <p>Loading documents...</p>
                 </div>
+            ) : loadError ? (
+                <div className="dc-state-card" role="alert">
+                    <p>{loadError}</p>
+                    <button type="button" className="dc-refresh-btn" onClick={fetchDocuments}>Try Again</button>
+                </div>
             ) : filteredDocuments.length === 0 ? (
                 <div className="dc-state-card">
                     <div className="dc-empty-icon">
@@ -296,7 +291,7 @@ const DownloadCentre = () => {
                                     type="button"
                                     className="dc-download-btn"
                                     onClick={() => handleDownload(document)}
-                                    disabled={downloadingId === document._id}
+                                    disabled={Boolean(downloadingId)}
                                 >
                                     <Download size={17} />
                                     {downloadingId === document._id
@@ -309,7 +304,7 @@ const DownloadCentre = () => {
                 </div>
             )}
 
-            {!loading && filteredDocuments.length > 0 && (
+            {!loading && !loadError && filteredDocuments.length > 0 && (
                 <div className="dc-results-footer">
                     Showing {filteredDocuments.length} of {documents.length} documents
                 </div>

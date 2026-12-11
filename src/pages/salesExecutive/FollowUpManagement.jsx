@@ -19,7 +19,15 @@ import {
 } from "lucide-react";
 
 import "../../css/salesExecutive/FollowUpManagement.css";
-const API_URL = `${import.meta.env.VITE_API_BASE_URL || "https://oneplussparkpaintsserver.onrender.com"}/api/sales-executive/follow-ups`;
+import { API_BASE_URL } from "../../config/api";
+import { getFollowUpDueDate, localDateKey } from "../../utils/followUpDates";
+const API_URL = `${API_BASE_URL.replace(/\/+$/, "")}/api/sales-executive/follow-ups`;
+
+const getAuthHeaders = () => {
+    const token = localStorage.getItem("token") || localStorage.getItem("authToken") || localStorage.getItem("accessToken");
+    if (!token) throw new Error("Please log in again.");
+    return { Authorization: `Bearer ${token}` };
+};
 
 const initialForm = {
     customerType: "Dealer",
@@ -47,13 +55,20 @@ const FollowUpManagement = () => {
 
     const [loading, setLoading] = useState(true);
     const [apiError, setApiError] = useState("");
+    const [loadError, setLoadError] = useState("");
+    const [actionMessage, setActionMessage] = useState("");
     const [saving, setSaving] = useState(false);
+    const [busyId, setBusyId] = useState(null);
+    const [today, setToday] = useState(() => localDateKey(new Date()));
 
-    const today = new Date().toLocaleDateString("en-CA");
+    useEffect(() => {
+        const timer = window.setInterval(() => setToday(localDateKey(new Date())), 60000);
+        return () => window.clearInterval(timer);
+    }, []);
 
     const stats = useMemo(() => {
         const todayItems = followUps.filter(
-            (item) => item.followUpDate === today
+            (item) => getFollowUpDueDate(item) === today
         );
 
         return [
@@ -64,8 +79,8 @@ const FollowUpManagement = () => {
                 color: "orange",
             },
             {
-                label: "Pending",
-                value: followUps.filter((item) => item.status === "Pending").length,
+                label: "Open",
+                value: followUps.filter((item) => item.status !== "Completed").length,
                 icon: Clock,
                 color: "blue",
             },
@@ -79,7 +94,7 @@ const FollowUpManagement = () => {
                 label: "Overdue",
                 value: followUps.filter(
                     (item) =>
-                        item.followUpDate < today && item.status !== "Completed"
+                        getFollowUpDueDate(item) < today && item.status !== "Completed"
                 ).length,
                 icon: CalendarClock,
                 color: "red",
@@ -94,9 +109,9 @@ const FollowUpManagement = () => {
             .filter((item) => {
                 const matchesSearch =
                     !query ||
-                    item.customerName.toLowerCase().includes(query) ||
-                    item.phone.includes(query) ||
-                    item.reason.toLowerCase().includes(query);
+                    String(item.customerName || "").toLowerCase().includes(query) ||
+                    String(item.phone || "").toLowerCase().includes(query) ||
+                    String(item.reason || "").toLowerCase().includes(query);
 
                 const matchesStatus =
                     statusFilter === "All" || item.status === statusFilter;
@@ -105,15 +120,15 @@ const FollowUpManagement = () => {
                     typeFilter === "All" || item.customerType === typeFilter;
 
                 const isOverdue =
-                    item.followUpDate < today && item.status !== "Completed";
+                    getFollowUpDueDate(item) < today && item.status !== "Completed";
 
                 const matchesDate =
                     dateFilter === "All" ||
                     (dateFilter === "Today" &&
-                        item.followUpDate === today &&
+                        getFollowUpDueDate(item) === today &&
                         item.status !== "Completed") ||
                     (dateFilter === "Upcoming" &&
-                        item.followUpDate > today &&
+                        getFollowUpDueDate(item) > today &&
                         item.status !== "Completed") ||
                     (dateFilter === "Overdue" && isOverdue);
 
@@ -127,7 +142,8 @@ const FollowUpManagement = () => {
             .sort((a, b) => {
                 if (a.status === "Completed" && b.status !== "Completed") return 1;
                 if (b.status === "Completed" && a.status !== "Completed") return -1;
-                return a.followUpDate.localeCompare(b.followUpDate);
+                return String(getFollowUpDueDate(a) || "").localeCompare(String(getFollowUpDueDate(b) || "")) ||
+                    String(a.followUpTime || "").localeCompare(String(b.followUpTime || ""));
             });
     }, [
         followUps,
@@ -139,6 +155,7 @@ const FollowUpManagement = () => {
     ]);
 
     const openCreateForm = () => {
+        setActionMessage("");
         setEditingId(null);
         setFormData(initialForm);
         setFormError("");
@@ -150,11 +167,11 @@ const FollowUpManagement = () => {
         setFormData({
             customerType: item.customerType,
             customerName: item.customerName,
-            phone: item.phone,
+            phone: item.phone || "",
             reason: item.reason,
             followUpDate: item.followUpDate,
             followUpTime: item.followUpTime,
-            notes: item.notes,
+            notes: item.notes || "",
             status: item.status,
             nextFollowUpDate: item.nextFollowUpDate || "",
         });
@@ -162,11 +179,15 @@ const FollowUpManagement = () => {
         setShowForm(true);
     };
 
-    const closeForm = () => {
+    const resetForm = () => {
         setShowForm(false);
         setEditingId(null);
         setFormData(initialForm);
         setFormError("");
+    };
+
+    const closeForm = () => {
+        if (!saving) resetForm();
     };
 
     const handleInputChange = (event) => {
@@ -176,6 +197,7 @@ const FollowUpManagement = () => {
 
     const handleSubmit = async (event) => {
         event.preventDefault();
+        if (saving || busyId) return;
         setFormError("");
 
         if (!formData.customerName.trim()) {
@@ -208,7 +230,7 @@ const FollowUpManagement = () => {
                 editingId ? `${API_URL}/${editingId}` : API_URL,
                 {
                     method: editingId ? "PUT" : "POST",
-                    headers: { "Content-Type": "application/json" },
+                    headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
                     body: JSON.stringify({
                         ...formData,
                         customerName: formData.customerName.trim(),
@@ -218,12 +240,17 @@ const FollowUpManagement = () => {
 
             const data = await response.json();
 
-            if (!response.ok) {
+            if (!response.ok || !data.success) {
                 throw new Error(data.message || "Failed to save follow-up");
             }
 
-            await fetchFollowUps();
-            closeForm();
+            if (!data.followUp?._id) throw new Error("Saved, but the response is invalid. Refresh before retrying.");
+            setFollowUps((previous) => editingId
+                ? previous.map((item) => item._id === editingId ? data.followUp : item)
+                : [...previous, data.followUp]);
+            setApiError("");
+            setActionMessage(editingId ? "Follow-up updated successfully." : "Follow-up created successfully.");
+            resetForm();
         } catch (error) {
             setFormError(error.message || "Unable to save follow-up");
         } finally {
@@ -232,55 +259,68 @@ const FollowUpManagement = () => {
     };
 
     const updateStatus = async (item, status) => {
+        if (busyId || saving) return;
         try {
-            const response = await fetch(`${API_URL}/${item._id}`, {
+            setBusyId(item._id);
+            setApiError("");
+            setActionMessage("");
+            const response = await fetch(`${API_URL}/${item._id}/status`, {
                 method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    status,
-                    nextFollowUpDate: status === "Rescheduled" ? item.nextFollowUpDate : "",
-                }),
+                headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+                body: JSON.stringify({ status }),
             });
 
             const data = await response.json();
 
-            if (!response.ok) {
+            if (!response.ok || !data.success) {
                 throw new Error(data.message || "Failed to update status");
             }
 
-            await fetchFollowUps();
+            if (!data.followUp?._id) throw new Error("Status updated, but the response is invalid. Refresh before retrying.");
+            setFollowUps((previous) => previous.map((entry) => entry._id === item._id ? data.followUp : entry));
+            setActionMessage("Follow-up status updated.");
 
             if (selectedFollowUp?._id === item._id) {
                 setSelectedFollowUp(data.followUp);
             }
         } catch (error) {
             setApiError(error.message || "Unable to update status");
+        } finally {
+            setBusyId(null);
         }
     };
 
     const deleteFollowUp = async (id) => {
+        if (busyId || saving) return;
         if (!window.confirm("Are you sure you want to delete this follow-up?")) {
             return;
         }
 
         try {
+            setBusyId(id);
+            setApiError("");
+            setActionMessage("");
             const response = await fetch(`${API_URL}/${id}`, {
                 method: "DELETE",
+                headers: getAuthHeaders(),
             });
 
             const data = await response.json();
 
-            if (!response.ok) {
+            if (!response.ok || !data.success) {
                 throw new Error(data.message || "Failed to delete follow-up");
             }
 
             setFollowUps((previous) => previous.filter((item) => item._id !== id));
+            setActionMessage("Follow-up deleted.");
 
             if (selectedFollowUp?._id === id) {
                 setSelectedFollowUp(null);
             }
         } catch (error) {
             setApiError(error.message || "Unable to delete follow-up");
+        } finally {
+            setBusyId(null);
         }
     };
 
@@ -310,17 +350,20 @@ const FollowUpManagement = () => {
 
     const fetchFollowUps = async () => {
         try {
-            setApiError("");
-            const response = await fetch(API_URL);
+            setLoading(true);
+            setLoadError("");
+            const response = await fetch(API_URL, { headers: getAuthHeaders() });
             const data = await response.json();
 
-            if (!response.ok) {
+            if (!response.ok || !data.success) {
                 throw new Error(data.message || "Failed to fetch follow-ups");
             }
 
-            setFollowUps(data.followUps || []);
+            if (!Array.isArray(data.followUps)) throw new Error("Invalid follow-up list response.");
+            setFollowUps(data.followUps);
+            setApiError("");
         } catch (error) {
-            setApiError(error.message || "Unable to load follow-ups");
+            setLoadError(error.message || "Unable to load follow-ups");
         } finally {
             setLoading(false);
         }
@@ -330,7 +373,7 @@ const FollowUpManagement = () => {
         fetchFollowUps();
     }, []);
 
-    const getStatusClass = (status) => status.toLowerCase().replace(/\s+/g, "-");
+    const getStatusClass = (status) => String(status || "").toLowerCase().replace(/\s+/g, "-");
 
     return (
         <div className="followup-page">
@@ -342,14 +385,14 @@ const FollowUpManagement = () => {
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    className="followup-primary-btn"
-                    onClick={openCreateForm}
-                >
-                    <Plus size={18} />
-                    Add Follow-up
-                </button>
+                <div className="followup-header-actions">
+                    <button type="button" className="followup-cancel-btn" onClick={fetchFollowUps} disabled={loading || saving || Boolean(busyId)}>
+                        <RotateCcw size={17} /> Refresh
+                    </button>
+                    <button type="button" className="followup-primary-btn" onClick={openCreateForm} disabled={loading || saving || Boolean(busyId)}>
+                        <Plus size={18} /> Add Follow-up
+                    </button>
+                </div>
             </div>
 
             <div className="followup-stats-grid">
@@ -367,7 +410,7 @@ const FollowUpManagement = () => {
                                 </div>
                             </div>
                             <p>{stat.label}</p>
-                            <h2>{stat.value}</h2>
+                            <h2>{loading ? "..." : loadError ? "—" : stat.value}</h2>
                         </article>
                     );
                 })}
@@ -381,7 +424,7 @@ const FollowUpManagement = () => {
                         <p>View and manage your customer follow-up activities.</p>
                     </div>
                     <span className="followup-record-count">
-                        {filteredFollowUps.length} records
+                        {loading || loadError ? "—" : filteredFollowUps.length} records
                     </span>
                 </div>
 
@@ -435,6 +478,7 @@ const FollowUpManagement = () => {
                     </select>
                 </div>
 
+                {actionMessage && <p className="followup-success" role="status">{actionMessage}</p>}
                 {apiError && (
                     <p className="followup-form-error" role="alert">
                         {apiError}
@@ -445,6 +489,14 @@ const FollowUpManagement = () => {
                     <div className="followup-empty-state">
                         <p>Loading follow-ups...</p>
                     </div>
+                ) : loadError ? (
+                    <div className="followup-empty-state" role="alert">
+                        <h3>Unable to load follow-ups</h3>
+                        <p>{loadError}</p>
+                        <button type="button" className="followup-primary-btn" onClick={fetchFollowUps}>
+                            <RotateCcw size={17} /> Retry
+                        </button>
+                    </div>
                 ) : filteredFollowUps.length === 0 ? (
                     <div className="followup-empty-state">
                         <div className="followup-empty-icon">
@@ -452,20 +504,16 @@ const FollowUpManagement = () => {
                         </div>
 
                         <h3>
-                            {apiError
-                                ? "Unable to load follow-ups"
-                                : "No follow-ups found"}
+                            No follow-ups found
                         </h3>
 
                         <p>
-                            {apiError
-                                ? "Check your backend server and API configuration, then refresh the page."
-                                : followUps.length === 0
+                            {followUps.length === 0
                                     ? "Create your first follow-up to start tracking customer interactions."
                                     : "No records match your current search or filters."}
                         </p>
 
-                        {!apiError && followUps.length === 0 && (
+                        {followUps.length === 0 && (
                             <button
                                 type="button"
                                 className="followup-primary-btn"
@@ -476,16 +524,6 @@ const FollowUpManagement = () => {
                             </button>
                         )}
 
-                        {apiError && (
-                            <button
-                                type="button"
-                                className="followup-primary-btn"
-                                onClick={fetchFollowUps}
-                            >
-                                <RotateCcw size={17} />
-                                Retry
-                            </button>
-                        )}
                     </div>
                 ) : (
                     <div className="followup-table-wrapper">
@@ -560,6 +598,7 @@ const FollowUpManagement = () => {
                                                     type="button"
                                                     title="View details"
                                                     aria-label="View follow-up details"
+                                                    disabled={Boolean(busyId) || saving}
                                                     onClick={() => setSelectedFollowUp(item)}
                                                 >
                                                     <MessageSquare size={16} />
@@ -569,6 +608,7 @@ const FollowUpManagement = () => {
                                                     type="button"
                                                     title="Edit follow-up"
                                                     aria-label="Edit follow-up"
+                                                    disabled={Boolean(busyId) || saving}
                                                     onClick={() => openEditForm(item)}
                                                 >
                                                     <Pencil size={16} />
@@ -579,6 +619,7 @@ const FollowUpManagement = () => {
                                                         type="button"
                                                         title="Mark completed"
                                                         aria-label="Mark completed"
+                                                        disabled={Boolean(busyId) || saving}
                                                         onClick={() =>
                                                             updateStatus(item, "Completed")
                                                         }
@@ -592,6 +633,7 @@ const FollowUpManagement = () => {
                                                     className="delete"
                                                     title="Delete follow-up"
                                                     aria-label="Delete follow-up"
+                                                    disabled={Boolean(busyId) || saving}
                                                     onClick={() => deleteFollowUp(item._id)}
                                                 >
                                                     <Trash2 size={16} />
@@ -631,6 +673,7 @@ const FollowUpManagement = () => {
                                 type="button"
                                 className="followup-modal-close"
                                 onClick={closeForm}
+                                disabled={saving}
                                 aria-label="Close form"
                             >
                                 <X size={20} />
@@ -645,6 +688,7 @@ const FollowUpManagement = () => {
                                         name="customerType"
                                         value={formData.customerType}
                                         onChange={handleInputChange}
+                                        disabled={saving}
                                         required
                                     >
                                         <option value="Dealer">Dealer</option>
@@ -659,6 +703,7 @@ const FollowUpManagement = () => {
                                         name="customerName"
                                         value={formData.customerName}
                                         onChange={handleInputChange}
+                                        disabled={saving}
                                         placeholder="Enter customer name"
                                         required
                                     />
@@ -671,6 +716,7 @@ const FollowUpManagement = () => {
                                         name="phone"
                                         value={formData.phone}
                                         onChange={handleInputChange}
+                                        disabled={saving}
                                         placeholder="Enter phone number"
                                         maxLength={15}
                                     />
@@ -682,6 +728,7 @@ const FollowUpManagement = () => {
                                         name="reason"
                                         value={formData.reason}
                                         onChange={handleInputChange}
+                                        disabled={saving}
                                         required
                                     >
                                         <option value="Order">Order</option>
@@ -700,6 +747,7 @@ const FollowUpManagement = () => {
                                         name="followUpDate"
                                         value={formData.followUpDate}
                                         onChange={handleInputChange}
+                                        disabled={saving}
                                         required
                                     />
                                 </label>
@@ -711,6 +759,7 @@ const FollowUpManagement = () => {
                                         name="followUpTime"
                                         value={formData.followUpTime}
                                         onChange={handleInputChange}
+                                        disabled={saving}
                                         required
                                     />
                                 </label>
@@ -721,6 +770,7 @@ const FollowUpManagement = () => {
                                         name="status"
                                         value={formData.status}
                                         onChange={handleInputChange}
+                                        disabled={saving}
                                     >
                                         <option value="Pending">Pending</option>
                                         <option value="Completed">Completed</option>
@@ -736,6 +786,8 @@ const FollowUpManagement = () => {
                                         value={formData.nextFollowUpDate}
                                         onChange={handleInputChange}
                                         min={formData.followUpDate || undefined}
+                                        required={formData.status === "Rescheduled"}
+                                        disabled={saving}
                                     />
                                 </label>
 
@@ -745,6 +797,7 @@ const FollowUpManagement = () => {
                                         name="notes"
                                         value={formData.notes}
                                         onChange={handleInputChange}
+                                        disabled={saving}
                                         placeholder="Enter discussion notes, customer response or next action..."
                                         rows={4}
                                     />
@@ -762,11 +815,12 @@ const FollowUpManagement = () => {
                                     type="button"
                                     className="followup-cancel-btn"
                                     onClick={closeForm}
+                                    disabled={saving}
                                 >
                                     Cancel
                                 </button>
-                                <button type="submit" className="followup-primary-btn">
-                                    {editingId ? "Save Changes" : "Create Follow-up"}
+                                <button type="submit" className="followup-primary-btn" disabled={saving}>
+                                    {saving ? "Saving..." : editingId ? "Save Changes" : "Create Follow-up"}
                                 </button>
                             </div>
                         </form>

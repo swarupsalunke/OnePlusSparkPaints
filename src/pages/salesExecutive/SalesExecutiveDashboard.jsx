@@ -20,8 +20,9 @@ import {
   AlertCircle,
   MapPinCheck,
 } from "lucide-react";
+import { API_BASE_URL as configuredApiBaseUrl } from "../../config/api.js";
 import "../../css/salesExecutive/SalesExecutiveDashboard.css";
-const API_BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+const API_BASE_URL = configuredApiBaseUrl.replace(/\/+$/, "");
 
 const SalesExecutiveDashboard = () => {
 
@@ -35,12 +36,6 @@ const SalesExecutiveDashboard = () => {
       try {
         setLoading(true);
         setError("");
-
-        if (!API_BASE_URL) {
-          throw new Error(
-            "VITE_API_URL missing hai. Frontend .env file check karo."
-          );
-        }
 
         const token =
           localStorage.getItem("token") ||
@@ -144,12 +139,12 @@ const SalesExecutiveDashboard = () => {
       icon: UserPlus,
     },
     {
-      title: "Dealer Registrations",
+      title: "This Month's Dealer Registrations",
       value: dashboardData?.dealerRegistrations ?? "—",
       icon: Store,
     },
     {
-      title: "Painter Registrations",
+      title: "This Month's Painter Registrations",
       value: dashboardData?.painterRegistrations ?? "—",
       icon: Paintbrush,
     },
@@ -166,14 +161,14 @@ const SalesExecutiveDashboard = () => {
   ];
 
   const quickActions = [
-  { title: "Check-In", icon: MapPinCheck, path: "/sales-executive/attendance" },
-  { title: "Add Lead", icon: Plus, path: "/sales-executive/leads" },
-  { title: "Book Order", icon: ClipboardList, path: "/sales-executive/order-booking" },
-  { title: "Register Dealer", icon: Store, path: "/sales-executive/dealer-registration" },
-  { title: "Register Painter", icon: Users, path: "/sales-executive/painter-registration" },
-  { title: "Collection Entry", icon: Receipt, path: "/sales-executive/collection-management" },
-  { title: "Complaint Registration", icon: AlertCircle, path: "/sales-executive/complaint-management" },
-];
+    { title: "Check-In", icon: MapPinCheck, path: "/sales-executive/attendance" },
+    { title: "Add Lead", icon: Plus, path: "/sales-executive/leads" },
+    { title: "Book Order", icon: ClipboardList, path: "/sales-executive/order-booking" },
+    { title: "Register Dealer", icon: Store, path: "/sales-executive/dealer-registration" },
+    { title: "Register Painter", icon: Users, path: "/sales-executive/painter-registration" },
+    { title: "Collection Entry", icon: Receipt, path: "/sales-executive/collection-management" },
+    { title: "Complaint Registration", icon: AlertCircle, path: "/sales-executive/complaint-management" },
+  ];
 
   return (
     <div className="sales-executive-dashboard">
@@ -199,6 +194,10 @@ const SalesExecutiveDashboard = () => {
         >
           {error}
         </p>
+      )}
+
+      {dashboardData?.visitWarning && (
+        <p role="status">{dashboardData.visitWarning}</p>
       )}
 
       <div className="sales-executive-dashboard-widgets">
@@ -237,7 +236,7 @@ const SalesExecutiveDashboard = () => {
                 type="button"
                 className="sales-executive-quick-action"
                 key={action.title}
-                 onClick={() => navigate(action.path)}
+                onClick={() => navigate(action.path)}
               >
                 <Icon size={21} />
                 <span>{action.title}</span>

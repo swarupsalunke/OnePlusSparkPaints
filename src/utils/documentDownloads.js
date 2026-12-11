@@ -2,7 +2,8 @@ import axios from "axios";
 import { API_BASE_URL } from "../config/api";
 
 export const fetchDocumentBlob = async (documentId, baseUrl = API_BASE_URL) => {
-    const token = localStorage.getItem("token");
+    const token = localStorage.getItem("token") || localStorage.getItem("authToken") || localStorage.getItem("accessToken");
+    if (!token) throw new Error("Please log in again.");
     const response = await axios.get(
         `${baseUrl}/api/documents/${encodeURIComponent(documentId)}/download`,
         {

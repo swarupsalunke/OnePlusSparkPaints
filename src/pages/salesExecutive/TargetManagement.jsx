@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { createElement, useEffect, useState } from "react";
 import {
     Target,
     TrendingUp,
@@ -19,12 +19,12 @@ import {
 } from "lucide-react";
 
 import "../../css/salesExecutive/TargetManagement.css";
-
-const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com";
+import { API_BASE_URL } from "../../config/api";
 
 const getToken = () =>
     localStorage.getItem("token") ||
     localStorage.getItem("authToken") ||
+    localStorage.getItem("accessToken") ||
     "";
 
 const formatCurrency = (amount) =>
@@ -55,14 +55,14 @@ const getPeriodDescription = (item) => {
         return `Q${item.quarter} · ${item.year}`;
     }
 
-    return `Financial period · ${item.year}`;
+    return `Calendar year · ${item.year}`;
 };
 
-function MetricCard({ icon: Icon, label, value, description, accent, unavailable }) {
+function MetricCard({ icon, label, value, description, accent, unavailable }) {
     return (
         <article className="tm-metric-card">
             <div className={`tm-metric-icon ${accent || ""}`}>
-                <Icon size={21} />
+                {createElement(icon, { size: 21 })}
             </div>
             <div className="tm-metric-label">{label}</div>
             <div className={`tm-metric-value ${unavailable ? "tm-muted-value" : ""}`}>
@@ -149,6 +149,7 @@ export default function TargetManagement() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState("");
+    const [leaderboardError, setLeaderboardError] = useState("");
     const [lastUpdated, setLastUpdated] = useState(null);
 
     const fetchDashboard = async (isRefresh = false) => {
@@ -159,36 +160,35 @@ export default function TargetManagement() {
         }
 
         setError("");
+        setLeaderboardError("");
 
         try {
+            const token = getToken();
+            if (!token) throw new Error("Please log in again.");
             const headers = {
-                Authorization: `Bearer ${getToken()}`,
+                Authorization: `Bearer ${token}`,
             };
 
-            const [dashboardResponse, leaderboardResponse] = await Promise.all([
-                fetch(`${API_BASE_URL}/api/sales-executive/targets/dashboard`, {
-                    headers,
-                }),
-                fetch(`${API_BASE_URL}/api/sales-executive/targets/leaderboard`, {
-                    headers,
-                }),
+            const load = async (path) => {
+                const response = await fetch(`${API_BASE_URL}/api/sales-executive/targets/${path}`, { headers });
+                const data = await response.json();
+                if (!response.ok || !data.success) throw new Error(data.message || `Failed to load ${path}.`);
+                return data;
+            };
+            const [dashboardResult, leaderboardResult] = await Promise.allSettled([
+                load("dashboard"),
+                load("leaderboard"),
             ]);
 
-            const dashboardData = await dashboardResponse.json();
-            const leaderboardData = await leaderboardResponse.json();
-
-            if (!dashboardResponse.ok || !dashboardData.success) {
-                throw new Error(
-                    dashboardData.message || "Failed to load target dashboard."
-                );
+            if (dashboardResult.status === "rejected") throw dashboardResult.reason;
+            if (!Array.isArray(dashboardResult.value.dashboard)) throw new Error("Invalid target dashboard response.");
+            setDashboard(dashboardResult.value);
+            if (leaderboardResult.status === "rejected" || !Array.isArray(leaderboardResult.value.leaderboard)) {
+                setLeaderboard([]);
+                setLeaderboardError(leaderboardResult.status === "rejected" ? leaderboardResult.reason.message : "Invalid leaderboard response.");
+            } else {
+                setLeaderboard(leaderboardResult.value.leaderboard);
             }
-
-            setDashboard(dashboardData);
-            setLeaderboard(
-                leaderboardResponse.ok && leaderboardData.success
-                    ? leaderboardData.leaderboard || []
-                    : []
-            );
             setLastUpdated(new Date());
         } catch (err) {
             setError(err.message || "Unable to load target management data.");
@@ -204,9 +204,6 @@ export default function TargetManagement() {
 
     const periods = dashboard?.dashboard || [];
     const monthly = periods.find((item) => item.periodType === "MONTHLY");
-    const quarterly = periods.find((item) => item.periodType === "QUARTERLY");
-    const annual = periods.find((item) => item.periodType === "ANNUAL");
-
     const incentivePeriod = monthly;
     const incentiveEligible = Boolean(incentivePeriod?.incentiveEligible);
 
@@ -214,33 +211,30 @@ export default function TargetManagement() {
         {
             label: "Sales Value",
             value: formatCurrency(dashboard?.performanceIndicators?.salesValue),
-            description: "Delivered orders this month",
+            description: "Delivered orders created this month",
             icon: IndianRupee,
             accent: "tm-icon-blue",
         },
         {
             label: "Collections",
-            value: "—",
-            description: "Collection API not connected",
+            value: dashboard?.performanceIndicators?.collections == null ? "—" : formatCurrency(dashboard.performanceIndicators.collections),
+            description: "Verified payments dated this month",
             icon: TrendingUp,
             accent: "tm-icon-green",
-            unavailable: true,
         },
         {
             label: "New Dealers",
-            value: "—",
-            description: "Dealer registration data pending",
+            value: dashboard?.performanceIndicators?.newDealers == null ? "—" : formatNumber(dashboard.performanceIndicators.newDealers),
+            description: "Registrations submitted this month",
             icon: Users,
             accent: "tm-icon-purple",
-            unavailable: true,
         },
         {
             label: "New Painters",
-            value: "—",
-            description: "Painter registration data pending",
+            value: dashboard?.performanceIndicators?.newPainters == null ? "—" : formatNumber(dashboard.performanceIndicators.newPainters),
+            description: "Registrations submitted this month",
             icon: UserRound,
             accent: "tm-icon-orange",
-            unavailable: true,
         },
         {
             label: "Product Volume",
@@ -435,7 +429,14 @@ export default function TargetManagement() {
                     </div>
                 </div>
 
-                {leaderboard.length === 0 ? (
+                {leaderboardError ? (
+                    <div className="tm-empty-leaderboard" role="alert">
+                        <AlertCircle size={31} />
+                        <h3>Unable to load leaderboard</h3>
+                        <p>{leaderboardError}</p>
+                        <button type="button" className="tm-refresh-btn" onClick={() => fetchDashboard(true)} disabled={refreshing}>Try Again</button>
+                    </div>
+                ) : leaderboard.length === 0 ? (
                     <div className="tm-empty-leaderboard">
                         <Trophy size={31} />
                         <h3>No leaderboard data</h3>

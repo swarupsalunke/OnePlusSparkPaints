@@ -4,12 +4,28 @@ import { Bell } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { API_BASE_URL } from "../config/api.js";
 
+const notificationTime = (notification) => {
+  const time = new Date(notification.sentOn || notification.createdAt || 0).getTime();
+  return Number.isFinite(time) ? time : 0;
+};
+
 const NotificationBell = ({ userType, buttonClassName, inboxPath }) => {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [storageKey] = useState(() => {
+    try {
+      const user = JSON.parse(localStorage.getItem("user") || "null");
+      return user?.id ? `notificationsLastSeenAt:${userType}:${user.id}` : null;
+    } catch (error) {
+      console.error("Could not read notification user:", error);
+      return null;
+    }
+  });
   const [lastSeenAt, setLastSeenAt] = useState(
-    () => Number(localStorage.getItem(`notificationsLastSeenAt:${userType}`)) || 0
+    () => (storageKey ? Number(localStorage.getItem(storageKey)) || 0 : 0)
   );
 
   useEffect(() => {
@@ -20,27 +36,28 @@ const NotificationBell = ({ userType, buttonClassName, inboxPath }) => {
         const token = localStorage.getItem("token");
         const response = await axios.get(
           `${API_BASE_URL}/api/notifications/inbox`,
-          {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-          }
+          { headers: token ? { Authorization: `Bearer ${token}` } : {} }
         );
-        const audienceNotifications = (
-          response.data?.notifications || response.data?.data || []
-        )
+        if (!response.data?.success || !Array.isArray(response.data.notifications)) {
+          throw new Error(response.data?.message || "Invalid notification response");
+        }
+        const audienceNotifications = response.data.notifications
           .filter(
             (notification) =>
-              (notification.status || "SENT") === "SENT" &&
+              notification.status === "SENT" &&
               [userType, "ALL_USERS"].includes(notification.userType)
           )
-          .sort(
-            (a, b) =>
-              new Date(b.createdAt || b.sentOn || 0) -
-              new Date(a.createdAt || a.sentOn || 0)
-          );
+          .sort((a, b) => notificationTime(b) - notificationTime(a));
 
-        if (active) setNotifications(audienceNotifications);
+        if (active) {
+          setNotifications(audienceNotifications);
+          setError("");
+        }
       } catch (error) {
         console.error("Fetch notifications for navbar error:", error);
+        if (active) setError("Unable to load notifications. Please try again.");
+      } finally {
+        if (active) setLoading(false);
       }
     };
 
@@ -58,25 +75,16 @@ const NotificationBell = ({ userType, buttonClassName, inboxPath }) => {
   }, [userType]);
 
   const unreadCount = notifications.filter(
-    (notification) =>
-      new Date(notification.createdAt || notification.sentOn || 0).getTime() >
-      lastSeenAt
+    (notification) => notificationTime(notification) > lastSeenAt
   ).length;
 
   const toggleNotifications = () => {
-    if (!isOpen) {
+    if (!isOpen && !loading && !error) {
       const newestNotificationTime = notifications.reduce(
-        (newest, notification) =>
-          Math.max(
-            newest,
-            new Date(notification.createdAt || notification.sentOn || 0).getTime()
-          ),
-        Date.now()
+        (newest, notification) => Math.max(newest, notificationTime(notification)),
+        lastSeenAt
       );
-      localStorage.setItem(
-        `notificationsLastSeenAt:${userType}`,
-        String(newestNotificationTime)
-      );
+      if (storageKey) localStorage.setItem(storageKey, String(newestNotificationTime));
       setLastSeenAt(newestNotificationTime);
     }
 
@@ -108,7 +116,11 @@ const NotificationBell = ({ userType, buttonClassName, inboxPath }) => {
             {unreadCount > 0 && <span>{unreadCount} new</span>}
           </div>
 
-          {notifications.length ? (
+          {loading ? (
+            <p className="navbar-notification-empty">Loading notifications...</p>
+          ) : error ? (
+            <p className="navbar-notification-empty" role="alert">{error}</p>
+          ) : notifications.length ? (
             <div className="navbar-notification-list">
               {notifications.slice(0, 5).map((notification) => (
                 <button
@@ -117,7 +129,9 @@ const NotificationBell = ({ userType, buttonClassName, inboxPath }) => {
                   key={notification._id || notification.notificationId}
                   onClick={() => {
                     setIsOpen(false);
-                    navigate(inboxPath);
+                    navigate(inboxPath, userType === "SALES_EXECUTIVES"
+                      ? { state: { notificationId: notification._id } }
+                      : undefined);
                   }}
                 >
                   <strong>{notification.title || "Notification"}</strong>
@@ -126,8 +140,8 @@ const NotificationBell = ({ userType, buttonClassName, inboxPath }) => {
                   </span>
                   <small>
                     {new Date(
-                      notification.createdAt ||
-                        notification.sentOn ||
+                      notification.sentOn ||
+                        notification.createdAt ||
                         Date.now()
                     ).toLocaleString()}
                   </small>
