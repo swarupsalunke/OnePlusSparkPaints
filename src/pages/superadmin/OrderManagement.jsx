@@ -29,8 +29,17 @@ import PurchaseOrders from "./PurchaseOrders";
 const ORDERS_PER_PAGE = 10;
 const EXTERNAL_TRANSITIONS = {
     Draft: ["Submitted", "Cancelled"],
-    Submitted: ["Under Review", "Approved", "Cancelled"],
-    "Under Review": ["Approved", "Cancelled"],
+    Submitted: ["Under Review", "Cancelled"],
+    "Under Review": ["Cancelled"],
+    Approved: ["Processing", "Cancelled"],
+    Processing: ["Dispatched", "Cancelled"],
+    Dispatched: ["Delivered"],
+    Delivered: [],
+    Cancelled: [],
+};
+const ADMIN_TRANSITIONS = {
+    Draft: ["New", "Cancelled"],
+    New: ["Cancelled"],
     Approved: ["Processing", "Cancelled"],
     Processing: ["Dispatched", "Cancelled"],
     Dispatched: ["Delivered"],
@@ -44,9 +53,8 @@ const EMPTY_ORDER_FORM = {
     dealer: "",
     salesExecutive: "",
     orderType: "Dealer Order",
-    product: "",
-    quantity: 1,
-    amount: "",
+    items: [{ product: "", quantity: 1, price: "" }],
+    showPricing: false,
     status: "New",
     paymentStatus: "Pending",
     paymentTerms: "",
@@ -56,11 +64,208 @@ const EMPTY_ORDER_FORM = {
     quotationNotes: "",
 };
 
+const getOrderItems = (items) => items.map((item) => {
+    const price = item.price === "" || item.price == null ? null : Number(item.price);
+    const quantity = Number(item.quantity);
+    return { product: item.product, quantity, price, total: price === null ? null : quantity * price };
+});
+
+const getOrderTotal = (items) => items.some((item) => item.total === null)
+    ? null
+    : items.reduce((sum, item) => sum + item.total, 0);
+
+const formatOrderAmount = (amount) => amount == null
+    ? "Not fully priced"
+    : `₹${Number(amount).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+const approvalLabel = (order) => order.approval?.state ||
+    (["Approved", "Processing", "Dispatched", "Delivered"].includes(order.status) ? "Legacy order" : "Not Requested");
+
+const hasInvalidOrderItem = (item) =>
+    !item.product || !Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1 ||
+    (item.price !== "" && item.price != null && (!Number.isFinite(Number(item.price)) || Number(item.price) < 0));
+
+const productSearchLabel = (product) =>
+    `${product.productName || product.name || "Product"} (${product.sku || product._id})`;
+
+const orderProductLabel = (product, fallback) => {
+    if (!product || typeof product !== "object") return fallback || "Unavailable";
+    return [
+        product.productName || product.name || product.sku || fallback || "Unavailable",
+        product.sku,
+        product.packingSize,
+        product.baseType || (product.packingSize ? "Base not configured" : ""),
+    ].filter(Boolean).join(" · ");
+};
+
+const OrderItems = ({ items, products, setForm, showPricing }) => {
+    const updateItem = (index, field, value) => {
+        setForm((prev) => ({
+            ...prev,
+            items: prev.items.map((item, itemIndex) => {
+                if (itemIndex !== index) return item;
+                const current = products.find((entry) => entry._id === item.product);
+                const anchor = products.find((entry) => entry._id === (item.variantAnchor || item.product));
+                const variants = anchor?.variantFamily
+                    ? products.filter((entry) => entry.variantFamily === anchor.variantFamily)
+                    : anchor ? [anchor] : [];
+                const selectVariant = (product) => ({
+                    ...item,
+                    product: product?._id || "",
+                    price: product && prev.showPricing ? (product.discountPrice > 0 ? product.discountPrice : product.mrp) ?? "" : "",
+                });
+                if (field === "search") {
+                    const product = products.find((entry) => productSearchLabel(entry) === value);
+                    return { ...selectVariant(product), search: value, variantAnchor: product?._id || "", selectedPack: product?.packingSize || "" };
+                }
+                if (field === "pack") {
+                    const matches = variants.filter((entry) => entry.packingSize === value && entry.baseType === current?.baseType);
+                    const product = matches.length === 1 ? matches[0] : null;
+                    return { ...selectVariant(product), variantAnchor: anchor?._id || "", selectedPack: value, search: product ? productSearchLabel(product) : item.search ?? (anchor ? productSearchLabel(anchor) : "") };
+                }
+                if (field === "variant") {
+                    const selectedPack = item.selectedPack ?? current?.packingSize ?? "";
+                    const product = variants.find((entry) => entry._id === value && entry.packingSize === selectedPack);
+                    return { ...selectVariant(product), search: product ? productSearchLabel(product) : item.search, variantAnchor: anchor?._id || "" };
+                }
+                return { ...item, [field]: value };
+            }),
+        }));
+    };
+
+    const calculatedItems = getOrderItems(items);
+    const total = getOrderTotal(calculatedItems);
+    const selectedItems = items.filter((item) => item.product);
+    const packSummary = new Map();
+    let packages = 0;
+    let litres = 0;
+    let kilograms = 0;
+    let unknownPacks = 0;
+    selectedItems.forEach((item) => {
+        const quantity = Number(item.quantity);
+        if (!Number.isInteger(quantity) || quantity < 1) return;
+        const pack = products.find((product) => product._id === item.product)?.packingSize || "";
+        packages += quantity;
+        packSummary.set(pack || "Unknown pack size", (packSummary.get(pack || "Unknown pack size") || 0) + quantity);
+        const match = pack.trim().match(/^(\d+(?:\.\d+)?)\s*(ml|l|ltr|ltrs|litre|litres|liter|liters|kg|kgs|kilogram|kilograms|g|gm|gram|grams)\b/i);
+        if (!match) {
+            unknownPacks += quantity;
+            return;
+        }
+        const size = Number(match[1]) * quantity;
+        const unit = match[2].toLowerCase();
+        if (unit === "ml") litres += size / 1000;
+        else if (["g", "gm", "gram", "grams"].includes(unit)) kilograms += size / 1000;
+        else if (unit.startsWith("k")) kilograms += size;
+        else litres += size;
+    });
+
+    return (
+        <section className="order-items-editor" aria-label="Order items">
+            <div className="order-items-heading">
+                <h3>Order Items</h3>
+                <button type="button" className="order-item-add" onClick={() => setForm((prev) => ({
+                    ...prev, items: [...prev.items, { product: "", quantity: 1, price: "" }],
+                }))}>+ Add Product</button>
+            </div>
+            <label className="order-pricing-toggle">
+                <input type="checkbox" checked={showPricing} onChange={(e) => setForm((prev) => ({ ...prev, showPricing: e.target.checked }))} />
+                <span>Enable Rate &amp; Amount (Optional)</span>
+            </label>
+            <p className="order-pricing-note">Hiding these columns keeps any entered or imported rates.</p>
+            {items.map((item, index) => {
+                const selectedProduct = products.find((product) => product._id === item.product);
+                const anchor = products.find((product) => product._id === (item.variantAnchor || item.product));
+                const variants = anchor?.variantFamily
+                    ? products.filter((product) => product.variantFamily === anchor.variantFamily)
+                    : anchor ? [anchor] : [];
+                const selectedPack = item.selectedPack ?? selectedProduct?.packingSize ?? "";
+                const packOptions = [...new Set(variants.map((product) => product.packingSize).filter(Boolean))];
+                const packVariants = variants.filter((product) => product.packingSize === selectedPack);
+                return (
+                <div className={`order-item-row${showPricing ? "" : " without-pricing"}`} key={index}>
+                    <div className="order-form-group">
+                        <label htmlFor={`order-product-${index}`}>Smart Item Search {index + 1}</label>
+                        <input id={`order-product-${index}`} list={`order-products-${index}`} required
+                            placeholder="Type item name or code"
+                            value={item.search ?? (products.find((product) => product._id === item.product) ? productSearchLabel(products.find((product) => product._id === item.product)) : "")}
+                            onChange={(e) => updateItem(index, "search", e.target.value)} />
+                        <datalist id={`order-products-${index}`}>
+                            {products.map((product) => (
+                                <option key={product._id} value={productSearchLabel(product)} />
+                            ))}
+                        </datalist>
+                    </div>
+                    <div className="order-form-group">
+                        <label htmlFor={`order-pack-${index}`}>Pack Size</label>
+                        <select id={`order-pack-${index}`} required value={selectedPack} disabled={!anchor} onChange={(e) => updateItem(index, "pack", e.target.value)}>
+                            <option value="">Select pack size</option>
+                            {packOptions.map((pack) => <option key={pack} value={pack}>{pack}</option>)}
+                        </select>
+                    </div>
+                    <div className="order-form-group">
+                        <label htmlFor={`order-base-${index}`}>Base / SKU</label>
+                        <select id={`order-base-${index}`} required value={item.product || ""} disabled={!selectedPack} onChange={(e) => updateItem(index, "variant", e.target.value)}>
+                            <option value="">Select base / SKU</option>
+                            {packVariants.map((product) => (
+                                <option key={product._id} value={product._id}>{product.baseType || "Not configured"} — {product.sku}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="order-form-group">
+                        <label htmlFor={`order-quantity-${index}`}>Quantity</label>
+                        <input id={`order-quantity-${index}`} type="number" min="1" step="1" required value={item.quantity} onChange={(e) => updateItem(index, "quantity", e.target.value)} />
+                    </div>
+                    {showPricing && (
+                        <>
+                            <div className="order-form-group">
+                                <label htmlFor={`order-price-${index}`}>Unit Price (₹) (Optional)</label>
+                                <input id={`order-price-${index}`} type="number" min="0" step="any" value={item.price ?? ""} onChange={(e) => updateItem(index, "price", e.target.value)} />
+                            </div>
+                            <div className="order-item-total">
+                                <span>Line Total</span>
+                                <strong>{formatOrderAmount(calculatedItems[index].total)}</strong>
+                            </div>
+                        </>
+                    )}
+                    <div className="order-item-actions">
+                        <button type="button" className="order-item-add" aria-label={`Duplicate product ${index + 1}`} onClick={() => setForm((prev) => ({
+                            ...prev, items: [...prev.items.slice(0, index + 1), { ...prev.items[index] }, ...prev.items.slice(index + 1)],
+                        }))}>Copy</button>
+                        <button type="button" className="order-item-remove" aria-label={`Remove product ${index + 1}`} disabled={items.length === 1} onClick={() => setForm((prev) => ({
+                            ...prev, items: prev.items.filter((_, itemIndex) => itemIndex !== index),
+                        }))}><Trash2 size={16} /></button>
+                    </div>
+                </div>
+            );
+            })}
+            <div className="order-items-summary">
+                <span>Unique products: {new Set(selectedItems.map((item) => {
+                    const product = products.find((entry) => entry._id === item.product);
+                    return product?.variantFamily ? `family:${product.variantFamily}` : `sku:${item.product}`;
+                })).size}</span>
+                <span>Line items: {selectedItems.length}</span>
+                <span>Packages: {packages}</span>
+                <span>Litres: {Number(litres.toFixed(3))} L</span>
+                <span>Kilograms: {Number(kilograms.toFixed(3))} kg</span>
+                {unknownPacks > 0 && <span>{unknownPacks} packages have an unrecognized pack size and are excluded from weight/volume totals.</span>}
+            </div>
+            <div className="order-items-summary">
+                <strong>Pack-size quantities:</strong>
+                {[...packSummary].map(([pack, quantity]) => <span key={pack}>{pack}: {quantity}</span>)}
+            </div>
+            {showPricing && <div className="order-items-total">Order Total: <strong>{formatOrderAmount(total)}</strong></div>}
+        </section>
+    );
+};
+
 const SalesOrders = () => {
     //     =
     // DATA STATE
     //     =
     const [orders, setOrders] = useState([]);
+    const [canApproveOrders, setCanApproveOrders] = useState(false);
+    const [approvalActionLoading, setApprovalActionLoading] = useState(false);
     const [dealers, setDealers] = useState([]);
     const [salesExecutives, setSalesExecutives] = useState([]);
     const [products, setProducts] = useState([]);
@@ -88,6 +293,8 @@ const SalesOrders = () => {
     const [showCreateOrderModal, setShowCreateOrderModal] = useState(false);
     const [creatingOrder, setCreatingOrder] = useState(false);
     const [orderForm, setOrderForm] = useState(EMPTY_ORDER_FORM);
+    const [checkingOrderStock, setCheckingOrderStock] = useState(false);
+    const itemImportInput = useRef(null);
 
     //     
     // VIEW ORDER STATE
@@ -144,6 +351,7 @@ const SalesOrders = () => {
             const config = { headers: { Authorization: `Bearer ${token}` } };
             const response = await axios.get(`${API_BASE_URL}/api/orders`, config);
             if (!Array.isArray(response.data.orders)) throw new Error("Invalid order response");
+            setCanApproveOrders(response.data.canApprove === true);
             let externalOrders = [];
             try {
                 const externalResponse = await axios.get(`${API_BASE_URL}/api/orders/external`, config);
@@ -237,7 +445,7 @@ const SalesOrders = () => {
                 ? new Date(order.createdAt).toLocaleDateString("en-IN")
                 : "N/A",
             order.items?.length || 0,
-            Number(order.totalAmount || order.grandTotal || 0),
+            order.totalAmount ?? order.grandTotal ?? "",
             order.paymentStatus || "N/A",
             order.status || "N/A",
         ]);
@@ -480,6 +688,20 @@ const SalesOrders = () => {
             setSalesExecutives(salesExecutiveList);
         } catch (error) {
             console.error("Fetch users error:", error);
+            if (error.response?.status === 403) {
+                try {
+                    const token = localStorage.getItem("token");
+                    const response = await axios.get(`${API_BASE_URL}/api/orders/options`, { headers: { Authorization: `Bearer ${token}` } });
+                    if (!Array.isArray(response.data.users)) throw new Error("Invalid order user options");
+                    setDealers(response.data.users.filter((user) => user.role === "DEALER"));
+                    setSalesExecutives(response.data.users.filter((user) => user.role === "SALES_EXECUTIVE"));
+                    return;
+                } catch (optionsError) {
+                    console.error("Fetch order user options error:", optionsError);
+                    alert(optionsError.response?.data?.message || "Failed to fetch dealers and sales executives");
+                    return;
+                }
+            }
             alert(error.response?.data?.message || "Failed to fetch dealers and sales executives");
         }
     };
@@ -499,6 +721,19 @@ const SalesOrders = () => {
             setProducts(response.data.products);
         } catch (error) {
             console.error("Fetch products error:", error);
+            if (error.response?.status === 403) {
+                try {
+                    const token = localStorage.getItem("token");
+                    const response = await axios.get(`${API_BASE_URL}/api/orders/options`, { headers: { Authorization: `Bearer ${token}` } });
+                    if (!Array.isArray(response.data.products)) throw new Error("Invalid order product options");
+                    setProducts(response.data.products);
+                    return;
+                } catch (optionsError) {
+                    console.error("Fetch order product options error:", optionsError);
+                    alert(optionsError.response?.data?.message || "Failed to fetch products");
+                    return;
+                }
+            }
             alert(error.response?.data?.message || "Failed to fetch products");
         }
     };
@@ -575,6 +810,10 @@ const SalesOrders = () => {
         switch (orderStatus) {
             case "Draft":
                 return "order-status draft";
+            case "Submitted":
+                return "order-status submitted";
+            case "Under Review":
+                return "order-status review";
             case "New":
                 return "order-status new";
             case "Processing":
@@ -609,6 +848,38 @@ const SalesOrders = () => {
         }
     };
 
+    const handleOrderStatus = async (order, nextStatus) => {
+        if (nextStatus === order.status) return;
+        if (!window.confirm(`Change ${order.orderNumber} status to ${nextStatus}?`)) return;
+        try {
+            const token = localStorage.getItem("token");
+            await axios.patch(`${API_BASE_URL}/api/orders/${order._id}/status`, { status: nextStatus }, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            await fetchOrders();
+        } catch (error) {
+            console.error("Update order status error:", error);
+            alert(error.response?.data?.message || "Failed to update order status");
+        }
+    };
+
+    const handleApprovalAction = async (order, action) => {
+        try {
+            setApprovalActionLoading(true);
+            const token = localStorage.getItem("token");
+            await axios.post(`${API_BASE_URL}/api/orders/${order.source}/${order._id}/${action}`, {}, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            setViewOrder(null);
+            await fetchOrders();
+        } catch (error) {
+            console.error("Order approval action error:", error);
+            alert(error.response?.data?.message || "Failed to update order approval");
+        } finally {
+            setApprovalActionLoading(false);
+        }
+    };
+
     //     
     // DELETE ORDER
     //     
@@ -640,10 +911,6 @@ const SalesOrders = () => {
         setOrderForm((prev) => ({ ...prev, [name]: value }));
     };
 
-    const selectedProduct = products.find((product) => product._id === orderForm.product);
-    const productPrice = Number(selectedProduct?.discountPrice ?? selectedProduct?.mrp ?? 0);
-    const calculatedAmount = productPrice * Number(orderForm.quantity || 0);
-
     const openCreateOrderModal = () => {
         const nextOrderNumber = `ORD-${String(orders.length + 1).padStart(3, "0")}`;
 
@@ -671,29 +938,23 @@ const SalesOrders = () => {
 
         if (!orderForm.dealer) return alert("Please select dealer");
         if (!orderForm.salesExecutive) return alert("Please select sales executive");
-        if (!orderForm.product) return alert("Please select product");
-        if (!orderForm.quantity || Number(orderForm.quantity) <= 0) return alert("Please enter valid quantity");
-        if (!orderForm.amount && calculatedAmount <= 0) return alert("Please enter valid amount");
+        if (orderForm.items.some(hasInvalidOrderItem))
+            return alert("Please select a product and enter a valid quantity and optional unit price for each item");
 
         try {
             setCreatingOrder(true);
             const token = localStorage.getItem("token");
-            const finalAmount = Number(orderForm.amount || calculatedAmount);
+            const items = getOrderItems(orderForm.items);
+            const finalAmount = getOrderTotal(items);
+            if (finalAmount !== null && !Number.isFinite(finalAmount)) throw new Error("Order total is invalid");
 
             const payload = {
                 dealer: orderForm.dealer,
                 salesExecutive: orderForm.salesExecutive,
                 orderType: orderForm.orderType,
-                items: [
-                    {
-                        product: orderForm.product,
-                        quantity: Number(orderForm.quantity),
-                        price: finalAmount / Number(orderForm.quantity),
-                        total: finalAmount,
-                    },
-                ],
+                items,
                 totalAmount: finalAmount,
-                status: orderForm.status,
+                status: e.nativeEvent.submitter?.value === "draft" ? "Draft" : orderForm.status,
                 paymentStatus: orderForm.paymentStatus,
                 quotationTerms: {
                     paymentTerms: orderForm.paymentTerms,
@@ -714,7 +975,7 @@ const SalesOrders = () => {
             await fetchOrders();
         } catch (error) {
             console.error("Create order error:", error);
-            alert(error.response?.data?.message || "Failed to create order");
+            alert(error.response?.data?.message || error.message || "Failed to create order");
         } finally {
             setCreatingOrder(false);
         }
@@ -731,14 +992,154 @@ const SalesOrders = () => {
         setViewOrder(null);
     };
 
+    const getWhatsAppOrderUrl = (order) => {
+        const lines = [
+            `Order: ${order.orderNumber || "N/A"}`,
+            `Dealer: ${order.dealer?.name || "N/A"}`,
+            `Status: ${order.status || "N/A"}`,
+            "",
+            "Items:",
+            ...(order.items || []).map((item, index) =>
+                `${index + 1}. ${orderProductLabel(item.product, item.productName)} - ${item.quantity}`
+            ),
+        ];
+        return `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
+    };
+
+    const printOrder = (order) => {
+        const printWindow = window.open("", "_blank");
+        if (!printWindow) return alert("Please allow pop-ups to print the order.");
+        const doc = printWindow.document;
+        doc.title = `Order ${order.orderNumber || ""}`;
+        const style = doc.createElement("style");
+        style.textContent = "body{font-family:Arial,sans-serif;margin:32px;color:#222}table{border-collapse:collapse;width:100%;margin:20px 0}th,td{border:1px solid #ccc;padding:8px;text-align:left}p{white-space:pre-wrap;overflow-wrap:anywhere}";
+        doc.head.appendChild(style);
+        const heading = doc.createElement("h1");
+        heading.textContent = `Order ${order.orderNumber || ""}`;
+        doc.body.appendChild(heading);
+        const details = doc.createElement("p");
+        details.textContent = `Dealer: ${order.dealer?.name || "N/A"}\nStatus: ${order.status || "N/A"}`;
+        doc.body.appendChild(details);
+        const table = doc.createElement("table");
+        const header = table.insertRow();
+        ["Product", "Quantity"].forEach((value) => {
+            const cell = doc.createElement("th");
+            cell.textContent = value;
+            header.appendChild(cell);
+        });
+        (order.items || []).forEach((item) => {
+            const row = table.insertRow();
+            row.insertCell().textContent = orderProductLabel(item.product, item.productName);
+            row.insertCell().textContent = String(item.quantity ?? "");
+        });
+        doc.body.appendChild(table);
+        [["Payment Terms", order.quotationTerms?.paymentTerms], ["Notes", order.quotationTerms?.notes]].forEach(([label, value]) => {
+            if (!value) return;
+            const title = doc.createElement("h2");
+            title.textContent = label;
+            const text = doc.createElement("p");
+            text.textContent = value;
+            doc.body.append(title, text);
+        });
+        printWindow.focus();
+        printWindow.print();
+    };
+
+    const duplicateOrder = (order) => {
+        setOrderForm({
+            ...EMPTY_ORDER_FORM,
+            orderDate: new Date().toISOString(),
+            dealer: order.dealer?._id || "",
+            salesExecutive: order.salesExecutive?._id || "",
+            orderType: order.orderType || "Dealer Order",
+            items: order.items?.length ? order.items.map((item) => ({
+                product: item.product?._id || "",
+                quantity: item.quantity,
+                price: item.price ?? "",
+            })) : [{ product: "", quantity: 1, price: "" }],
+            showPricing: order.items?.some((item) => item.price != null) || false,
+            status: "Draft",
+            paymentTerms: order.quotationTerms?.paymentTerms || "",
+            deliveryTerms: order.quotationTerms?.deliveryTerms || "",
+            quotationValidityDays: order.quotationTerms?.validityDays || "",
+            quotationNotes: order.quotationTerms?.notes || "",
+        });
+        setViewOrder(null);
+        setShowCreateOrderModal(true);
+    };
+
+    const checkOrderStock = async () => {
+        if (orderForm.items.some((item) => !item.product || !Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1)) {
+            return alert("Select a product and enter a valid quantity for each item before checking stock.");
+        }
+        try {
+            setCheckingOrderStock(true);
+            const token = localStorage.getItem("token");
+            const response = await axios.get(`${API_BASE_URL}/api/products`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!Array.isArray(response.data.products)) throw new Error("Invalid products response");
+            const quantities = new Map();
+            orderForm.items.forEach((item) => quantities.set(item.product, (quantities.get(item.product) || 0) + Number(item.quantity)));
+            const results = [...quantities].map(([id, quantity]) => {
+                const product = response.data.products.find((entry) => entry._id === id);
+                if (!product) return `Product ${id}: unavailable`;
+                const stock = Number(product.stockQuantity);
+                if (product.stockQuantity == null || product.stockQuantity === "" || !Number.isFinite(stock) || stock < 0) {
+                    return `${product.productName}: stock unavailable`;
+                }
+                return `${product.productName}: requested ${quantity}, available ${stock} (${stock >= quantity ? "Available" : "Insufficient"})`;
+            });
+            alert(`Stock check (stock is not reserved):\n\n${results.join("\n")}`);
+        } catch (error) {
+            console.error("Check order stock error:", error);
+            alert(error.response?.data?.message || error.message || "Failed to check stock");
+        } finally {
+            setCheckingOrderStock(false);
+        }
+    };
+
+    const downloadItemImportTemplate = () => {
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([["sku", "quantity", "unitPrice"]]), "Items");
+        XLSX.writeFile(workbook, "order_items_template.xlsx");
+    };
+
+    const importOrderItems = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        if (file.size > 1024 * 1024) return alert("Import file must be at most 1 MB");
+        try {
+            const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+            if (!workbook.SheetNames.length) throw new Error("The file contains no sheets");
+            const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: "", raw: false });
+            if (!rows.length || rows.length > 1000) throw new Error("Provide between 1 and 1000 item rows");
+            const imported = rows.map((row, index) => {
+                const sku = String(row.sku || "").trim();
+                const product = products.find((entry) => entry.sku?.toLowerCase() === sku.toLowerCase());
+                const quantity = Number(row.quantity);
+                const price = String(row.unitPrice ?? "").trim();
+                if (!product || !Number.isInteger(quantity) || quantity < 1 ||
+                    (price !== "" && (!Number.isFinite(Number(price)) || Number(price) < 0))) {
+                    throw new Error(`Invalid SKU, quantity or unit price in row ${index + 2}`);
+                }
+                return { product: product._id, quantity, price };
+            });
+            setOrderForm((prev) => ({
+                ...prev,
+                items: [...prev.items.filter((item) => item.product || item.search), ...imported],
+            }));
+        } catch (error) {
+            console.error("Import order items error:", error);
+            alert(error.message || "Failed to import order items");
+        }
+    };
+
     //     
     // EDIT ORDER
     //     
     const openEditOrderModal = (order) => {
-        if (order.items?.length > 1) {
-            alert("Orders with multiple items cannot be edited here.");
-            return;
-        }
         setEditOrderId(order._id);
 
         setEditOrderForm({
@@ -747,9 +1148,12 @@ const SalesOrders = () => {
             dealer: order.dealer?._id || "",
             salesExecutive: order.salesExecutive?._id || "",
             orderType: order.orderType || "Dealer Order",
-            product: order.items?.[0]?.product?._id || "",
-            quantity: order.items?.[0]?.quantity || 1,
-            amount: order.totalAmount || "",
+            items: order.items?.length ? order.items.map((item) => ({
+                product: item.product?._id || item.product || "",
+                quantity: item.quantity,
+                price: item.price ?? "",
+            })) : [{ product: "", quantity: 1, price: "" }],
+            showPricing: order.items?.some((item) => item.price != null) || false,
             status: order.status || "New",
             paymentStatus: order.paymentStatus || "Pending",
             paymentTerms: order.quotationTerms?.paymentTerms || "",
@@ -757,6 +1161,8 @@ const SalesOrders = () => {
             quotationValidityDays: order.quotationTerms?.validityDays || "",
             quotationReviewStatus: order.quotationTerms?.reviewStatus || "Draft",
             quotationNotes: order.quotationTerms?.notes || "",
+            quotationApprovedBy: order.quotationTerms?.approvedBy || "",
+            quotationApprovedAt: order.quotationTerms?.approvedAt || null,
         });
 
         setShowEditOrderModal(true);
@@ -775,38 +1181,27 @@ const SalesOrders = () => {
         setEditOrderForm((prev) => ({ ...prev, [name]: value }));
     };
 
-    const editSelectedProduct = products.find((product) => product._id === editOrderForm.product);
-    const editProductPrice = Number(editSelectedProduct?.discountPrice ?? editSelectedProduct?.mrp ?? 0);
-    const editCalculatedAmount = editProductPrice * Number(editOrderForm.quantity || 0);
-
     const handleUpdateOrder = async (e) => {
         e.preventDefault();
 
         if (!editOrderForm.dealer) return alert("Please select dealer");
         if (!editOrderForm.salesExecutive) return alert("Please select sales executive");
-        if (!editOrderForm.product) return alert("Please select product");
-        if (!editOrderForm.quantity || Number(editOrderForm.quantity) <= 0)
-            return alert("Please enter valid quantity");
-        if (!editOrderForm.amount && editCalculatedAmount <= 0) return alert("Please enter valid amount");
+        if (editOrderForm.items.some(hasInvalidOrderItem))
+            return alert("Please select a product and enter a valid quantity and optional unit price for each item");
 
         try {
             setUpdatingOrder(true);
             const token = localStorage.getItem("token");
 
-            const finalAmount = Number(editOrderForm.amount || editCalculatedAmount);
+            const items = getOrderItems(editOrderForm.items);
+            const finalAmount = getOrderTotal(items);
+            if (finalAmount !== null && !Number.isFinite(finalAmount)) throw new Error("Order total is invalid");
 
             const payload = {
                 dealer: editOrderForm.dealer,
                 salesExecutive: editOrderForm.salesExecutive,
                 orderType: editOrderForm.orderType,
-                items: [
-                    {
-                        product: editOrderForm.product,
-                        quantity: Number(editOrderForm.quantity),
-                        price: finalAmount / Number(editOrderForm.quantity),
-                        total: finalAmount,
-                    },
-                ],
+                items,
                 totalAmount: finalAmount,
                 status: editOrderForm.status,
                 paymentStatus: editOrderForm.paymentStatus,
@@ -816,21 +1211,23 @@ const SalesOrders = () => {
                     validityDays: Number(editOrderForm.quotationValidityDays || 0),
                     reviewStatus: editOrderForm.quotationReviewStatus,
                     notes: editOrderForm.quotationNotes,
+                    approvedBy: editOrderForm.quotationApprovedBy,
+                    approvedAt: editOrderForm.quotationApprovedAt,
                 },
             };
 
-            await axios.put(`${API_BASE_URL}/api/orders/${editOrderId}`, payload, {
+            const response = await axios.put(`${API_BASE_URL}/api/orders/${editOrderId}`, payload, {
                 headers: { Authorization: `Bearer ${token}` },
             });
 
-            alert("Order updated successfully");
+            alert(response.data.message || "Order updated successfully");
             setShowEditOrderModal(false);
             setEditOrderId(null);
             setEditOrderForm(EMPTY_ORDER_FORM);
             await fetchOrders();
         } catch (error) {
             console.error("Update order error:", error);
-            alert(error.response?.data?.message || "Failed to update order");
+            alert(error.response?.data?.message || error.message || "Failed to update order");
         } finally {
             setUpdatingOrder(false);
         }
@@ -975,7 +1372,7 @@ const SalesOrders = () => {
                 </div>
             </div>
             {orderFetchWarning && <div role="alert" className="purchase-error">{orderFetchWarning}</div>}
-            <p className="sales-import-help">CSV import: download the template and IDs, then use one row per item. Rows with the same orderKey form one order.</p>
+            <p className="sales-import-help">CSV import: download the template and IDs, then use one row per item. Rows with the same orderKey form one order; unitPrice is optional.</p>
 
             {/*               ORDER SUMMARY CARDS                */}
             <section className="order-stats-grid">
@@ -1302,18 +1699,16 @@ const SalesOrders = () => {
 
                                         <td>
                                             <strong className="order-amount">
-                                                ₹{Number(order.totalAmount || 0).toLocaleString("en-IN")}
+                                                {formatOrderAmount(order.totalAmount ?? order.grandTotal)}
                                             </strong>
                                         </td>
 
                                         <td>
-                                            {order.source === "admin" ? (
-                                                <span className={getStatusClass(order.status)}>{order.status}</span>
-                                            ) : (
-                                                <select aria-label={`Status for ${order.orderNumber}`} value={order.status} onChange={(e) => handleExternalStatus(order, e.target.value)}>
-                                                    {[order.status, ...(EXTERNAL_TRANSITIONS[order.status] || []).filter((value) => order.source === "dealer" || value !== "Under Review")].map((value) => <option key={value} value={value}>{value}</option>)}
-                                                </select>
-                                            )}
+                                            <select className={`${getStatusClass(order.status)} order-status-select`} aria-label={`Status for ${order.orderNumber}`} value={order.status}
+                                                onChange={(e) => order.source === "admin" ? handleOrderStatus(order, e.target.value) : handleExternalStatus(order, e.target.value)}>
+                                                {[order.status, ...((order.source === "admin" ? ADMIN_TRANSITIONS : EXTERNAL_TRANSITIONS)[order.status] || []).filter((value) => order.source === "dealer" || value !== "Under Review")].map((value) => <option key={value} value={value}>{value}</option>)}
+                                            </select>
+                                            <small className="order-approval-status">Approval: {approvalLabel(order)}</small>
                                         </td>
 
                                         <td>
@@ -1325,6 +1720,7 @@ const SalesOrders = () => {
                                                 <button
                                                     type="button"
                                                     title="View Order"
+                                                    aria-label={`View order ${order.orderNumber}`}
                                                     className="order-action"
                                                     onClick={() => openViewOrderModal(order)}
                                                 >
@@ -1334,6 +1730,7 @@ const SalesOrders = () => {
                                                 {order.source === "admin" && <button
                                                     type="button"
                                                     title="Edit Order"
+                                                    aria-label={`Edit order ${order.orderNumber}`}
                                                     className="order-action"
                                                     onClick={() => openEditOrderModal(order)}
                                                 >
@@ -1343,6 +1740,7 @@ const SalesOrders = () => {
                                                 {order.source === "admin" && <button
                                                     type="button"
                                                     title="Delete Order"
+                                                    aria-label={`Delete order ${order.orderNumber}`}
                                                     className="order-action delete"
                                                     onClick={() => handleDelete(order._id)}
                                                 >
@@ -1890,16 +2288,19 @@ const SalesOrders = () => {
                                 </div>
 
                                 <div className="order-report-card">
-                                    <span>Total Order Amount</span>
+                                    <span>Priced Order Amount</span>
                                     <h3>
                                         ₹{orders.reduce(
                                             (total, order) =>
                                                 total + Number(
-                                                    order.totalAmount || order.grandTotal || 0
+                                                    order.totalAmount ?? order.grandTotal ?? 0
                                                 ),
                                             0
                                         ).toLocaleString("en-IN")}
                                     </h3>
+                                    {orders.some((order) => order.totalAmount == null && order.grandTotal == null) && (
+                                        <small>Excludes orders that are not fully priced</small>
+                                    )}
                                 </div>
 
                             </div>
@@ -1971,9 +2372,7 @@ const SalesOrders = () => {
                                                     <td>{order.items?.length || 0} Items</td>
 
                                                     <td>
-                                                        ₹{Number(
-                                                            order.totalAmount || order.grandTotal || 0
-                                                        ).toLocaleString("en-IN")}
+                                                        {formatOrderAmount(order.totalAmount ?? order.grandTotal)}
                                                     </td>
 
                                                     <td>{order.paymentStatus || "N/A"}</td>
@@ -2089,9 +2488,7 @@ const SalesOrders = () => {
                                                     </td>
 
                                                     <td>
-                                                        ₹{Number(
-                                                            order.totalAmount || order.grandTotal || 0
-                                                        ).toLocaleString("en-IN")}
+                                                        {formatOrderAmount(order.totalAmount ?? order.grandTotal)}
                                                     </td>
 
                                                     <td>
@@ -2194,7 +2591,7 @@ const SalesOrders = () => {
                                         <div className="track-order-info-item">
                                             <span>Order Amount</span>
                                             <strong>
-                                                ₹{Number(trackOrder.totalAmount || 0).toLocaleString("en-IN")}
+                                                {formatOrderAmount(trackOrder.totalAmount ?? trackOrder.grandTotal)}
                                             </strong>
                                         </div>
 
@@ -2367,52 +2764,25 @@ const SalesOrders = () => {
                                     </select>
                                 </div>
 
-                                <div className="order-form-group">
-                                    <label>Item / Product</label>
-                                    <select name="product" value={orderForm.product} onChange={handleOrderFormChange}>
-                                        <option value="">Select Product</option>
-                                        {products.map((product) => (
-                                            <option key={product._id} value={product._id}>
-                                                {product.name || product.productName || product.sku}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
+                                <OrderItems items={orderForm.items} products={products} setForm={setOrderForm} showPricing={orderForm.showPricing} />
 
-                                <div className="order-form-group">
-                                    <label>Quantity</label>
-                                    <input
-                                        type="number"
-                                        name="quantity"
-                                        min="1"
-                                        value={orderForm.quantity}
-                                        onChange={handleOrderFormChange}
-                                    />
-                                </div>
-
-                                <div className="order-form-group">
-                                    <label>Amount</label>
-                                    <input
-                                        type="number"
-                                        name="amount"
-                                        min="0"
-                                        step="0.01"
-                                        placeholder={calculatedAmount > 0 ? calculatedAmount : "Enter amount"}
-                                        value={orderForm.amount}
-                                        onChange={handleOrderFormChange}
-                                    />
-                                </div>
+                                <section className="order-action-panel order-entry-actions" aria-labelledby="order-item-tools-heading">
+                                    <h3 id="order-item-tools-heading">Item Tools</h3>
+                                    <input ref={itemImportInput} type="file" accept=".xlsx,.xls,.csv" hidden onChange={importOrderItems} />
+                                    <div className="order-action-panel-grid">
+                                        <button type="button" className="order-item-add order-panel-button" disabled={checkingOrderStock} onClick={checkOrderStock}>
+                                            {checkingOrderStock ? "Checking Stock..." : "Check Stock"}
+                                        </button>
+                                        <button type="button" className="order-item-add order-panel-button" onClick={() => itemImportInput.current?.click()}>Import Excel Items</button>
+                                        <button type="button" className="order-item-add order-panel-button" onClick={downloadItemImportTemplate}>Download Item Template</button>
+                                    </div>
+                                </section>
 
                                 <div className="order-form-group">
                                     <label>Status</label>
                                     <select name="status" value={orderForm.status} onChange={handleOrderFormChange}>
                                         <option value="Draft">Draft</option>
                                         <option value="New">New</option>
-                                        <option value="Processing">Processing</option>
-                                        <option value="Approved">Approved</option>
-                                        <option value="Dispatched">Dispatched</option>
-                                        <option value="Delivered">Delivered</option>
-                                        <option value="Cancelled">Cancelled</option>
                                     </select>
                                 </div>
 
@@ -2431,7 +2801,7 @@ const SalesOrders = () => {
                                 </div>
                                 <div className="order-form-group">
                                     <label>Quotation Payment Terms</label>
-                                    <input name="paymentTerms" value={orderForm.paymentTerms} onChange={handleOrderFormChange} placeholder="Example: 50% advance, 50% on delivery" />
+                                    <textarea name="paymentTerms" value={orderForm.paymentTerms} onChange={handleOrderFormChange} placeholder="Example: 50% advance, 50% on delivery" rows="3" />
                                 </div>
                                 <div className="order-form-group">
                                     <label>Quotation Delivery Terms</label>
@@ -2452,7 +2822,7 @@ const SalesOrders = () => {
                                 </div>
                                 <div className="order-form-group">
                                     <label>Quotation Notes</label>
-                                    <input name="quotationNotes" value={orderForm.quotationNotes} onChange={handleOrderFormChange} placeholder="Review remarks or special terms" />
+                                    <textarea name="quotationNotes" value={orderForm.quotationNotes} onChange={handleOrderFormChange} placeholder="Review remarks or special terms" rows="3" />
                                 </div>
                             </div>
 
@@ -2461,6 +2831,9 @@ const SalesOrders = () => {
                                     Cancel
                                 </button>
 
+                                <button type="submit" name="action" value="draft" className="order-modal-cancel" disabled={creatingOrder}>
+                                    Save as Draft
+                                </button>
                                 <button type="submit" className="order-modal-submit" disabled={creatingOrder}>
                                     {creatingOrder ? "Creating..." : "Create Order"}
                                 </button>
@@ -2512,19 +2885,29 @@ const SalesOrders = () => {
                                 {viewOrder.items?.map((item, index) => (
                                     <div className="order-view-item" key={item._id || index}>
                                         <span>Product {index + 1}</span>
-                                        <strong>{item.product?.productName || item.product?.name || item.productName || item.product?.sku || "Unavailable"} — {item.quantity}</strong>
+                                        <strong>{orderProductLabel(item.product, item.productName)} — {item.quantity}</strong>
                                     </div>
                                 ))}
 
                                 <div className="order-view-item">
                                     <span>Amount</span>
-                                    <strong>₹{Number(viewOrder.totalAmount || 0).toLocaleString("en-IN")}</strong>
+                                    <strong>{formatOrderAmount(viewOrder.totalAmount ?? viewOrder.grandTotal)}</strong>
                                 </div>
 
                                 <div className="order-view-item">
                                     <span>Status</span>
                                     <strong>{viewOrder.status || "N/A"}</strong>
                                 </div>
+                                <div className="order-view-item">
+                                    <span>Order Approval</span>
+                                    <strong>{approvalLabel(viewOrder)}</strong>
+                                </div>
+                                {viewOrder.approval?.approvedAt && (
+                                    <div className="order-view-item">
+                                        <span>Approved By</span>
+                                        <strong>{viewOrder.approval.approvedBy?.name || "User unavailable"} — {new Date(viewOrder.approval.approvedAt).toLocaleString("en-IN")}</strong>
+                                    </div>
+                                )}
 
                                 <div className="order-view-item">
                                     <span>Payment Status</span>
@@ -2551,6 +2934,28 @@ const SalesOrders = () => {
                                     <strong>{viewOrder.quotationTerms?.notes || "N/A"}</strong>
                                 </div>
                             </div>
+
+                            <section className="order-action-panel order-view-actions" aria-labelledby="saved-order-actions-heading">
+                                <h3 id="saved-order-actions-heading">Order Actions</h3>
+                                <div className="order-action-panel-grid">
+                                    {(viewOrder.source === "admin" ? ["Draft", "New"] : viewOrder.source === "dealer" ? ["Submitted", "Under Review"] : ["Submitted"]).includes(viewOrder.status) && (
+                                        <>
+                                            {(!viewOrder.approval || viewOrder.approval.state === "Not Requested") && <button type="button" className="order-modal-cancel order-panel-button" disabled={approvalActionLoading} onClick={() => handleApprovalAction(viewOrder, "request-approval")}>Request Approval</button>}
+                                            {viewOrder.approval?.state === "Pending" && canApproveOrders && <button type="button" className="order-modal-cancel order-panel-button" disabled={approvalActionLoading} onClick={() => handleApprovalAction(viewOrder, "approve")}>Approve Order</button>}
+                                            {viewOrder.approval?.state === "Approved" && <button type="button" className="order-modal-cancel order-panel-button" disabled={approvalActionLoading} onClick={() => handleApprovalAction(viewOrder, "confirm")}>Confirm Sales Order</button>}
+                                        </>
+                                    )}
+                                    <button type="button" className="order-modal-cancel order-panel-button" onClick={() => printOrder(viewOrder)}>Print Order</button>
+                                    <a className="order-modal-cancel order-share-link order-panel-button" href={getWhatsAppOrderUrl(viewOrder)} target="_blank" rel="noopener noreferrer">
+                                        Share via WhatsApp
+                                    </a>
+                                    {viewOrder.source === "admin" && (
+                                        <button type="button" className="order-modal-cancel order-panel-button" onClick={() => duplicateOrder(viewOrder)}>
+                                            Duplicate Order
+                                        </button>
+                                    )}
+                                </div>
+                            </section>
                         </div>
 
                         <div className="order-view-footer">
@@ -2643,45 +3048,7 @@ const SalesOrders = () => {
                                     </select>
                                 </div>
 
-                                <div className="order-form-group">
-                                    <label>Item / Product</label>
-                                    <select
-                                        name="product"
-                                        value={editOrderForm.product}
-                                        onChange={handleEditOrderFormChange}
-                                    >
-                                        <option value="">Select Product</option>
-                                        {products.map((product) => (
-                                            <option key={product._id} value={product._id}>
-                                                {product.name || product.productName || product.sku}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div className="order-form-group">
-                                    <label>Quantity</label>
-                                    <input
-                                        type="number"
-                                        name="quantity"
-                                        min="1"
-                                        value={editOrderForm.quantity}
-                                        onChange={handleEditOrderFormChange}
-                                    />
-                                </div>
-
-                                <div className="order-form-group">
-                                    <label>Amount</label>
-                                    <input
-                                        type="number"
-                                        name="amount"
-                                        min="0"
-                                        step="0.01"
-                                        placeholder={editCalculatedAmount > 0 ? editCalculatedAmount : "Enter amount"}
-                                        value={editOrderForm.amount}
-                                        onChange={handleEditOrderFormChange}
-                                    />
-                                </div>
+                                <OrderItems items={editOrderForm.items} products={products} setForm={setEditOrderForm} showPricing={editOrderForm.showPricing} />
 
                                 <div className="order-form-group">
                                     <label>Status</label>
@@ -2689,6 +3056,7 @@ const SalesOrders = () => {
                                         name="status"
                                         value={editOrderForm.status}
                                         onChange={handleEditOrderFormChange}
+                                        disabled
                                     >
                                         <option value="Draft">Draft</option>
                                         <option value="New">New</option>
@@ -2715,7 +3083,7 @@ const SalesOrders = () => {
                                 </div>
                                 <div className="order-form-group">
                                     <label>Quotation Payment Terms</label>
-                                    <input name="paymentTerms" value={editOrderForm.paymentTerms} onChange={handleEditOrderFormChange} />
+                                    <textarea name="paymentTerms" value={editOrderForm.paymentTerms} onChange={handleEditOrderFormChange} rows="3" />
                                 </div>
                                 <div className="order-form-group">
                                     <label>Quotation Delivery Terms</label>
@@ -2736,7 +3104,7 @@ const SalesOrders = () => {
                                 </div>
                                 <div className="order-form-group">
                                     <label>Quotation Notes</label>
-                                    <input name="quotationNotes" value={editOrderForm.quotationNotes} onChange={handleEditOrderFormChange} />
+                                    <textarea name="quotationNotes" value={editOrderForm.quotationNotes} onChange={handleEditOrderFormChange} rows="3" />
                                 </div>
                             </div>
 

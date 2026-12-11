@@ -40,6 +40,8 @@ const DEFAULT_PRODUCT_GROUPS = [
     "Others",
 ];
 
+const PRODUCT_BASES = ["N/A", "White", "First", "Medium", "Yellow", "Dark"];
+
 const PRODUCT_ATTRIBUTE_LABELS = {
     category: "Category",
     subcategory: "Subcategory",
@@ -123,6 +125,8 @@ const ProductManagement = () => {
         company: "",
         brand: "",
         packingSize: "",
+        variantFamily: "",
+        baseType: "",
         mrp: "",
         description: "",
         saleEnabled: true,
@@ -529,6 +533,8 @@ const ProductManagement = () => {
                 company: "",
                 brand: "",
                 packingSize: "",
+                variantFamily: "",
+                baseType: "",
                 mrp: "",
                 description: "",
                 saleEnabled: true,
@@ -1388,6 +1394,16 @@ const ProductManagement = () => {
                             </div>
 
                             <div>
+                                <label>Variant Family</label>
+                                <strong>{selectedProduct.variantFamily || "-"}</strong>
+                            </div>
+
+                            <div>
+                                <label>Base</label>
+                                <strong>{selectedProduct.baseType || "Not configured"}</strong>
+                            </div>
+
+                            <div>
                                 <label>MRP</label>
                                 <strong>₹{selectedProduct.mrp || 0}</strong>
                             </div>
@@ -1658,6 +1674,30 @@ const ProductManagement = () => {
                                         {packingSizeOptions.map((packingSize) => (
                                             <option key={packingSize} value={packingSize}>{packingSize}</option>
                                         ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label>Variant Family</label>
+                                    <input
+                                        list="edit-variant-families"
+                                        value={editingProduct.variantFamily || ""}
+                                        onChange={(e) => setEditingProduct({ ...editingProduct, variantFamily: e.target.value })}
+                                        placeholder="Same family for related SKUs"
+                                    />
+                                    <datalist id="edit-variant-families">
+                                        {getUniqueValues(products.map((product) => product.variantFamily)).map((family) => (
+                                            <option key={family} value={family} />
+                                        ))}
+                                    </datalist>
+                                    <small>Use the exact same family for related pack and base SKUs. Leave blank for a standalone SKU.</small>
+                                </div>
+
+                                <div>
+                                    <label>Base</label>
+                                    <select value={editingProduct.baseType || ""} onChange={(e) => setEditingProduct({ ...editingProduct, baseType: e.target.value })}>
+                                        <option value="">Not configured</option>
+                                        {PRODUCT_BASES.map((base) => <option key={base} value={base}>{base}</option>)}
                                     </select>
                                 </div>
 
@@ -1989,6 +2029,30 @@ const ProductManagement = () => {
                                         {packingSizeOptions.map((packingSize) => (
                                             <option key={packingSize} value={packingSize}>{packingSize}</option>
                                         ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label>Variant Family</label>
+                                    <input
+                                        list="new-variant-families"
+                                        value={newProduct.variantFamily}
+                                        onChange={(e) => setNewProduct({ ...newProduct, variantFamily: e.target.value })}
+                                        placeholder="Same family for related SKUs"
+                                    />
+                                    <datalist id="new-variant-families">
+                                        {getUniqueValues(products.map((product) => product.variantFamily)).map((family) => (
+                                            <option key={family} value={family} />
+                                        ))}
+                                    </datalist>
+                                    <small>Use the exact same family for related pack and base SKUs. Leave blank for a standalone SKU.</small>
+                                </div>
+
+                                <div>
+                                    <label>Base</label>
+                                    <select value={newProduct.baseType} onChange={(e) => setNewProduct({ ...newProduct, baseType: e.target.value })}>
+                                        <option value="">Not configured</option>
+                                        {PRODUCT_BASES.map((base) => <option key={base} value={base}>{base}</option>)}
                                     </select>
                                 </div>
 

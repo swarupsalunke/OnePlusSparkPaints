@@ -105,6 +105,7 @@ const Dashboard = () => {
     totalDealers: null,
     totalOrders: null,
     totalSales: null,
+    unpricedOrders: 0,
     totalRewards: null,
     salesOverview: [],
     orderStatus: [],
@@ -254,7 +255,7 @@ const Dashboard = () => {
       { title: "Total Users", value: stats.totalUsers, subtitle: "Registered users", icon: Users, type: "number", available: true },
       { title: "Total Dealers", value: stats.totalDealers, subtitle: "Registered dealers", icon: Store, type: "number", available: isNumber(stats.totalDealers) },
       { title: "Total Orders", value: stats.totalOrders, subtitle: "Orders placed", icon: ShoppingCart, type: "number", available: isNumber(stats.totalOrders) },
-      { title: "Total Sales", value: stats.totalSales, subtitle: "Total sales", icon: BarChart3, type: "currency", available: isNumber(stats.totalSales) },
+      { title: "Total Sales", value: stats.totalSales, subtitle: stats.unpricedOrders ? `Excludes ${stats.unpricedOrders} unpriced orders` : "Total sales", icon: BarChart3, type: "currency", available: isNumber(stats.totalSales) },
       { title: "Total Rewards", value: stats.totalRewards, subtitle: "Rewards issued", icon: Gift, type: "number", available: isNumber(stats.totalRewards) },
     ],
     [stats]
