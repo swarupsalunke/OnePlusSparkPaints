@@ -169,6 +169,20 @@ const storeToForm = (store, employeeMaster = []) => ({
 const employeeLabel = (employee) =>
     `${employee.name} · ${employee.employeeId || "No ID"}${employee.designation ? ` · ${employee.designation}` : ""}`;
 
+const storeSectionTabs = [
+    { id: 1, label: "Store Information" },
+    { id: 2, label: "Working Hours" },
+    { id: 3, label: "Store Manager" },
+    { id: 4, label: "Manager Incentive" },
+    { id: 5, label: "Employees" },
+    { id: 6, label: "Cashier" },
+    { id: 7, label: "Financial Settings" },
+    { id: 8, label: "Bank & Payments" },
+    { id: 9, label: "Tally Integration" },
+    { id: 10, label: "Data Fetch" },
+    { id: 11, label: "Documents & Notes" },
+];
+
 function Field({ label, children, className = "" }) {
     return (
         <label className={`store-field ${className}`}>
@@ -178,7 +192,8 @@ function Field({ label, children, className = "" }) {
     );
 }
 
-function Section({ title, icon: Icon, children, className = "" }) {
+function Section({ title, icon: Icon, children, className = "", active = true }) {
+    if (!active) return null;
     return (
         <section className={`store-section ${className}`}>
             <h2>{createElement(Icon, { size: 17 })} {title}</h2>
@@ -198,6 +213,7 @@ export default function DailyCashReport() {
         }
     }, []);
     const [activeTab, setActiveTab] = useState("create");
+    const [activeSection, setActiveSection] = useState(1);
     const [form, setForm] = useState(emptyForm);
     const [stores, setStores] = useState([]);
     const [employees, setEmployees] = useState([]);
@@ -350,6 +366,7 @@ export default function DailyCashReport() {
     const beginCreate = () => {
         setEditingStoreId("");
         setForm(emptyForm());
+        setActiveSection(1);
         setError("");
         setSuccess("");
         setViewingStore(null);
@@ -359,6 +376,7 @@ export default function DailyCashReport() {
     const beginEdit = (store) => {
         setEditingStoreId(store._id);
         setForm(storeToForm(store, employees));
+        setActiveSection(1);
         setError("");
         setSuccess("");
         setViewingStore(null);
@@ -368,6 +386,34 @@ export default function DailyCashReport() {
 
     const submitStore = async (event) => {
         event.preventDefault();
+        if (!form.storeName.trim() || !form.storeType || !form.address.trim()) {
+            setActiveSection(1);
+            setError("Complete the required Store Information fields before saving.");
+            return;
+        }
+        if (!form.openingTime || !form.closingTime) {
+            setActiveSection(2);
+            setError("Set the store opening and closing times before saving.");
+            return;
+        }
+        if (form.managerAssignment.employee &&
+            (!form.managerAssignment.effectiveDate || form.managerAssignment.fixedMonthlySalary === "")) {
+            setActiveSection(3);
+            setError("Enter the manager assignment date and fixed monthly salary before saving.");
+            return;
+        }
+        if ((form.cashierAssignment.primary || form.cashierAssignment.alternate) &&
+            !form.cashierAssignment.effectiveDate) {
+            setActiveSection(6);
+            setError("Enter the cashier assignment effective date before saving.");
+            return;
+        }
+        if (form.tallyIntegration.enabled &&
+            (!form.tallyIntegration.companyName.trim() || !form.tallyIntegration.godownLocation.trim())) {
+            setActiveSection(9);
+            setError("Enter the Tally Company and Godown / Location before saving.");
+            return;
+        }
         setSaving(true);
         setError("");
         setSuccess("");
@@ -384,6 +430,7 @@ export default function DailyCashReport() {
             setSuccess(response.data.message || (editingStoreId ? "Store updated successfully" : "Store created successfully"));
             setEditingStoreId("");
             setForm(emptyForm());
+            setActiveSection(1);
             await loadData();
         } catch (requestError) {
             console.error("Save store error:", requestError);
@@ -597,7 +644,33 @@ export default function DailyCashReport() {
                         {editingStoreId && <span className="store-code-badge">{stores.find((store) => store._id === editingStoreId)?.storeCode || ""}</span>}
                     </div>
 
-                    <Section title="1. Store Basic Information" icon={Building2}>
+                    <nav className="store-section-tabs" role="tablist" aria-label="Store setup steps">
+                        {storeSectionTabs.map((tab) => (
+                            <button
+                                key={tab.id}
+                                id={`store-step-tab-${tab.id}`}
+                                className={activeSection === tab.id ? "active" : ""}
+                                type="button"
+                                role="tab"
+                                aria-selected={activeSection === tab.id}
+                                aria-controls="store-step-panel"
+                                onClick={() => {
+                                    setActiveSection(tab.id);
+                                    setError("");
+                                }}
+                            >
+                                <span>{String(tab.id).padStart(2, "0")}</span>{tab.label}
+                            </button>
+                        ))}
+                    </nav>
+                    <div
+                        id="store-step-panel"
+                        className="store-step-panel"
+                        role="tabpanel"
+                        aria-labelledby={`store-step-tab-${activeSection}`}
+                        tabIndex={0}
+                    >
+                    <Section active={activeSection === 1} title="1. Store Basic Information" icon={Building2}>
                         <div className="store-grid two">
                             <Field label="Store ID"><input value={stores.find((store) => store._id === editingStoreId)?.storeId || (editingStoreId ? "Loading..." : "Auto generated")} readOnly /></Field>
                             <Field label="Store Type *">
@@ -622,7 +695,7 @@ export default function DailyCashReport() {
                         </div>
                     </Section>
 
-                    <Section title="2. Store Working Hours" icon={Clock3}>
+                    <Section active={activeSection === 2} title="2. Store Working Hours" icon={Clock3}>
                         <div className="store-grid two">
                             <Field label="Daily Opening Time *"><input type="time" required value={form.openingTime} onChange={(event) => updateForm("openingTime", event.target.value)} /></Field>
                             <Field label="Daily Closing Time *"><input type="time" required value={form.closingTime} onChange={(event) => updateForm("closingTime", event.target.value)} /></Field>
@@ -641,7 +714,7 @@ export default function DailyCashReport() {
                         </div>
                     </Section>
 
-                    <Section title="3. Store Manager Assignment" icon={Users}>
+                    <Section active={activeSection === 3} title="3. Store Manager Assignment" icon={Users}>
                         <div className="store-grid two">
                             <Field label="Assign / Change Manager">
                                 <select value={form.managerAssignment.employee} onChange={(event) => updateNested("managerAssignment", "employee", event.target.value)}>
@@ -668,7 +741,7 @@ export default function DailyCashReport() {
                         <p className="store-help-text">Manager name, Employee ID, contact, email and designation are read from Employee Master. Assignment and salary/incentive changes are recorded in history.</p>
                     </Section>
 
-                    <Section title="4. Manager Incentive Policy" icon={Wallet}>
+                    <Section active={activeSection === 4} title="4. Manager Incentive Policy" icon={Wallet}>
                         <div className="incentive-table" role="table" aria-label="Manager incentive policy">
                             <div className="incentive-row heading" role="row"><span>Incentive Condition</span><span>Percentage</span></div>
                             {[
@@ -702,7 +775,7 @@ export default function DailyCashReport() {
                         <p className="store-help-text">Eligible sales exclude applicable returns and cancellations. Payroll calculations can be integrated in the next HR/Payroll workflow phase.</p>
                     </Section>
 
-                    <Section title="5. Store Employee Management" icon={Users}>
+                    <Section active={activeSection === 5} title="5. Store Employee Management" icon={Users}>
                         <div className="store-employee-add">
                             <Field label="Search Employee Master">
                                 <input value={employeeSearch} onChange={(event) => setEmployeeSearch(event.target.value)} placeholder="Search by name, employee ID or contact" />
@@ -777,7 +850,7 @@ export default function DailyCashReport() {
                         <p className="store-help-text">Employee identity, contact and joining date come from Employee Master. Salary revisions update HR Payroll Master and are recorded in assignment history.</p>
                     </Section>
 
-                    <Section title="6. Authorized Cashier Management" icon={Wallet}>
+                    <Section active={activeSection === 6} title="6. Authorized Cashier Management" icon={Wallet}>
                         <div className="store-grid two">
                             <Field label="Primary Cashier">
                                 <select value={form.cashierAssignment.primary} onChange={(event) => updateNested("cashierAssignment", "primary", event.target.value)}>
@@ -812,7 +885,7 @@ export default function DailyCashReport() {
                         </div>}
                     </Section>
 
-                    <Section title="7. Store-wise Financial Configuration" icon={Wallet}>
+                    <Section active={activeSection === 7} title="7. Store-wise Financial Configuration" icon={Wallet}>
                         <div className="store-grid two">
                             <Field label="Minimum Opening Cash / Float (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.minimumOpeningCash} onChange={(event) => updateNested("financialSettings", "minimumOpeningCash", event.target.value)} /></Field>
                             <Field label="Maximum Permitted Closing Cash (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.maximumClosingCashLimit} onChange={(event) => updateNested("financialSettings", "maximumClosingCashLimit", event.target.value)} /></Field>
@@ -854,7 +927,7 @@ export default function DailyCashReport() {
                         </div>
                     </Section>
 
-                    <Section title="8. Store Bank & Online Payment Accounts" icon={Wallet}>
+                    <Section active={activeSection === 8} title="8. Store Bank & Online Payment Accounts" icon={Wallet}>
                         <div className="store-bank-assign-controls">
                             <Field label="Approved Company Bank Account">
                                 <select value={bankAccountToAssign} onChange={(event) => setBankAccountToAssign(event.target.value)}>
@@ -893,7 +966,7 @@ export default function DailyCashReport() {
                         <p className="store-help-text">Full account number is encrypted in Bank Master. Store assignment pages display only the last four digits; only Super Admin can reveal full details.</p>
                     </Section>
 
-                    <Section title="9. Tally Store Integration" icon={Building2}>
+                    <Section active={activeSection === 9} title="9. Tally Store Integration" icon={Building2}>
                         <label className="store-transfer-toggle tally-enable"><input type="checkbox" checked={form.tallyIntegration.enabled} onChange={(event) => updateNested("tallyIntegration", "enabled", event.target.checked)} /> Enable Tally Closing Stock Integration</label>
                         <div className="store-grid two tally-settings">
                             <Field label="Tally Company Name" className="span-two"><input value={form.tallyIntegration.companyName} onChange={(event) => updateNested("tallyIntegration", "companyName", event.target.value)} placeholder="Map to a company in Tally" /></Field>
@@ -914,7 +987,7 @@ export default function DailyCashReport() {
                         <p className="store-help-text">Automatic sync uses the backend TALLY_XML_URL connection. A failed or missing connector never falls back to sample stock values.</p>
                     </Section>
 
-                    <Section title="10. Automatic Data Fetch Configuration" icon={Settings}>
+                    <Section active={activeSection === 10} title="10. Automatic Data Fetch Configuration" icon={Settings}>
                         <label className="store-transfer-toggle store-integration-toggle">
                             <input
                                 type="checkbox"
@@ -942,7 +1015,7 @@ export default function DailyCashReport() {
                         <p className="store-help-text">Enabled stores are available to authorized ERP modules through the Store Integration API. Sensitive bank account numbers remain masked.</p>
                     </Section>
 
-                    <Section title="11. Store Documents & Management Notes" icon={FileText}>
+                    <Section active={activeSection === 11} title="11. Store Documents & Management Notes" icon={FileText}>
                         <label className="store-doc-dropzone">
                             <Upload size={20} />
                             <strong>Store Documents</strong>
@@ -970,8 +1043,28 @@ export default function DailyCashReport() {
                         </div>
                         <Field label="Store Management Notes"><textarea rows="4" value={form.managementNotes} onChange={(event) => updateForm("managementNotes", event.target.value)} placeholder="Enter additional store policies, special instructions and management conditions..." /></Field>
                     </Section>
+                    </div>
 
                     <footer className="store-form-actions">
+                        <div className="store-step-navigation">
+                            <button
+                                className="store-secondary-button"
+                                type="button"
+                                disabled={activeSection === 1}
+                                onClick={() => setActiveSection((section) => Math.max(1, section - 1))}
+                            >
+                                Previous
+                            </button>
+                            <span>Step {activeSection} of {storeSectionTabs.length}</span>
+                            <button
+                                className="store-secondary-button"
+                                type="button"
+                                disabled={activeSection === storeSectionTabs.length}
+                                onClick={() => setActiveSection((section) => Math.min(storeSectionTabs.length, section + 1))}
+                            >
+                                Next
+                            </button>
+                        </div>
                         <button className="store-secondary-button" type="button" onClick={beginCreate}>Clear</button>
                         <button className="store-primary-button" type="submit" disabled={saving || uploading}>
                             <Save size={16} /> {saving ? "Saving..." : editingStoreId ? "Save Changes" : "Create Store"}
