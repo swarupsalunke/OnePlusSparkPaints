@@ -172,6 +172,8 @@ const storeToForm = (store, employeeMaster = []) => ({
 const employeeLabel = (employee) =>
     `${employee.name} · ${employee.employeeId || "No ID"}${employee.designation ? ` · ${employee.designation}` : ""}`;
 
+const documentDownloadKey = (document) => document?._id || document?.publicId || document?.url || "";
+
 const employeeAssignmentForm = () => ({
     name: "",
     email: "",
@@ -575,17 +577,24 @@ export default function DailyCashReport() {
     };
 
     const downloadStoreDocument = async (storeId, document) => {
-        if (!storeId || !document?._id) {
-            setError("Save the store before downloading its document.");
+        if (!document?.url) {
+            setError("The document URL is unavailable.");
             return;
         }
-        setDownloadingDocumentId(document._id);
+        const downloadKey = documentDownloadKey(document);
+        setDownloadingDocumentId(downloadKey);
         setError("");
         try {
-            const response = await axios.get(
-                `${STORES_API}/${storeId}/documents/${document._id}/download`,
-                { headers, responseType: "blob" }
-            );
+            const response = storeId && document._id
+                ? await axios.get(
+                    `${STORES_API}/${storeId}/documents/${document._id}/download`,
+                    { headers, responseType: "blob" }
+                )
+                : await axios.post(
+                    `${STORES_API}/documents/download`,
+                    { url: document.url, name: document.name },
+                    { headers, responseType: "blob" }
+                );
             saveBlob(response.data, document.name || "store-document");
         } catch (requestError) {
             console.error("Download store document error:", requestError);
@@ -1224,11 +1233,11 @@ export default function DailyCashReport() {
                                     <div className="store-document-actions">
                                         <button
                                             type="button"
-                                            disabled={!editingStoreId || !document._id || downloadingDocumentId === document._id}
-                                            title={!document._id ? "Save the store before downloading" : "Download document"}
+                                            disabled={!document.url || downloadingDocumentId === documentDownloadKey(document)}
+                                            title={!document.url ? "Document URL unavailable" : "Download document"}
                                             onClick={() => downloadStoreDocument(editingStoreId, document)}
                                         >
-                                            <Download size={15} /> {downloadingDocumentId === document._id ? "Downloading..." : "Download"}
+                                            <Download size={15} /> {downloadingDocumentId === documentDownloadKey(document) ? "Downloading..." : "Download"}
                                         </button>
                                     <button type="button" aria-label={`Remove ${document.name}`} onClick={() => updateForm("documents", form.documents.filter((_, itemIndex) => itemIndex !== index))}><X size={15} /></button>
                                     </div>
@@ -1336,8 +1345,8 @@ export default function DailyCashReport() {
                                 {viewingStore.documents.map((document) => (
                                     <div className="store-document" key={document._id}>
                                         <span className="store-document-name"><FileText size={15} /> {document.name}</span>
-                                        <button type="button" disabled={downloadingDocumentId === document._id} onClick={() => downloadStoreDocument(viewingStore._id, document)}>
-                                            <Download size={15} /> {downloadingDocumentId === document._id ? "Downloading..." : "Download"}
+                                        <button type="button" disabled={downloadingDocumentId === documentDownloadKey(document)} onClick={() => downloadStoreDocument(viewingStore._id, document)}>
+                                            <Download size={15} /> {downloadingDocumentId === documentDownloadKey(document) ? "Downloading..." : "Download"}
                                         </button>
                                     </div>
                                 ))}
