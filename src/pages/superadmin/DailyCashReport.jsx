@@ -23,6 +23,7 @@ import "../../css/superadmin/storeManagement.css";
 
 const STORES_API = `${API_BASE_URL}/api/stores`;
 const BANK_ACCOUNTS_API = `${API_BASE_URL}/api/bank-accounts`;
+const EMPLOYEES_API = `${API_BASE_URL}/api/hr/employees`;
 
 const emptyForm = () => ({
     storeName: "",
@@ -37,6 +38,8 @@ const emptyForm = () => ({
     openingDate: "",
     openingTime: "09:00",
     closingTime: "20:00",
+    openingPhoto: null,
+    closingPhoto: null,
     weeklyHoliday: "NONE",
     status: "ACTIVE",
     erpIntegrationEnabled: true,
@@ -169,6 +172,18 @@ const storeToForm = (store, employeeMaster = []) => ({
 const employeeLabel = (employee) =>
     `${employee.name} · ${employee.employeeId || "No ID"}${employee.designation ? ` · ${employee.designation}` : ""}`;
 
+const employeeAssignmentForm = () => ({
+    name: "",
+    email: "",
+    mobile: "",
+    designation: "Store Assistant",
+    monthlySalary: "",
+    incentivePercent: "1",
+    joiningDate: "",
+    assignmentDate: new Date().toISOString().slice(0, 10),
+    employmentStatus: "ACTIVE",
+});
+
 const storeSectionTabs = [
     { id: 1, label: "Store Information" },
     { id: 2, label: "Working Hours" },
@@ -221,8 +236,10 @@ export default function DailyCashReport() {
     const [bankMasterAccounts, setBankMasterAccounts] = useState([]);
     const [editingStoreId, setEditingStoreId] = useState("");
     const [viewingStore, setViewingStore] = useState(null);
-    const [employeeToAdd, setEmployeeToAdd] = useState("");
-    const [employeeSearch, setEmployeeSearch] = useState("");
+    const [employeeFormOpen, setEmployeeFormOpen] = useState(false);
+    const [employeeForm, setEmployeeForm] = useState(employeeAssignmentForm);
+    const [employeeFormError, setEmployeeFormError] = useState("");
+    const [savingEmployee, setSavingEmployee] = useState(false);
     const [bankAccountToAssign, setBankAccountToAssign] = useState("");
     const [bankMasterOpen, setBankMasterOpen] = useState(false);
     const [bankMasterForm, setBankMasterForm] = useState({
@@ -318,19 +335,81 @@ export default function DailyCashReport() {
         }));
     };
 
-    const addEmployeeAssignment = () => {
-        const employee = employees.find((item) => item._id === employeeToAdd);
-        if (!employee) return;
-        if (form.employeeAssignments.some((assignment) => assignment.employee === employee._id)) {
-            setError("This employee is already listed for this store.");
+    const openEmployeeForm = () => {
+        setEmployeeForm(employeeAssignmentForm());
+        setEmployeeFormError("");
+        setError("");
+        setSuccess("");
+        setEmployeeFormOpen(true);
+    };
+
+    const closeEmployeeForm = () => {
+        setEmployeeFormOpen(false);
+        setEmployeeFormError("");
+    };
+
+    const addEmployeeAssignment = async () => {
+        if (savingEmployee) return;
+        const name = employeeForm.name.trim();
+        const email = employeeForm.email.trim().toLowerCase();
+        const mobile = employeeForm.mobile.trim();
+        const designation = employeeForm.designation.trim();
+        const monthlySalary = Number(employeeForm.monthlySalary);
+        const incentivePercent = Number(employeeForm.incentivePercent);
+        if (!name || !email || !mobile || !designation ||
+            !employeeForm.joiningDate || !employeeForm.assignmentDate ||
+            employeeForm.monthlySalary === "" || employeeForm.incentivePercent === "" ||
+            !Number.isFinite(monthlySalary) || monthlySalary < 0 ||
+            !Number.isFinite(incentivePercent) || incentivePercent < 0) {
+            setEmployeeFormError("Complete all employee details, salary, incentive and both dates.");
             return;
         }
-        setForm((current) => ({
-            ...current,
-            employeeAssignments: [...current.employeeAssignments, emptyEmployeeAssignment(employee)],
-        }));
-        setEmployeeToAdd("");
-        setError("");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            setEmployeeFormError("Enter a valid employee email address.");
+            return;
+        }
+        if (employees.some((employee) => employee.email?.trim().toLowerCase() === email)) {
+            setEmployeeFormError("This email already exists in Employee Master. Enter a unique email for the new employee.");
+            return;
+        }
+        setSavingEmployee(true);
+        setEmployeeFormError("");
+        try {
+            const response = await axios.post(EMPLOYEES_API, {
+                name,
+                email,
+                mobile,
+                designation,
+                status: employeeForm.employmentStatus,
+                joiningDate: employeeForm.joiningDate,
+            }, { headers });
+            if (!response.data?.success || !response.data?.employee?._id) {
+                throw new Error(response.data?.message || "Employee was not created");
+            }
+            const employee = response.data.employee;
+            const assignment = {
+                ...emptyEmployeeAssignment(employee),
+                designation,
+                monthlySalary,
+                incentivePercent,
+                joiningDate: employeeForm.joiningDate,
+                assignmentDate: employeeForm.assignmentDate,
+                employmentStatus: employeeForm.employmentStatus,
+            };
+            setEmployees((current) => [...current, employee]);
+            setForm((current) => ({
+                ...current,
+                employeeAssignments: [...current.employeeAssignments, assignment],
+            }));
+            closeEmployeeForm();
+            setError("");
+            setSuccess(`Employee ${employee.employeeId} created. Save the store to persist the assignment.`);
+        } catch (requestError) {
+            console.error("Create store employee error:", requestError);
+            setEmployeeFormError(requestError.response?.data?.message || requestError.message || "Unable to create employee");
+        } finally {
+            setSavingEmployee(false);
+        }
     };
 
     const addBankAccount = () => {
@@ -459,6 +538,37 @@ export default function DailyCashReport() {
         } catch (requestError) {
             console.error("Upload store document error:", requestError);
             setError(requestError.response?.data?.message || requestError.message || "Unable to upload document");
+        } finally {
+            setUploading(false);
+        }
+    };
+
+    const uploadWorkingHoursPhoto = async (event, field) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        if (!file.type.startsWith("image/")) {
+            setError("Opening and closing photos must be image files.");
+            return;
+        }
+        const data = new FormData();
+        data.append("file", file);
+        setUploading(true);
+        setError("");
+        try {
+            const response = await axios.post(`${STORES_API}/documents/upload`, data, {
+                headers: { ...headers, "Content-Type": "multipart/form-data" },
+            });
+            if (!response.data?.success || !response.data?.document?.url) {
+                throw new Error(response.data?.message || "Unable to upload working-hours photo");
+            }
+            updateForm(field, {
+                ...response.data.document,
+                uploadedAt: new Date().toISOString(),
+            });
+        } catch (requestError) {
+            console.error("Upload working-hours photo error:", requestError);
+            setError(requestError.response?.data?.message || requestError.message || "Unable to upload working-hours photo");
         } finally {
             setUploading(false);
         }
@@ -706,11 +816,41 @@ export default function DailyCashReport() {
                                 </select>
                             </Field>
                         </div>
+                        <div className="store-working-photos">
+                            {[
+                                ["openingPhoto", "Store Opening Photo"],
+                                ["closingPhoto", "Store Closing Photo"],
+                            ].map(([field, label]) => {
+                                const photo = form[field];
+                                return (
+                                    <div className="store-working-photo" key={field}>
+                                        <label className="store-photo-upload">
+                                            <span>{label}</span>
+                                            <input
+                                                type="file"
+                                                accept="image/jpeg,image/png,image/webp"
+                                                capture="environment"
+                                                disabled={uploading}
+                                                onChange={(event) => uploadWorkingHoursPhoto(event, field)}
+                                            />
+                                            <small>{uploading ? "Uploading..." : "Upload JPG, PNG or WEBP (max 10 MB)"}</small>
+                                        </label>
+                                        {photo?.url ? (
+                                            <div className="store-working-photo-preview">
+                                                <img src={photo.url} alt={label} />
+                                                <span>{photo.name || label}</span>
+                                                <button type="button" onClick={() => updateForm(field, null)}>Remove</button>
+                                            </div>
+                                        ) : <p className="store-working-photo-empty">No {label.toLowerCase()} uploaded.</p>}
+                                    </div>
+                                );
+                            })}
+                        </div>
                         <div className="store-working-rules">
                             {["Mandatory daily opening photo", "Mandatory daily closing photo", "Automatic server timestamp", "Mandatory reason for late opening", "Mandatory reason for early closing"].map((rule) => (
                                 <p key={rule}><Check size={15} /> {rule}</p>
                             ))}
-                            <small>Photo and timestamp controls will be available in the Daily Store Opening &amp; Closing module.</small>
+                            <small>These opening and closing photos are saved with the store's working-hours settings.</small>
                         </div>
                     </Section>
 
@@ -777,34 +917,88 @@ export default function DailyCashReport() {
 
                     <Section active={activeSection === 5} title="5. Store Employee Management" icon={Users}>
                         <div className="store-employee-add">
-                            <Field label="Search Employee Master">
-                                <input value={employeeSearch} onChange={(event) => setEmployeeSearch(event.target.value)} placeholder="Search by name, employee ID or contact" />
-                            </Field>
-                            <Field label="Select Employee">
-                                <select value={employeeToAdd} onChange={(event) => setEmployeeToAdd(event.target.value)}>
-                                    <option value="">Choose an employee</option>
-                                    {employees
-                                        .filter((employee) =>
-                                            `${employee.name} ${employee.employeeId} ${employee.mobile}`.toLowerCase().includes(employeeSearch.toLowerCase()) &&
-                                            !form.employeeAssignments.some((assignment) => assignment.employee === employee._id) &&
-                                            employee._id !== form.managerAssignment.employee
-                                        )
-                                        .map((employee) => {
-                                            const assignedStore = stores.find((store) =>
-                                                (store.employeeAssignments || []).some((assigned) => getEmployeeId(assigned) === employee._id)
-                                            );
-                                            return (
-                                                <option key={employee._id} value={employee._id}>
-                                                    {employeeLabel(employee)}{assignedStore ? ` · Currently at ${assignedStore.storeName}` : ""}
-                                                </option>
-                                            );
-                                        })}
-                                </select>
-                            </Field>
-                            <button className="store-secondary-button" type="button" disabled={!employeeToAdd} onClick={addEmployeeAssignment}>
-                                <Plus size={15} /> {stores.some((store) => store._id !== editingStoreId && (store.employeeAssignments || []).some((assigned) => getEmployeeId(assigned) === employeeToAdd)) ? "Transfer Employee" : "Add Employee"}
+                            <p>Create a new employee directly and assign the generated Employee ID to this store.</p>
+                            <button className="store-secondary-button" type="button" onClick={openEmployeeForm}>
+                                <Plus size={15} /> Add Employee
                             </button>
                         </div>
+                        {employeeFormOpen && (
+                            <div className="store-employee-modal-backdrop" role="presentation">
+                                <div
+                                    className="store-employee-modal"
+                                    role="dialog"
+                                    aria-modal="true"
+                                    aria-labelledby="store-employee-modal-title"
+                                >
+                                    <header>
+                                        <div>
+                                            <h3 id="store-employee-modal-title">Add New Employee to Store</h3>
+                                            <p>Employee ID is generated automatically after creating the Employee Master record.</p>
+                                        </div>
+                                        <button type="button" aria-label="Close employee form" disabled={savingEmployee} onClick={closeEmployeeForm}><X size={18} /></button>
+                                    </header>
+                                    {employeeFormError && <div className="store-alert error" role="alert">{employeeFormError}</div>}
+                                    <div className="store-grid store-employee-identity">
+                                        <Field label="Employee Name">
+                                            <input required disabled={savingEmployee} value={employeeForm.name} onChange={(event) => setEmployeeForm((current) => ({ ...current, name: event.target.value }))} />
+                                        </Field>
+                                        <Field label="Contact Number">
+                                            <input required type="tel" disabled={savingEmployee} value={employeeForm.mobile} onChange={(event) => setEmployeeForm((current) => ({ ...current, mobile: event.target.value }))} />
+                                        </Field>
+                                        <Field label="Email (required by Employee Master)">
+                                            <input required type="email" disabled={savingEmployee} value={employeeForm.email} onChange={(event) => setEmployeeForm((current) => ({ ...current, email: event.target.value }))} />
+                                        </Field>
+                                    </div>
+                                    <div className="store-table-wrap employee-assignment-entry-wrap">
+                                        <table className="store-table employee-assignment-table employee-assignment-entry-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Sr.</th>
+                                                    <th>Employee ID</th>
+                                                    <th>Employee Name</th>
+                                                    <th>Contact</th>
+                                                    <th>Designation / Role</th>
+                                                    <th>Monthly Salary (₹)</th>
+                                                    <th>Incentive %</th>
+                                                    <th>Joining Date</th>
+                                                    <th>Assignment Date</th>
+                                                    <th>Status</th>
+                                                    <th>Action</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr>
+                                                    <td>{form.employeeAssignments.length + 1}</td>
+                                                    <td><input aria-label="Employee ID" readOnly placeholder="Auto generated" /></td>
+                                                    <td><input aria-label="Employee Name" readOnly value={employeeForm.name} /></td>
+                                                    <td><input aria-label="Contact" readOnly value={employeeForm.mobile} /></td>
+                                                    <td><input aria-label="Designation / Role" required disabled={savingEmployee} value={employeeForm.designation} onChange={(event) => setEmployeeForm((current) => ({ ...current, designation: event.target.value }))} /></td>
+                                                    <td><input aria-label="Monthly Salary" type="number" min="0" step="0.01" required disabled={savingEmployee} value={employeeForm.monthlySalary} onChange={(event) => setEmployeeForm((current) => ({ ...current, monthlySalary: event.target.value }))} /></td>
+                                                    <td><input aria-label="Incentive percentage" type="number" min="0" step="0.01" required disabled={savingEmployee} value={employeeForm.incentivePercent} onChange={(event) => setEmployeeForm((current) => ({ ...current, incentivePercent: event.target.value }))} /></td>
+                                                    <td><input aria-label="Joining Date" type="date" required disabled={savingEmployee} value={employeeForm.joiningDate} onChange={(event) => setEmployeeForm((current) => ({ ...current, joiningDate: event.target.value }))} /></td>
+                                                    <td><input aria-label="Assignment Date" type="date" required disabled={savingEmployee} value={employeeForm.assignmentDate} onChange={(event) => setEmployeeForm((current) => ({ ...current, assignmentDate: event.target.value }))} /></td>
+                                                    <td>
+                                                        <select aria-label="Employment Status" disabled={savingEmployee} value={employeeForm.employmentStatus} onChange={(event) => setEmployeeForm((current) => ({ ...current, employmentStatus: event.target.value }))}>
+                                                            <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+                                                        </select>
+                                                    </td>
+                                                    <td><button className="store-remove-row" type="button" aria-label="Clear employee form row" onClick={() => {
+                                                        setEmployeeForm(employeeAssignmentForm());
+                                                        setEmployeeFormError("");
+                                                    }} disabled={savingEmployee}><X size={15} /></button></td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <footer>
+                                        <button className="store-secondary-button" type="button" disabled={savingEmployee} onClick={closeEmployeeForm}>Cancel</button>
+                                        <button className="store-primary-button" type="button" disabled={savingEmployee} onClick={addEmployeeAssignment}>
+                                            <Plus size={15} /> {savingEmployee ? "Creating Employee..." : "Create Employee & Add to Store"}
+                                        </button>
+                                    </footer>
+                                </div>
+                            </div>
+                        )}
                         <label className="store-transfer-toggle employee-transfer-check">
                             <input type="checkbox" checked={form.transferEmployees} onChange={(event) => updateForm("transferEmployees", event.target.checked)} />
                             Confirm transfer of employees already assigned to another store
@@ -832,7 +1026,7 @@ export default function DailyCashReport() {
                                                 <td><select value={assignment.designation || ""} onChange={(event) => updateEmployeeAssignment(index, "designation", event.target.value)}>{designations.map((designation) => <option key={designation}>{designation}</option>)}</select></td>
                                                 <td><input aria-label={`Salary for ${employee?.name || "employee"}`} type="number" min="0" step="0.01" value={assignment.monthlySalary} onChange={(event) => updateEmployeeAssignment(index, "monthlySalary", event.target.value)} /></td>
                                                 <td><input aria-label={`Incentive for ${employee?.name || "employee"}`} type="number" min="0" step="0.01" value={assignment.incentivePercent} onChange={(event) => updateEmployeeAssignment(index, "incentivePercent", event.target.value)} /></td>
-                                                <td>{employee?.joiningDate ? new Date(employee.joiningDate).toLocaleDateString("en-IN") : assignment.joiningDate || "—"}</td>
+                                                <td><input aria-label={`Joining date for ${employee?.name || "employee"}`} type="date" value={assignment.joiningDate || (employee?.joiningDate ? new Date(employee.joiningDate).toISOString().slice(0, 10) : "")} onChange={(event) => updateEmployeeAssignment(index, "joiningDate", event.target.value)} /></td>
                                                 <td><input aria-label={`Assignment date for ${employee?.name || "employee"}`} type="date" value={assignment.assignmentDate || ""} onChange={(event) => updateEmployeeAssignment(index, "assignmentDate", event.target.value)} /></td>
                                                 <td><select value={assignment.employmentStatus || "ACTIVE"} onChange={(event) => updateEmployeeAssignment(index, "employmentStatus", event.target.value)}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></td>
                                                 <td><button className="store-remove-row" type="button" onClick={() => updateForm("employeeAssignments", form.employeeAssignments.filter((_, rowIndex) => rowIndex !== index))} aria-label={`Remove ${employee?.name || "employee"} assignment`}><X size={15} /></button></td>
@@ -847,7 +1041,7 @@ export default function DailyCashReport() {
                             <article><span>Total Assigned Staff Including Manager</span><strong>{assignedEmployeeCount}</strong></article>
                             <article><span>Total Monthly Fixed Payroll</span><strong>₹{totalMonthlyPayroll.toLocaleString("en-IN")}</strong></article>
                         </div>
-                        <p className="store-help-text">Employee identity, contact and joining date come from Employee Master. Salary revisions update HR Payroll Master and are recorded in assignment history.</p>
+                        <p className="store-help-text">New employees are created in Employee Master and receive an automatic Employee ID. Save the store to persist the assignment; salary revisions update HR Payroll Master and assignment changes are recorded in history.</p>
                     </Section>
 
                     <Section active={activeSection === 6} title="6. Authorized Cashier Management" icon={Wallet}>
@@ -1120,6 +1314,19 @@ export default function DailyCashReport() {
                                 <span><b>Tally integration</b>{viewingStore.tallyIntegration?.status?.replace(/_/g, " ") || (viewingStore.tallyIntegration?.enabled ? "PENDING CONFIGURATION" : "Disabled")}</span>
                                 <span><b>Tally closing stock</b>{viewingStore.tallyIntegration?.closingStockValue == null ? "Not available" : `₹${Number(viewingStore.tallyIntegration.closingStockValue).toLocaleString("en-IN")}`}</span>
                             </div>
+                            {(viewingStore.openingPhoto?.url || viewingStore.closingPhoto?.url) && (
+                                <div className="store-detail-photos">
+                                    {[
+                                        ["openingPhoto", "Opening photo"],
+                                        ["closingPhoto", "Closing photo"],
+                                    ].filter(([field]) => viewingStore[field]?.url).map(([field, label]) => (
+                                        <figure key={field}>
+                                            <img src={viewingStore[field].url} alt={`${viewingStore.storeName} ${label}`} />
+                                            <figcaption>{label}{viewingStore[field].uploadedAt ? ` · ${new Date(viewingStore[field].uploadedAt).toLocaleDateString("en-IN")}` : ""}</figcaption>
+                                        </figure>
+                                    ))}
+                                </div>
+                            )}
                             {viewingStore.managementNotes && <div className="store-management-notes">
                                 <strong>Management Notes</strong>
                                 <p>{viewingStore.managementNotes}</p>
