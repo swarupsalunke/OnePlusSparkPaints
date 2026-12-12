@@ -1,944 +1,1144 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { createElement, useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
-import "../../css/superadmin/dailyCashReport.css";
-import { API_BASE_URL } from "../../config/api";
 import {
-    Printer, ReceiptText, Wallet, TrendingDown, ArrowLeftRight,
-    PiggyBank, Trash2, CalendarDays, CheckCircle2, XCircle, FileDown,
+    Building2,
+    Check,
+    Clock3,
+    Download,
+    FileText,
+    History,
+    Pencil,
+    Plus,
+    Save,
+    Settings,
+    Store,
+    Upload,
+    Users,
+    Wallet,
+    X,
 } from "lucide-react";
+import { API_BASE_URL } from "../../config/api";
+import { getDownloadErrorMessage, saveBlob } from "../../utils/documentDownloads";
+import "../../css/superadmin/storeManagement.css";
 
-const API_URL = `${API_BASE_URL}/api/daily-cash-reports`;
-const PAYMENT_MODES = ["CASH", "UPI", "CARD", "NET_BANKING", "OTHER"];
-const money = (value) => `₹ ${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const STORES_API = `${API_BASE_URL}/api/stores`;
+const BANK_ACCOUNTS_API = `${API_BASE_URL}/api/bank-accounts`;
+
 const emptyForm = () => ({
-    reportDate: new Date().toLocaleDateString("en-CA"), reportTime: "", shift: "", branch: "", storeName: "", cashierId: "", cashierName: "", openingBalanceSource: "MANUAL",
-    openingCashBalance: "", collections: { cash: "", upi: "", card: "", netBanking: "", other: "" },
-    receipts: [], creditBills: [], expenses: [], advanceSalary: [], cashTransfersIn: [], cashTransfersOut: [], purchaseBills: [], salesReturns: [], documents: [], remarks: "",
+    storeName: "",
+    storeType: "Retail Store",
+    address: "",
+    city: "",
+    district: "",
+    state: "",
+    pinCode: "",
+    contactNumber: "",
+    email: "",
+    openingDate: "",
+    openingTime: "09:00",
+    closingTime: "20:00",
+    weeklyHoliday: "NONE",
+    status: "ACTIVE",
+    erpIntegrationEnabled: true,
+    documents: [],
+    managementNotes: "",
+    managerAssignment: {
+        employee: "",
+        effectiveDate: "",
+        fixedMonthlySalary: "",
+        monthlySalesTarget: "",
+        monthlyCollectionTarget: "",
+        expenseApprovalLimit: "",
+        discountApprovalLimit: "",
+        employmentStatus: "ACTIVE",
+        incentivePolicy: {
+            cashSales: 1,
+            creditWithin60Days: 1,
+            credit61To90Days: 0.5,
+            pendingBeyond90DaysPenalty: 1,
+            excludedProductsSales: 0,
+            calculationBasis: "NET_SALES_EX_GST",
+            deductPainterCommission: true,
+            applySalesExclusions: true,
+            eligibilityTargetPercentage: 100,
+            paymentPeriodDays: 30,
+        },
+    },
+    employeeAssignments: [],
+    cashierAssignment: {
+        primary: "",
+        alternate: "",
+        assignedShift: "FULL_DAY",
+        effectiveDate: "",
+        cashHandlingPermission: true,
+        dailyReportPermission: true,
+        expenseEntryPermission: false,
+        handoverVerified: false,
+        takeoverVerified: false,
+    },
+    transferEmployees: false,
+    financialSettings: {
+        minimumOpeningCash: "5000",
+        maximumClosingCashLimit: "25000",
+        dailyExpenseLimit: "2000",
+        singleExpenseApprovalLimit: "1000",
+        customerCreditApprovalLimit: "0",
+        automaticCashLimitAlerts: true,
+        mandatoryPhysicalCashVerification: true,
+        cashDepositFrequency: "DAILY",
+        permittedPaymentModes: ["CASH", "UPI", "CARD", "NET_BANKING"],
+    },
+    bankAccounts: [],
+    tallyIntegration: {
+        enabled: false,
+        companyName: "",
+        godownLocation: "",
+        syncFrequency: "30_MINUTES",
+    },
 });
-const emptyReceipt = () => ({ classification: "TODAYS_SALE", customerName: "", receiptNo: "", referenceNo: "", invoiceNo: "", amount: "", paymentMode: "CASH", destinationAccount: "", remarks: "" });
+
+const getEmployeeId = (employee) => employee?._id || employee || "";
+const emptyEmployeeAssignment = (employee) => ({
+    employee: employee?._id || "",
+    employeeId: employee?.employeeId || "",
+    name: employee?.name || "",
+    contactNumber: employee?.mobile || "",
+    designation: employee?.designation || "",
+    monthlySalary: employee?.monthlySalary ?? 0,
+    incentivePercent: 1,
+    joiningDate: employee?.joiningDate ? new Date(employee.joiningDate).toISOString().slice(0, 10) : "",
+    assignmentDate: new Date().toISOString().slice(0, 10),
+    employmentStatus: employee?.status || "ACTIVE",
+});
+
+const storeToForm = (store, employeeMaster = []) => ({
+    ...emptyForm(),
+    ...store,
+    openingDate: store.openingDate ? new Date(store.openingDate).toISOString().slice(0, 10) : "",
+    employeeAssignments: (store.employeeAssignmentDetails?.length
+        ? store.employeeAssignmentDetails.map((assignment) => ({
+            ...assignment,
+            employee: getEmployeeId(assignment.employee),
+            joiningDate: assignment.joiningDate ? new Date(assignment.joiningDate).toISOString().slice(0, 10) : "",
+            assignmentDate: assignment.assignmentDate ? new Date(assignment.assignmentDate).toISOString().slice(0, 10) : "",
+        }))
+        : (store.employeeAssignments || []).map((assignedEmployee) => {
+            const employeeId = getEmployeeId(assignedEmployee);
+            const employee = employeeMaster.find((item) => item._id === employeeId) ||
+                (typeof assignedEmployee === "object" ? assignedEmployee : { _id: assignedEmployee });
+            return emptyEmployeeAssignment(employee);
+        })),
+    cashierAssignment: {
+        ...emptyForm().cashierAssignment,
+        ...(store.cashierAssignment || {}),
+        primary: getEmployeeId(store.cashierAssignment?.primary || store.cashier),
+        alternate: getEmployeeId(store.cashierAssignment?.alternate),
+        effectiveDate: store.cashierAssignment?.effectiveDate
+            ? new Date(store.cashierAssignment.effectiveDate).toISOString().slice(0, 10)
+            : "",
+        handoverVerified: false,
+        takeoverVerified: false,
+    },
+    managerAssignment: {
+        ...emptyForm().managerAssignment,
+        ...(store.managerAssignment || {}),
+        employee: getEmployeeId(store.managerAssignment?.employee),
+        effectiveDate: store.managerAssignment?.effectiveDate
+            ? new Date(store.managerAssignment.effectiveDate).toISOString().slice(0, 10)
+            : "",
+        incentivePolicy: {
+            ...emptyForm().managerAssignment.incentivePolicy,
+            ...(store.managerAssignment?.incentivePolicy || {}),
+        },
+    },
+    financialSettings: {
+        ...emptyForm().financialSettings,
+        ...(store.financialSettings || {}),
+    },
+    bankAccounts: (store.bankAccounts || []).map((assignment) => ({
+        ...assignment,
+        masterAccount: assignment.bankMasterAccount,
+        bankMasterAccount: getEmployeeId(assignment.bankMasterAccount),
+    })),
+    tallyIntegration: {
+        ...emptyForm().tallyIntegration,
+        ...(store.tallyIntegration || {}),
+    },
+});
+
+const employeeLabel = (employee) =>
+    `${employee.name} · ${employee.employeeId || "No ID"}${employee.designation ? ` · ${employee.designation}` : ""}`;
+
+function Field({ label, children, className = "" }) {
+    return (
+        <label className={`store-field ${className}`}>
+            <span>{label}</span>
+            {children}
+        </label>
+    );
+}
+
+function Section({ title, icon: Icon, children, className = "" }) {
+    return (
+        <section className={`store-section ${className}`}>
+            <h2>{createElement(Icon, { size: 17 })} {title}</h2>
+            {children}
+        </section>
+    );
+}
 
 export default function DailyCashReport() {
+    const token = localStorage.getItem("token");
+    const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
+    const currentUser = useMemo(() => {
+        try {
+            return JSON.parse(localStorage.getItem("user") || "{}") || {};
+        } catch {
+            return {};
+        }
+    }, []);
+    const [activeTab, setActiveTab] = useState("create");
     const [form, setForm] = useState(emptyForm);
-    const [loading, setLoading] = useState(false);
-    const [report, setReport] = useState(null);
-    const [openingBalanceEdit, setOpeningBalanceEdit] = useState("");
-    const [resubmittingOpening, setResubmittingOpening] = useState(false);
-    const [recentReports, setRecentReports] = useState([]);
-    const [reportOptions, setReportOptions] = useState({ branches: [], storesByBranch: {}, cashiers: [], employees: [] });
-    const [previousClosing, setPreviousClosing] = useState(null);
-    const [previousClosingLoading, setPreviousClosingLoading] = useState(false);
-    const [optionsLoading, setOptionsLoading] = useState(true);
-    const [optionsError, setOptionsError] = useState("");
-    const [summaryLoading, setSummaryLoading] = useState(true);
-    const [user, setUser] = useState({});
-    const [uploadingFiles, setUploadingFiles] = useState({
-        expense: false,
-        purchase: false,
-        supporting: false,
+    const [stores, setStores] = useState([]);
+    const [employees, setEmployees] = useState([]);
+    const [approvedBankAccounts, setApprovedBankAccounts] = useState([]);
+    const [bankMasterAccounts, setBankMasterAccounts] = useState([]);
+    const [editingStoreId, setEditingStoreId] = useState("");
+    const [viewingStore, setViewingStore] = useState(null);
+    const [employeeToAdd, setEmployeeToAdd] = useState("");
+    const [employeeSearch, setEmployeeSearch] = useState("");
+    const [bankAccountToAssign, setBankAccountToAssign] = useState("");
+    const [bankMasterOpen, setBankMasterOpen] = useState(false);
+    const [bankMasterForm, setBankMasterForm] = useState({
+        accountHolderName: "",
+        bankName: "",
+        branchName: "",
+        accountNumber: "",
+        ifscCode: "",
+        upiId: "",
+        merchantQrPosId: "",
+        accountType: "CURRENT",
     });
-    const [receipt, setReceipt] = useState(emptyReceipt());
-    const [creditBill, setCreditBill] = useState({ customerName: "", invoiceNo: "", amount: "" });
-    const [expense, setExpense] = useState({ expenseHead: "", payee: "", amount: "", paymentMode: "CASH", paymentAccount: "", billAttachment: "", remarks: "" });
-    const [advance, setAdvance] = useState({ employeeId: "", employeeName: "", amount: "", paymentMode: "CASH", paymentAccount: "", reason: "" });
-    const [transferIn, setTransferIn] = useState({ from: "", amount: "", referenceNo: "", remarks: "" });
-    const [transferOut, setTransferOut] = useState({ to: "", amount: "", referenceNo: "", remarks: "" });
-    const [purchase, setPurchase] = useState({ vendorName: "", billNo: "", amount: "", paymentStatus: "CASH_PAID", paidAmount: "", paymentMode: "CASH", attachment: "" });
-    const [salesReturn, setSalesReturn] = useState({ returnNo: "", invoiceNo: "", customerName: "", amount: "", refundMode: "CASH", referenceNo: "", remarks: "" });
+    const [bankMasterError, setBankMasterError] = useState("");
+    const [bankMasterMessage, setBankMasterMessage] = useState("");
+    const [revealedBankNumbers, setRevealedBankNumbers] = useState({});
+    const [syncingTally, setSyncingTally] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [uploading, setUploading] = useState(false);
+    const [downloadingDocumentId, setDownloadingDocumentId] = useState("");
+    const [error, setError] = useState("");
+    const [success, setSuccess] = useState("");
 
-    const isApprover = ["SUPER_ADMIN", "DIRECTOR"].includes(user.role);
-    const authToken = localStorage.getItem("token");
-    const headers = useMemo(() => ({ Authorization: `Bearer ${authToken}` }), [authToken]);
-    const uploadReportFile = async (file, category) => {
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("category", category);
-        const { data } = await axios.post(`${API_URL}/upload`, formData, { headers });
-        if (!data?.success || !data?.file?.fileUrl) {
-            throw new Error(data?.message || "File upload failed");
-        }
-        return data.file;
-    };
-
-    const handleExpenseBillUpload = async (e) => {
-        const file = e.target.files?.[0];
-        e.target.value = "";
-        if (!file) return;
-
+    const loadData = useCallback(async () => {
+        setLoading(true);
+        setError("");
         try {
-            setUploadingFiles((prev) => ({ ...prev, expense: true }));
-
-            const uploaded = await uploadReportFile(file, "expense-bill");
-
-            setExpense((prev) => ({
-                ...prev,
-                billAttachment: uploaded.fileUrl,
-            }));
-
-            alert("Expense bill uploaded successfully.");
-        } catch (error) {
-            alert(error.response?.data?.message || error.message);
-        } finally {
-            setUploadingFiles((prev) => ({ ...prev, expense: false }));
-        }
-    };
-
-    const handlePurchaseBillUpload = async (e) => {
-        const file = e.target.files?.[0];
-        e.target.value = "";
-        if (!file) return;
-
-        try {
-            setUploadingFiles((prev) => ({ ...prev, purchase: true }));
-
-            const uploaded = await uploadReportFile(file, "purchase-bill");
-
-            setPurchase((prev) => ({
-                ...prev,
-                attachment: uploaded.fileUrl,
-            }));
-
-            alert("Purchase bill uploaded successfully.");
-        } catch (error) {
-            alert(error.response?.data?.message || error.message);
-        } finally {
-            setUploadingFiles((prev) => ({ ...prev, purchase: false }));
-        }
-    };
-
-    const handleSupportingDocumentUpload = async (e) => {
-        const files = Array.from(e.target.files || []);
-        e.target.value = "";
-        if (!files.length) return;
-
-        try {
-            setUploadingFiles((prev) => ({ ...prev, supporting: true }));
-
-            for (const file of files) {
-                const uploaded = await uploadReportFile(file, "supporting-document");
-
-                setForm((prev) => ({
-                    ...prev,
-                    documents: [
-                        ...prev.documents,
-                        {
-                            fileName: uploaded.fileName,
-                            fileUrl: uploaded.fileUrl,
-                        },
-                    ],
-                }));
+            const [storeResponse, optionsResponse, bankAccountResponse] = await Promise.all([
+                axios.get(STORES_API, { headers }),
+                axios.get(`${STORES_API}/options`, { headers }),
+                axios.get(`${BANK_ACCOUNTS_API}/approved`, { headers }),
+            ]);
+            if (!storeResponse.data?.success || !optionsResponse.data?.success || !bankAccountResponse.data?.success) {
+                throw new Error(storeResponse.data?.message || optionsResponse.data?.message || bankAccountResponse.data?.message || "Unable to load store data");
             }
-
-            alert("Supporting documents uploaded successfully.");
-        } catch (error) {
-            alert(error.response?.data?.message || error.message);
+            setStores(storeResponse.data.stores || []);
+            setEmployees(optionsResponse.data.employees || []);
+            setApprovedBankAccounts(bankAccountResponse.data.accounts || []);
+        } catch (requestError) {
+            console.error("Load store management data error:", requestError);
+            setError(requestError.response?.data?.message || requestError.message || "Unable to load store data");
         } finally {
-            setUploadingFiles((prev) => ({ ...prev, supporting: false }));
+            setLoading(false);
         }
-    };
-    const today = new Date().toLocaleDateString("en-CA");
-
-    const loadReports = useCallback(async () => {
-        try {
-            setSummaryLoading(true);
-            const { data } = await axios.get(API_URL, { headers });
-            const reports = data?.reports || [];
-            const todayReport = reports.find((item) => String(item.reportDate).slice(0, 10) === today);
-            setReport(todayReport || null);
-            setRecentReports(reports.slice(0, 10));
-        } catch (error) {
-            console.error("Daily cash report fetch error:", error);
-            setReport(null);
-            setRecentReports([]);
-        } finally { setSummaryLoading(false); }
-    }, [headers, today]);
+    }, [headers]);
 
     useEffect(() => {
-        try { setUser(JSON.parse(localStorage.getItem("user") || "{}")); } catch { setUser({}); }
-        loadReports();
-    }, [loadReports]);
+        loadData();
+    }, [loadData]);
 
-    useEffect(() => {
-        let isCurrent = true;
-        const params = {
-            branch: form.branch || undefined,
-            storeName: form.storeName || undefined,
-            reportDate: form.reportDate || undefined,
-            reportTime: form.reportTime || undefined,
-        };
-        const hasCarryQuery = Boolean(form.branch && form.storeName && form.reportDate && form.reportTime);
-        setPreviousClosing(null);
-        setPreviousClosingLoading(hasCarryQuery);
-        axios.get(`${API_URL}/options`, { headers, params })
-            .then(({ data }) => {
-                if (!data?.success) throw new Error(data?.message || "Failed to fetch report options");
-                if (!isCurrent) return;
-                setOptionsError("");
-                setReportOptions({
-                    branches: data.branches || [],
-                    storesByBranch: data.storesByBranch || {},
-                    cashiers: data.cashiers || [],
-                    employees: data.employees || [],
-                });
-                setPreviousClosing(data.previousClosing || null);
-                setForm((prev) => {
-                    if (data.previousClosing) {
-                        return {
-                            ...prev,
-                            openingCashBalance: String(data.previousClosing.amount),
-                            openingBalanceSource: "PREVIOUS_CLOSING",
-                        };
-                    }
-                    return prev.openingBalanceSource === "PREVIOUS_CLOSING"
-                        ? { ...prev, openingCashBalance: "", openingBalanceSource: "MANUAL" }
-                        : prev;
-                });
-            })
-            .catch((error) => {
-                if (!isCurrent) return;
-                console.error("Daily cash report options fetch error:", error);
-                setReportOptions({ branches: [], storesByBranch: {}, cashiers: [], employees: [] });
-                setOptionsError(error.response?.data?.message || error.message || "Unable to load report selection lists.");
-                setPreviousClosing(null);
-                setForm((prev) => prev.openingBalanceSource === "PREVIOUS_CLOSING"
-                    ? { ...prev, openingCashBalance: "", openingBalanceSource: "MANUAL" }
-                    : prev);
-            })
-            .finally(() => {
-                if (isCurrent) {
-                    setOptionsLoading(false);
-                    setPreviousClosingLoading(false);
-                }
-            });
-        return () => { isCurrent = false; };
-    }, [form.branch, form.storeName, form.reportDate, form.reportTime, headers]);
-
-    const updateForm = (name, value) => setForm((prev) => ({ ...prev, [name]: value }));
-    const updateCollection = (name, value) => setForm((prev) => ({ ...prev, collections: { ...prev.collections, [name]: value } }));
-    const addItem = (key, item, setter, reset) => {
-        const requiredByList = {
-            receipts: ["amount", "paymentMode"], creditBills: ["customerName", "invoiceNo", "amount"],
-            expenses: ["expenseHead", "payee", "amount", "paymentMode"],
-            advanceSalary: ["employeeId", "amount", "reason", "paymentMode"],
-            cashTransfersIn: ["from", "amount"], cashTransfersOut: ["to", "amount"],
-            purchaseBills: ["vendorName", "billNo", "amount", "paymentStatus"],
-            salesReturns: ["returnNo", "customerName", "amount", "refundMode"],
-        };
-        const missingRequired = !item || (requiredByList[key] || ["amount"]).some((name) => String(item[name] ?? "").trim() === "");
-        const missingPartialPaidAmount = key === "purchaseBills" && item?.paymentStatus === "PARTIAL" && String(item.paidAmount ?? "").trim() === "";
-        if (missingRequired || missingPartialPaidAmount) {
-            alert("Please fill the required fields."); return;
-        }
-        setForm((prev) => ({ ...prev, [key]: [...prev[key], { ...item, amount: Number(item.amount || 0), ...(item.paidAmount !== undefined ? { paidAmount: Number(item.paidAmount || 0) } : {}) }] }));
-        setter(reset());
+    const updateForm = (field, value) => {
+        setForm((current) => ({ ...current, [field]: value }));
     };
-    const removeItem = (key, index) => setForm((prev) => ({ ...prev, [key]: prev[key].filter((_, i) => i !== index) }));
 
-    const totals = useMemo(() => {
-        const receipts = form.receipts.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-        const collections = Object.values(form.collections).reduce((sum, item) => sum + Number(item || 0), 0);
-        const cashReceipts = form.receipts.length ? form.receipts.filter((item) => item.paymentMode === "CASH").reduce((sum, item) => sum + Number(item.amount || 0), 0) : Number(form.collections.cash || 0);
-        const expensesCash = form.expenses.filter((item) => item.paymentMode === "CASH").reduce((sum, item) => sum + Number(item.amount || 0), 0);
-        const advanceCash = form.advanceSalary.filter((item) => item.paymentMode === "CASH").reduce((sum, item) => sum + Number(item.amount || 0), 0);
-        const purchaseCash = form.purchaseBills.reduce((sum, item) => {
-            if (item.paymentStatus === "CASH_PAID") return sum + Number(item.amount || 0);
-            if (item.paymentStatus === "PARTIAL" && item.paymentMode === "CASH") return sum + Number(item.paidAmount || 0);
-            return sum;
-        }, 0);
-        const transfersIn = form.cashTransfersIn.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-        const transfersOut = form.cashTransfersOut.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-        const returnsCash = form.salesReturns.filter((item) => item.refundMode === "CASH").reduce((sum, item) => sum + Number(item.amount || 0), 0);
-        return {
-            receipts: form.receipts.length ? receipts : collections, cashReceipts, expensesCash, advanceCash, purchaseCash, transfersIn, transfersOut, returnsCash,
-            closing: Number(form.openingCashBalance || 0) + cashReceipts + transfersIn - expensesCash - advanceCash - purchaseCash - transfersOut - returnsCash
+    const updateNested = (section, field, value) => {
+        setForm((current) => ({
+            ...current,
+            [section]: { ...current[section], [field]: value },
+        }));
+    };
+
+    const updateIncentive = (field, value) => {
+        setForm((current) => ({
+            ...current,
+            managerAssignment: {
+                ...current.managerAssignment,
+                incentivePolicy: {
+                    ...current.managerAssignment.incentivePolicy,
+                    [field]: value,
+                },
+            },
+        }));
+    };
+
+    const updateEmployeeAssignment = (index, field, value) => {
+        setForm((current) => ({
+            ...current,
+            employeeAssignments: current.employeeAssignments.map((assignment, assignmentIndex) =>
+                assignmentIndex === index ? { ...assignment, [field]: value } : assignment
+            ),
+        }));
+    };
+
+    const selectAssignedEmployee = (index, employeeId) => {
+        const employee = employees.find((item) => item._id === employeeId);
+        setForm((current) => ({
+            ...current,
+            employeeAssignments: current.employeeAssignments.map((assignment, assignmentIndex) =>
+                assignmentIndex === index
+                    ? { ...assignment, ...emptyEmployeeAssignment(employee) }
+                    : assignment
+            ),
+        }));
+    };
+
+    const addEmployeeAssignment = () => {
+        const employee = employees.find((item) => item._id === employeeToAdd);
+        if (!employee) return;
+        if (form.employeeAssignments.some((assignment) => assignment.employee === employee._id)) {
+            setError("This employee is already listed for this store.");
+            return;
+        }
+        setForm((current) => ({
+            ...current,
+            employeeAssignments: [...current.employeeAssignments, emptyEmployeeAssignment(employee)],
+        }));
+        setEmployeeToAdd("");
+        setError("");
+    };
+
+    const addBankAccount = () => {
+        const account = approvedBankAccounts.find((item) => item._id === bankAccountToAssign);
+        if (!account) return;
+        if (form.bankAccounts.some((item) => item.bankMasterAccount === account._id)) {
+            setError("This approved Bank Master account is already assigned to the store.");
+            return;
+        }
+        setForm((current) => ({
+            ...current,
+            bankAccounts: [
+                ...current.bankAccounts,
+                {
+                    bankMasterAccount: account._id,
+                    masterAccount: account,
+                    isPrimary: current.bankAccounts.length === 0,
+                },
+            ],
+        }));
+        setBankAccountToAssign("");
+    };
+
+    const totalMonthlyPayroll = useMemo(() => {
+        const managerId = form.managerAssignment.employee;
+        const salaryByEmployee = new Map(
+            form.employeeAssignments.map((assignment) => [assignment.employee, Number(assignment.monthlySalary) || 0])
+        );
+        if (managerId) salaryByEmployee.set(managerId, Number(form.managerAssignment.fixedMonthlySalary) || 0);
+        return [...salaryByEmployee.values()].reduce((total, salary) => total + salary, 0);
+    }, [form.employeeAssignments, form.managerAssignment.employee, form.managerAssignment.fixedMonthlySalary]);
+
+    const beginCreate = () => {
+        setEditingStoreId("");
+        setForm(emptyForm());
+        setError("");
+        setSuccess("");
+        setViewingStore(null);
+        setActiveTab("create");
+    };
+
+    const beginEdit = (store) => {
+        setEditingStoreId(store._id);
+        setForm(storeToForm(store, employees));
+        setError("");
+        setSuccess("");
+        setViewingStore(null);
+        setActiveTab("create");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    const submitStore = async (event) => {
+        event.preventDefault();
+        setSaving(true);
+        setError("");
+        setSuccess("");
+        const payload = {
+            ...form,
+            managerAssignment: form.managerAssignment.employee ? form.managerAssignment : null,
+            employeeAssignmentDetails: form.employeeAssignments,
         };
-    }, [form]);
-    const digitalSettlementTotals = useMemo(() => {
-        const collectionKeys = { UPI: "upi", CARD: "card", NET_BANKING: "netBanking", OTHER: "other" };
-        return Object.entries(collectionKeys).map(([mode, collectionKey]) => {
-            const receipts = form.receipts.length
-                ? form.receipts.filter((item) => item.paymentMode === mode).reduce((sum, item) => sum + Number(item.amount || 0), 0)
-                : Number(form.collections[collectionKey] || 0);
-            const expenses = form.expenses.filter((item) => item.paymentMode === mode).reduce((sum, item) => sum + Number(item.amount || 0), 0);
-            const advances = form.advanceSalary.filter((item) => item.paymentMode === mode).reduce((sum, item) => sum + Number(item.amount || 0), 0);
-            const purchases = form.purchaseBills.reduce((sum, item) => {
-                if (item.paymentMode !== mode || item.paymentStatus === "CREDIT") return sum;
-                return sum + Number(item.paymentStatus === "CASH_PAID" ? item.amount : item.paidAmount || 0);
-            }, 0);
-            const returns = form.salesReturns.filter((item) => item.refundMode === mode).reduce((sum, item) => sum + Number(item.amount || 0), 0);
-            const payments = expenses + advances + purchases + returns;
-            return { mode, receipts, payments, net: receipts - payments };
-        });
-    }, [form]);
-
-    const submitReport = async (event, status = "SUBMITTED") => {
-        event?.preventDefault();
-        if (
-            uploadingFiles.expense ||
-            uploadingFiles.purchase ||
-            uploadingFiles.supporting
-        ) {
-            alert("Please wait until all documents finish uploading.");
-            return;
-        }
-        if (previousClosingLoading) {
-            alert("Please wait while the previous approved closing balance is checked.");
-            return;
-        }
-        if (!form.reportDate || !form.reportTime || !form.shift || !form.branch || !form.storeName || !form.cashierId) { alert("Please fill report date, time, shift, branch, store and an authorized cashier."); return; }
         try {
-            setLoading(true);
-            const payload = { ...form, openingCashBalance: Number(form.openingCashBalance || 0), collections: Object.fromEntries(Object.entries(form.collections).map(([key, value]) => [key, Number(value || 0)])), status };
-            const { data } = await axios.post(API_URL, payload, { headers });
-            alert(status === "DRAFT" ? "Daily cash report saved as draft." : "Daily cash report submitted successfully.");
+            const response = editingStoreId
+                ? await axios.put(`${STORES_API}/${editingStoreId}`, payload, { headers })
+                : await axios.post(STORES_API, payload, { headers });
+            if (!response.data?.success) throw new Error(response.data?.message || "Unable to save store");
+            setSuccess(response.data.message || (editingStoreId ? "Store updated successfully" : "Store created successfully"));
+            setEditingStoreId("");
             setForm(emptyForm());
-            await loadReports();
-            if (data?.report) setReport(data.report);
-        } catch (error) {
-            console.error("Create daily cash report error:", error);
-            alert(error.response?.data?.message || "Failed to save daily cash report.");
-        } finally { setLoading(false); }
-    };
-    const downloadDailyCashReportPDF = (savedReport = null) => {
-        let pdfWindow = null;
-        try {
-            const hasFormData = Boolean(
-                form.branch ||
-                form.storeName ||
-                form.cashierName ||
-                form.receipts.length ||
-                form.expenses.length ||
-                form.purchaseBills.length
-            );
-
-            const data = savedReport || (hasFormData ? form : report);
-
-            if (!data) {
-                alert("No Daily Cash Report data available to download.");
-                return;
-            }
-
-            pdfWindow = window.open("", "_blank");
-
-            const doc = new jsPDF();
-            const pageWidth = doc.internal.pageSize.getWidth();
-
-            const formatMoney = (value) =>
-                `Rs. ${Number(value || 0).toLocaleString("en-IN", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                })}`;
-
-            doc.setFontSize(18);
-            doc.setFont("helvetica", "bold");
-            doc.text("DAILY CASH REPORT", pageWidth / 2, 18, {
-                align: "center",
-            });
-
-            doc.setFontSize(9);
-            doc.setFont("helvetica", "normal");
-            doc.text(
-                `Generated: ${new Date().toLocaleString("en-IN")}`,
-                pageWidth / 2,
-                25,
-                { align: "center" }
-            );
-
-            let y = 34;
-
-            const addTable = (title, headers, rows) => {
-                if (!rows.length) return;
-
-                if (y > 245) {
-                    doc.addPage();
-                    y = 20;
-                }
-
-                doc.setFontSize(11);
-                doc.setFont("helvetica", "bold");
-                doc.text(title, 14, y);
-                y += 4;
-
-                autoTable(doc, {
-                    startY: y,
-                    head: [headers],
-                    body: rows,
-                    theme: "grid",
-                    margin: { left: 14, right: 14 },
-                    styles: {
-                        fontSize: 8,
-                        cellPadding: 3,
-                        overflow: "linebreak",
-                    },
-                    headStyles: {
-                        fillColor: [39, 52, 95],
-                    },
-                });
-
-                y = doc.lastAutoTable.finalY + 10;
-            };
-
-            addTable("Store Information", ["Field", "Details"], [
-                ["Report Date", data.reportDate || "-"],
-                ["Report Time", data.reportTime || "-"],
-                ["Shift", data.shift || "-"],
-                ["Branch", data.branch || "-"],
-                ["Store Name", data.storeName || "-"],
-                ["Cashier Name", data.cashierName || "-"],
-                ["Report Status", data.status || "Not Submitted"],
-                ["Opening Balance Status", data.openingBalanceStatus || "-"],
-            ]);
-
-            addTable(
-                "Collections / Receipts",
-                ["Classification", "Customer", "Receipt No.", "Invoice No.", "Mode", "Amount"],
-                (data.receipts || []).map((item) => [
-                    item.classification,
-                    item.customerName,
-                    item.receiptNo,
-                    item.invoiceNo,
-                    item.paymentMode,
-                    formatMoney(item.amount),
-                ])
-            );
-
-            if (!data.receipts?.length && data.collections) {
-                addTable("Collection Summary", ["Payment Mode", "Amount"], [
-                    ["Cash", formatMoney(data.collections.cash)],
-                    ["UPI", formatMoney(data.collections.upi)],
-                    ["Card", formatMoney(data.collections.card)],
-                    ["Net Banking", formatMoney(data.collections.netBanking)],
-                    ["Other", formatMoney(data.collections.other)],
-                ]);
-            }
-
-            const digitalModes = [
-                ["UPI", "upi"],
-                ["CARD", "card"],
-                ["NET_BANKING", "netBanking"],
-                ["OTHER", "other"],
-            ];
-            const getDigitalReceipts = (mode, collectionKey) =>
-                data.receipts?.length
-                    ? data.receipts
-                        .filter((item) => item.paymentMode === mode)
-                        .reduce((sum, item) => sum + Number(item.amount || 0), 0)
-                    : Number(data.collections?.[collectionKey] || 0);
-            const getDigitalPayments = (mode) => {
-                const expenses = (data.expenses || [])
-                    .filter((item) => item.paymentMode === mode)
-                    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
-                const advances = (data.advanceSalary || [])
-                    .filter((item) => item.paymentMode === mode)
-                    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
-                const purchases = (data.purchaseBills || []).reduce((sum, item) => {
-                    if (item.paymentMode !== mode || item.paymentStatus === "CREDIT") return sum;
-                    return sum + Number(item.paymentStatus === "CASH_PAID" ? item.amount : item.paidAmount || 0);
-                }, 0);
-                const returns = (data.salesReturns || [])
-                    .filter((item) => item.refundMode === mode)
-                    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
-                return expenses + advances + purchases + returns;
-            };
-            const settlementRows = digitalModes.map(([mode, collectionKey]) => {
-                const receipts = getDigitalReceipts(mode, collectionKey);
-                const payments = getDigitalPayments(mode);
-                return [mode.replaceAll("_", " "), formatMoney(receipts), formatMoney(payments), formatMoney(receipts - payments)];
-            });
-            const totalDigitalReceipts = digitalModes.reduce(
-                (sum, [mode, key]) => sum + getDigitalReceipts(mode, key),
-                0
-            );
-            const totalDigitalPayments = digitalModes.reduce(
-                (sum, [mode]) => sum + getDigitalPayments(mode),
-                0
-            );
-            settlementRows.push([
-                "Total",
-                formatMoney(totalDigitalReceipts),
-                formatMoney(totalDigitalPayments),
-                formatMoney(data.digitalSettlement?.netDigitalBalance ?? (totalDigitalReceipts - totalDigitalPayments)),
-            ]);
-            addTable("Digital Bank / Settlement Summary", ["Mode", "Receipts", "Payments", "Net Settlement"], settlementRows);
-
-            addTable(
-                "Expenses",
-                ["Expense Head", "Payee", "Mode", "Amount", "Bill Attachment"],
-                (data.expenses || []).map((item) => [
-                    item.expenseHead,
-                    item.payee,
-                    item.paymentMode,
-                    formatMoney(item.amount),
-                    item.billAttachment || "-",
-                ])
-            );
-
-            addTable(
-                "Advance Salary",
-                ["Employee", "Payment Mode", "Amount", "Reason"],
-                (data.advanceSalary || []).map((item) => [
-                    item.employeeName,
-                    item.paymentMode,
-                    formatMoney(item.amount),
-                    item.reason,
-                ])
-            );
-
-            addTable(
-                "Cash Transfers In",
-                ["Received From", "Reference No.", "Amount"],
-                (data.cashTransfersIn || []).map((item) => [
-                    item.from,
-                    item.referenceNo,
-                    formatMoney(item.amount),
-                ])
-            );
-
-            addTable(
-                "Cash Transfers Out",
-                ["Transferred To", "Reference No.", "Amount"],
-                (data.cashTransfersOut || []).map((item) => [
-                    item.to,
-                    item.referenceNo,
-                    formatMoney(item.amount),
-                ])
-            );
-
-            addTable(
-                "Purchase Bills",
-                ["Vendor", "Bill No.", "Status", "Payment Mode", "Amount", "Attachment"],
-                (data.purchaseBills || []).map((item) => [
-                    item.vendorName,
-                    item.billNo,
-                    item.paymentStatus,
-                    item.paymentMode,
-                    formatMoney(item.amount),
-                    item.attachment || "-",
-                ])
-            );
-
-            addTable(
-                "Sales Returns",
-                ["Return No.", "Invoice No.", "Customer", "Refund Mode", "Amount"],
-                (data.salesReturns || []).map((item) => [
-                    item.returnNo,
-                    item.invoiceNo,
-                    item.customerName,
-                    item.refundMode,
-                    formatMoney(item.amount),
-                ])
-            );
-
-            const closingAmount = data.closingBalance ?? (savedReport ? 0 : totals.closing);
-            const digitalReceipts = data.totalDigitalReceipts ?? totalDigitalReceipts;
-
-            addTable("Cash & Digital Summary", ["Description", "Amount"], [
-                ["Opening Cash", formatMoney(data.openingCashBalance)],
-                ["Cash Receipts", formatMoney(data.totalCashReceipts ?? totals.cashReceipts)],
-                ["Digital Receipts (settled separately)", formatMoney(digitalReceipts)],
-                ["Cash Expenses", formatMoney(data.totalCashExpenses ?? totals.expensesCash)],
-                ["Cash Advance Salary", formatMoney(data.totalCashAdvanceSalary ?? totals.advanceCash)],
-                ["Cash Purchase Payments", formatMoney(data.totalCashPurchasePaid ?? totals.purchaseCash)],
-                ["Cash Transfers In", formatMoney(data.totalCashTransfersIn ?? totals.transfersIn)],
-                ["Cash Transfers Out", formatMoney(data.totalCashTransfersOut ?? totals.transfersOut)],
-                ["Cash Sales Returns", formatMoney(data.totalCashSalesReturn ?? totals.returnsCash)],
-                ["Expected Closing Cash", formatMoney(closingAmount)],
-                ["Net Digital Balance", formatMoney(data.digitalSettlement?.netDigitalBalance ?? (
-                    digitalModes.reduce((sum, [mode, key]) => sum + getDigitalReceipts(mode, key), 0) -
-                    digitalModes.reduce((sum, [mode]) => sum + getDigitalPayments(mode), 0)
-                ))],
-            ]);
-
-            addTable(
-                "Supporting Documents",
-                ["File Name", "File URL"],
-                (data.documents || []).map((item) => [
-                    item.fileName,
-                    item.fileUrl,
-                ])
-            );
-
-            if (data.remarks) {
-                if (y > 255) {
-                    doc.addPage();
-                    y = 20;
-                }
-
-                doc.setFontSize(11);
-                doc.setFont("helvetica", "bold");
-                doc.text("Remarks", 14, y);
-
-                doc.setFontSize(9);
-                doc.setFont("helvetica", "normal");
-
-                const remarksLines = doc.splitTextToSize(
-                    data.remarks,
-                    pageWidth - 28
-                );
-
-                doc.text(remarksLines, 14, y + 7);
-            }
-
-            const fileDate = String(data.reportDate || "report").slice(0, 10);
-            const safeBranch = String(data.branch || "branch").replace(/[^\w-]+/g, "-");
-            const safeStore = String(data.storeName || "store").replace(/[^\w-]+/g, "-");
-            const fileName = `Daily-Cash-Report-${safeBranch}-${safeStore}-${fileDate}.pdf`;
-
-            // Generate PDF Blob
-            const pdfBlob = doc.output("blob");
-            const pdfUrl = URL.createObjectURL(pdfBlob);
-
-            // Open PDF in a new browser tab
-            if (pdfWindow) {
-                pdfWindow.location.href = pdfUrl;
-            }
-
-            // Download PDF directly
-            doc.save(fileName);
-
-            alert("PDF downloaded successfully!");
-
-            // Release temporary PDF URL
-            setTimeout(() => {
-                URL.revokeObjectURL(pdfUrl);
-            }, 60000);
-        } catch (error) {
-            pdfWindow?.close();
-            console.error("PDF download error:", error);
-            alert("Failed to generate PDF. Please try again.");
+            await loadData();
+        } catch (requestError) {
+            console.error("Save store error:", requestError);
+            setError(requestError.response?.data?.message || requestError.message || "Unable to save store");
+        } finally {
+            setSaving(false);
         }
     };
 
-    const runApproval = async (path, successMessage, needsReason = false) => {
-        if (!report?._id) return;
-        const body = needsReason ? { rejectionReason: window.prompt("Enter rejection reason:") || "" } : {};
-        if (needsReason && !body.rejectionReason.trim()) return;
+    const uploadDocument = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        const data = new FormData();
+        data.append("file", file);
+        setUploading(true);
+        setError("");
         try {
-            await axios.post(`${API_URL}/${report._id}/${path}`, body, { headers });
-            alert(successMessage);
-            await loadReports();
-        } catch (error) { alert(error.response?.data?.message || "Action failed."); }
+            const response = await axios.post(`${STORES_API}/documents/upload`, data, {
+                headers: { ...headers, "Content-Type": "multipart/form-data" },
+            });
+            if (!response.data?.success || !response.data?.document?.url) {
+                throw new Error(response.data?.message || "Unable to upload document");
+            }
+            updateForm("documents", [...form.documents, response.data.document]);
+        } catch (requestError) {
+            console.error("Upload store document error:", requestError);
+            setError(requestError.response?.data?.message || requestError.message || "Unable to upload document");
+        } finally {
+            setUploading(false);
+        }
     };
 
-    const resubmitOpeningBalance = async () => {
-        if (!report?._id) return;
-
-        const openingCashBalance =
-            openingBalanceEdit === ""
-                ? report.openingCashBalance
-                : openingBalanceEdit;
-
-        if (
-            openingCashBalance === "" ||
-            !Number.isFinite(Number(openingCashBalance)) ||
-            Number(openingCashBalance) < 0
-        ) {
-            alert("Please enter a valid opening cash balance.");
+    const downloadStoreDocument = async (storeId, document) => {
+        if (!storeId || !document?._id) {
+            setError("Save the store before downloading its document.");
             return;
         }
-
+        setDownloadingDocumentId(document._id);
+        setError("");
         try {
-            setResubmittingOpening(true);
-
-            const { data } = await axios.put(
-                `${API_URL}/${report._id}/opening-balance/resubmit`,
-                { openingCashBalance: Number(openingCashBalance) },
-                { headers }
+            const response = await axios.get(
+                `${STORES_API}/${storeId}/documents/${document._id}/download`,
+                { headers, responseType: "blob" }
             );
-
-            alert(data.message || "Opening balance resubmitted successfully.");
-
-            setOpeningBalanceEdit("");
-            await loadReports();
-        } catch (error) {
-            alert(error.response?.data?.message || "Failed to resubmit opening balance.");
+            saveBlob(response.data, document.name || "store-document");
+        } catch (requestError) {
+            console.error("Download store document error:", requestError);
+            setError(await getDownloadErrorMessage(requestError, "Unable to download store document"));
         } finally {
-            setResubmittingOpening(false);
+            setDownloadingDocumentId("");
         }
     };
 
-    const field = (label, name, value, onChange, type = "text", required = false) => (
-        <label className="daily-field" key={name}><span>{label}</span><input type={type} name={name} value={value ?? ""} onChange={onChange} required={required} min={type === "number" ? "0" : undefined} /></label>
-    );
-    const selectField = (label, value, onChange, options, required = false) => <label className="daily-field" key={label}><span>{label}</span><select value={value} onChange={onChange} required={required}>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
-    const section = (title, subtitle, children) => <section className="daily-card"><div className="daily-card-header"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div></div>{children}</section>;
-    const listRows = (key, items, render) => items.length > 0 && <div className="daily-dynamic-list">{items.map((item, index) => <div className="daily-dynamic-row" key={`${key}-${index}`}>{render(item)}<button type="button" aria-label="Remove" onClick={() => removeItem(key, index)}><Trash2 size={15} /></button></div>)}</div>;
+    const changeStatus = async (store) => {
+        setError("");
+        try {
+            const status = store.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+            await axios.patch(`${STORES_API}/${store._id}/status`, { status }, { headers });
+            await loadData();
+        } catch (requestError) {
+            console.error("Update store status error:", requestError);
+            setError(requestError.response?.data?.message || "Unable to update store status");
+        }
+    };
 
-    const reportTotals = report || {};
-    const statusLabel = (value) => String(value || "NOT SET").replaceAll("_", " ");
+    const openBankMaster = async () => {
+        setBankMasterError("");
+        setBankMasterMessage("");
+        try {
+            const response = await axios.get(BANK_ACCOUNTS_API, { headers });
+            if (!response.data?.success) throw new Error(response.data?.message || "Unable to load Bank Master");
+            setBankMasterAccounts(response.data.accounts || []);
+            setBankMasterOpen(true);
+        } catch (requestError) {
+            setBankMasterError(requestError.response?.data?.message || requestError.message || "Unable to load Bank Master");
+        }
+    };
 
-    return <div className="daily-cash-page">
-        <div className="daily-cash-header"><div><h1>Daily Cash Report</h1><p>Create and submit the daily cash report</p></div><div className="daily-cash-actions">
-            <button
-                type="button"
-                className="daily-btn secondary"
-                disabled={loading || Object.values(uploadingFiles).some(Boolean)}
-                onClick={(e) => submitReport(e, "DRAFT")}
-            >
-                Save Draft
-            </button>
-            <button
-                type="submit"
-                form="daily-cash-form"
-                className="daily-btn primary"
-                disabled={loading || Object.values(uploadingFiles).some(Boolean)}
-            >
-                {loading ? "Saving..." : "Submit Report"}
-            </button>
-            <button
-                type="button"
-                className="daily-btn icon-btn"
-                onClick={() => downloadDailyCashReportPDF()}
-            >
-                <FileDown size={15} />
-                Download PDF
-            </button>
-        </div></div>
+    const closeBankMaster = () => {
+        setBankMasterOpen(false);
+        setRevealedBankNumbers({});
+        setBankMasterForm((current) => ({ ...current, accountNumber: "" }));
+    };
 
-        <section className="daily-card stats-row">
-            {[{ label: "Opening Cash", value: reportTotals.openingCashBalance, icon: <Wallet size={18} /> }, { label: "Cash Receipts", value: reportTotals.totalCashReceipts, icon: <ReceiptText size={18} /> }, { label: "Cash Expenses", value: reportTotals.totalCashExpenses, icon: <TrendingDown size={18} /> }, { label: "Transfers In / Out", value: `${money(reportTotals.totalCashTransfersIn)} / ${money(reportTotals.totalCashTransfersOut)}`, icon: <ArrowLeftRight size={18} /> }, { label: "Closing Cash", value: reportTotals.closingBalance, icon: <PiggyBank size={18} /> }].map((item) => <div className="stat-item" key={item.label}><div className="stat-icon">{item.icon}</div><div className="stat-text"><span>{item.label}</span><strong>{typeof item.value === "string" && item.value.includes("/") ? item.value : money(item.value)}</strong></div></div>)}
-        </section>
+    const refreshBankAccounts = async () => {
+        const [masterResponse, approvedResponse] = await Promise.all([
+            axios.get(BANK_ACCOUNTS_API, { headers }),
+            axios.get(`${BANK_ACCOUNTS_API}/approved`, { headers }),
+        ]);
+        if (!masterResponse.data?.success || !approvedResponse.data?.success) {
+            throw new Error(masterResponse.data?.message || approvedResponse.data?.message || "Unable to refresh Bank Master");
+        }
+        setBankMasterAccounts(masterResponse.data.accounts || []);
+        setApprovedBankAccounts(approvedResponse.data.accounts || []);
+    };
 
-        <form id="daily-cash-form" onSubmit={(e) => submitReport(e)}>
-            <div className="daily-cash-layout"><div className="daily-cash-main">
-                {section("Store Information", "Enter report and store details", <div className="daily-form-grid">
-                    {field("Report Date", "reportDate", form.reportDate, (e) => updateForm("reportDate", e.target.value), "date", true)}
-                    {field("Report Time", "reportTime", form.reportTime, (e) => updateForm("reportTime", e.target.value), "time", true)}
-                    {selectField("Shift", form.shift, (e) => updateForm("shift", e.target.value), [{ value: "", label: "Select Shift" }, { value: "Morning", label: "Morning" }, { value: "Evening", label: "Evening" }], true)}
-                    {selectField("Branch", form.branch, (e) => {
-                        const branchName = e.target.value;
-                        const selected = reportOptions.branches.find((item) => item.branchName === branchName);
-                        setPreviousClosing(null);
-                        setForm((prev) => ({
-                            ...prev,
-                            branch: branchName,
-                            storeName: selected?.storeName || "",
-                            cashierId: "",
-                            cashierName: "",
-                            openingCashBalance: "",
-                            openingBalanceSource: "MANUAL",
-                        }));
-                    }, [{ value: "", label: optionsLoading ? "Loading branches..." : "Select Branch" }, ...reportOptions.branches.map((item) => ({ value: item.branchName, label: item.branchName }))], true)}
-                    {selectField("Company / Store Name", form.storeName, (e) => {
-                        setPreviousClosing(null);
-                        setForm((prev) => ({
-                            ...prev,
-                            storeName: e.target.value,
-                            openingCashBalance: "",
-                            openingBalanceSource: "MANUAL",
-                        }));
-                    }, [{ value: "", label: form.branch ? "Select Company / Store" : "Select Branch First" }, ...(reportOptions.storesByBranch[form.branch] || []).map((name) => ({ value: name, label: name }))], true)}
-                    {selectField("Authorized Cashier", form.cashierId, (e) => {
-                        const cashier = reportOptions.cashiers.find((item) => item._id === e.target.value);
-                        setForm((prev) => ({
-                            ...prev,
-                            cashierId: e.target.value,
-                            cashierName: cashier?.name || "",
-                        }));
-                    }, [{ value: "", label: form.branch ? "Select Authorized Cashier" : "Select Branch First" }, ...reportOptions.cashiers.filter((item) => item.branch === form.branch).map((item) => ({ value: item._id, label: `${item.name} (${item.userId})` }))], true)}
-                    {optionsError && <div className="daily-options-error" role="alert">{optionsError}</div>}
-                    {form.branch && !optionsLoading && !reportOptions.cashiers.some((item) => item.branch === form.branch) && <div className="daily-options-note">No active authorized cashier is assigned to this branch. Assign an active STORE_CASHIER, STORE_MANAGER or MANAGER in User Management.</div>}
-                </div>)}
+    const submitBankMasterAccount = async (event) => {
+        event.preventDefault();
+        setBankMasterError("");
+        setBankMasterMessage("");
+        try {
+            const response = await axios.post(BANK_ACCOUNTS_API, bankMasterForm, { headers });
+            if (!response.data?.success) throw new Error(response.data?.message || "Unable to save bank account");
+            setBankMasterMessage(response.data.message || "Bank account saved");
+            setBankMasterForm({
+                accountHolderName: "",
+                bankName: "",
+                branchName: "",
+                accountNumber: "",
+                ifscCode: "",
+                upiId: "",
+                merchantQrPosId: "",
+                accountType: "CURRENT",
+            });
+            await refreshBankAccounts();
+        } catch (requestError) {
+            setBankMasterError(requestError.response?.data?.message || requestError.message || "Unable to save bank account");
+        }
+    };
 
-                {section("Opening Cash Balance", "Opening cash is carried forward from the previous approved report when available", <div className="daily-form-grid">
-                    <label className="daily-field"><span>Opening Cash Balance</span><input type="number" min="0" value={form.openingCashBalance} onChange={(e) => updateForm("openingCashBalance", e.target.value)} readOnly={Boolean(previousClosing) || previousClosingLoading} /></label>
-                    <div className="daily-opening-note">{previousClosingLoading ? "Checking previous approved shift/day closing..." : previousClosing ? "Carried forward from the previous approved shift/day; it cannot be edited." : "First opening or an adjustment requires approval."}</div>
-                </div>)}
+    const approveBankMasterAccount = async (accountId) => {
+        setBankMasterError("");
+        try {
+            await axios.patch(`${BANK_ACCOUNTS_API}/${accountId}/approve`, {}, { headers });
+            setBankMasterMessage("Bank account approved and available for store assignment.");
+            await refreshBankAccounts();
+        } catch (requestError) {
+            setBankMasterError(requestError.response?.data?.message || "Unable to approve bank account");
+        }
+    };
 
-                {section("Collections / Receipts", "Add individual receipts with their classification and payment mode", <>
-                    <div className="daily-form-grid">
-                        {selectField("Classification", receipt.classification, (e) => setReceipt({ ...receipt, classification: e.target.value }), [{ value: "TODAYS_SALE", label: "Today's Sale" }, { value: "OLD_RECOVERY", label: "Old Recovery" }, { value: "CUSTOMER_ADVANCE", label: "Customer Advance" }])}
-                        {field("Customer Name", "customerName", receipt.customerName, (e) => setReceipt({ ...receipt, customerName: e.target.value }))}
-                        {field("Receipt No.", "receiptNo", receipt.receiptNo, (e) => setReceipt({ ...receipt, receiptNo: e.target.value }))}
-                        {field("Invoice No.", "invoiceNo", receipt.invoiceNo, (e) => setReceipt({ ...receipt, invoiceNo: e.target.value }))}
-                        {field("Reference No.", "referenceNo", receipt.referenceNo, (e) => setReceipt({ ...receipt, referenceNo: e.target.value }))}
-                        {field("Amount", "amount", receipt.amount, (e) => setReceipt({ ...receipt, amount: e.target.value }), "number")}
-                        {selectField("Payment Mode", receipt.paymentMode, (e) => setReceipt({ ...receipt, paymentMode: e.target.value }), PAYMENT_MODES.map((v) => ({ value: v, label: v.replaceAll("_", " ") })))}
-                        {field("Destination Account", "destinationAccount", receipt.destinationAccount, (e) => setReceipt({ ...receipt, destinationAccount: e.target.value }))}
-                        {field("Remarks", "remarks", receipt.remarks, (e) => setReceipt({ ...receipt, remarks: e.target.value }))}
-                    </div>
-                    <button type="button" className="daily-add-btn" onClick={() => addItem("receipts", receipt, setReceipt, emptyReceipt)}>+ Add Receipt</button>
-                    {listRows("receipts", form.receipts, (item) => <span>{item.classification} · {item.customerName || "Customer"} · {item.paymentMode} · {money(item.amount)}</span>)}
-                    <div className="daily-total-box"><span>Total Receipts</span><strong>{money(totals.receipts)}</strong></div>
-                    <details className="daily-collection-summary"><summary>Enter collection totals instead (without individual receipt rows)</summary><div className="daily-form-grid">{Object.entries({ cash: "Cash", upi: "UPI", card: "Card", netBanking: "Net Banking", other: "Other" }).map(([key, label]) => field(label, key, form.collections[key], (e) => updateCollection(key, e.target.value), "number"))}</div></details>
-                </>)}
+    const toggleBankMasterStatus = async (account) => {
+        setBankMasterError("");
+        try {
+            await axios.patch(`${BANK_ACCOUNTS_API}/${account._id}/status`, { isActive: !account.isActive }, { headers });
+            await refreshBankAccounts();
+        } catch (requestError) {
+            setBankMasterError(requestError.response?.data?.message || "Unable to update bank account status");
+        }
+    };
 
-                {section("Credit Bills", "Record unpaid customer invoices", <>
-                    <div className="daily-form-grid">{field("Customer Name", "customerName", creditBill.customerName, (e) => setCreditBill({ ...creditBill, customerName: e.target.value }))}{field("Invoice No.", "invoiceNo", creditBill.invoiceNo, (e) => setCreditBill({ ...creditBill, invoiceNo: e.target.value }))}{field("Amount", "amount", creditBill.amount, (e) => setCreditBill({ ...creditBill, amount: e.target.value }), "number")}</div>
-                    <button type="button" className="daily-add-btn" onClick={() => addItem("creditBills", creditBill, setCreditBill, () => ({ customerName: "", invoiceNo: "", amount: "" }))}>+ Add Credit Bill</button>
-                    {listRows("creditBills", form.creditBills, (item) => <span>{item.customerName} · Invoice {item.invoiceNo} · {money(item.amount)}</span>)}
-                </>)}
+    const revealBankAccount = async (accountId) => {
+        setBankMasterError("");
+        try {
+            const response = await axios.get(`${BANK_ACCOUNTS_API}/${accountId}/full`, { headers });
+            if (!response.data?.success) throw new Error(response.data?.message || "Unable to reveal account number");
+            setRevealedBankNumbers((current) => ({ ...current, [accountId]: response.data.account.accountNumber }));
+        } catch (requestError) {
+            setBankMasterError(requestError.response?.data?.message || "Unable to reveal account number");
+        }
+    };
 
-                {section("Expenses", "Cash and digital expenses are classified separately", <>
-                    <div className="daily-form-grid">{field("Expense Head", "expenseHead", expense.expenseHead, (e) => setExpense({ ...expense, expenseHead: e.target.value }))}{field("Payee", "payee", expense.payee, (e) => setExpense({ ...expense, payee: e.target.value }))}{field("Amount", "amount", expense.amount, (e) => setExpense({ ...expense, amount: e.target.value }), "number")}{selectField("Payment Mode", expense.paymentMode, (e) => setExpense({ ...expense, paymentMode: e.target.value }), PAYMENT_MODES.map((v) => ({ value: v, label: v.replaceAll("_", " ") })))}{field("Payment Account", "paymentAccount", expense.paymentAccount, (e) => setExpense({ ...expense, paymentAccount: e.target.value }))}<label className="daily-field">
-                        <span>Expense Bill Attachment</span>
-                        <input
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png,.webp"
-                            onChange={handleExpenseBillUpload}
-                            disabled={uploadingFiles.expense}
-                        />
-                        {uploadingFiles.expense && <small>Uploading...</small>}
-                        {expense.billAttachment && (
-                            <a href={expense.billAttachment} target="_blank" rel="noreferrer">
-                                View Uploaded Bill
-                            </a>
-                        )}
-                    </label>{field("Remarks", "remarks", expense.remarks, (e) => setExpense({ ...expense, remarks: e.target.value }))}</div>
-                    <button type="button" className="daily-add-btn" onClick={() => addItem("expenses", expense, setExpense, () => ({ expenseHead: "", payee: "", amount: "", paymentMode: "CASH", paymentAccount: "", billAttachment: "", remarks: "" }))}>+ Add Expense</button>
-                    {listRows("expenses", form.expenses, (item) => <span>{item.expenseHead} · {item.payee} · {item.paymentMode} · {money(item.amount)}</span>)}
-                </>)}
+    const runTallySync = async () => {
+        if (!editingStoreId) return;
+        setSyncingTally(true);
+        setError("");
+        try {
+            const response = await axios.post(`${STORES_API}/${editingStoreId}/tally-sync`, {}, { headers });
+            if (!response.data?.success) throw new Error(response.data?.message || "Tally sync failed");
+            setForm((current) => ({ ...current, tallyIntegration: { ...current.tallyIntegration, ...response.data.tallyIntegration } }));
+            setSuccess(response.data.message || "Tally stock synchronized");
+            await loadData();
+        } catch (requestError) {
+            console.error("Store Tally sync error:", requestError);
+            setError(requestError.response?.data?.message || "Tally stock sync failed");
+        } finally {
+            setSyncingTally(false);
+        }
+    };
 
-                {section("Advance Salary", "Record employee advances and payment mode", <>
-                    <div className="daily-form-grid">{selectField("Employee", advance.employeeId, (e) => { const employee = reportOptions.employees.find((item) => item._id === e.target.value); setAdvance({ ...advance, employeeId: e.target.value, employeeName: employee?.name || "" }); }, [{ value: "", label: "Select Active Employee" }, ...reportOptions.employees.map((item) => ({ value: item._id, label: `${item.name} (${item.employeeId})` }))])}{field("Amount", "amount", advance.amount, (e) => setAdvance({ ...advance, amount: e.target.value }), "number")}{selectField("Payment Mode", advance.paymentMode, (e) => setAdvance({ ...advance, paymentMode: e.target.value }), PAYMENT_MODES.map((v) => ({ value: v, label: v.replaceAll("_", " ") })))}{field("Payment Account", "paymentAccount", advance.paymentAccount, (e) => setAdvance({ ...advance, paymentAccount: e.target.value }))}{field("Reason", "reason", advance.reason, (e) => setAdvance({ ...advance, reason: e.target.value }))}</div>
-                    <button type="button" className="daily-add-btn" onClick={() => addItem("advanceSalary", advance, setAdvance, () => ({ employeeId: "", employeeName: "", amount: "", paymentMode: "CASH", paymentAccount: "", reason: "" }))}>+ Add Advance Salary</button>
-                    {listRows("advanceSalary", form.advanceSalary, (item) => <span>{item.employeeName} · {item.paymentMode} · {money(item.amount)} · {item.reason}</span>)}
-                </>)}
+    const selectedManager = employees.find((employee) => employee._id === form.managerAssignment.employee);
+    const selectedPrimaryCashier = employees.find((employee) => employee._id === form.cashierAssignment.primary);
+    const selectedAlternateCashier = employees.find((employee) => employee._id === form.cashierAssignment.alternate);
+    const assignedEmployeeCount = form.employeeAssignments.length +
+        (form.managerAssignment.employee && !form.employeeAssignments.some((item) => item.employee === form.managerAssignment.employee) ? 1 : 0);
+    const selectedStoreManager = (store) => store.managerAssignment?.name || store.managerAssignment?.employee?.name || "Not assigned";
 
-                <div className="daily-cash-row-3">
-                    {section("Cash Transfers In", "Cash received from another location or account", <>
-                        <div className="daily-form-grid">{field("Received From", "from", transferIn.from, (e) => setTransferIn({ ...transferIn, from: e.target.value }))}{field("Amount", "amount", transferIn.amount, (e) => setTransferIn({ ...transferIn, amount: e.target.value }), "number")}{field("Reference No.", "referenceNo", transferIn.referenceNo, (e) => setTransferIn({ ...transferIn, referenceNo: e.target.value }))}{field("Remarks", "remarks", transferIn.remarks, (e) => setTransferIn({ ...transferIn, remarks: e.target.value }))}</div>
-                        <button type="button" className="daily-add-btn" onClick={() => addItem("cashTransfersIn", transferIn, setTransferIn, () => ({ from: "", amount: "", referenceNo: "", remarks: "" }))}>+ Add Transfer In</button>
-                        {listRows("cashTransfersIn", form.cashTransfersIn, (item) => <span>{item.from} · {money(item.amount)}</span>)}
-                    </>)}
-                    {section("Cash Transfers Out", "Cash sent to another location or account", <>
-                        <div className="daily-form-grid">{field("Transferred To", "to", transferOut.to, (e) => setTransferOut({ ...transferOut, to: e.target.value }))}{field("Amount", "amount", transferOut.amount, (e) => setTransferOut({ ...transferOut, amount: e.target.value }), "number")}{field("Reference No.", "referenceNo", transferOut.referenceNo, (e) => setTransferOut({ ...transferOut, referenceNo: e.target.value }))}{field("Remarks", "remarks", transferOut.remarks, (e) => setTransferOut({ ...transferOut, remarks: e.target.value }))}</div>
-                        <button type="button" className="daily-add-btn" onClick={() => addItem("cashTransfersOut", transferOut, setTransferOut, () => ({ to: "", amount: "", referenceNo: "", remarks: "" }))}>+ Add Transfer Out</button>
-                        {listRows("cashTransfersOut", form.cashTransfersOut, (item) => <span>{item.to} · {money(item.amount)}</span>)}
-                    </>)}
+    return (
+        <div className="store-management-page">
+            <header className="store-page-header">
+                <div>
+                    <p className="store-breadcrumb">Store Management / Store Master</p>
+                    <h1>Daily Multi Shop Operation Report</h1>
+                    <p className="store-page-subtitle">Create stores and manage store assignments.</p>
                 </div>
+                <button className="store-primary-button" type="button" onClick={beginCreate}>
+                    <Plus size={16} /> New Store
+                </button>
+            </header>
 
-                {section("Purchase Bills", "Select whether each purchase is cash paid, credit or partial", <>
-                    <div className="daily-form-grid">{field("Vendor Name", "vendorName", purchase.vendorName, (e) => setPurchase({ ...purchase, vendorName: e.target.value }))}{field("Bill No.", "billNo", purchase.billNo, (e) => setPurchase({ ...purchase, billNo: e.target.value }))}{field("Bill Amount", "amount", purchase.amount, (e) => setPurchase({ ...purchase, amount: e.target.value }), "number")}{selectField("Payment Status", purchase.paymentStatus, (e) => setPurchase({ ...purchase, paymentStatus: e.target.value }), [{ value: "CASH_PAID", label: "Cash Paid" }, { value: "CREDIT", label: "Credit" }, { value: "PARTIAL", label: "Partial" }])}{field("Paid Amount", "paidAmount", purchase.paidAmount, (e) => setPurchase({ ...purchase, paidAmount: e.target.value },), "number")}{selectField("Payment Mode", purchase.paymentMode, (e) => setPurchase({ ...purchase, paymentMode: e.target.value }), PAYMENT_MODES.map((v) => ({ value: v, label: v.replaceAll("_", " ") })))}<label className="daily-field">
-                        <span>Purchase Bill Attachment</span>
-                        <input
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png,.webp"
-                            onChange={handlePurchaseBillUpload}
-                            disabled={uploadingFiles.purchase}
-                        />
-                        {uploadingFiles.purchase && <small>Uploading...</small>}
-                        {purchase.attachment && (
-                            <a href={purchase.attachment} target="_blank" rel="noreferrer">
-                                View Uploaded Bill
-                            </a>
-                        )}
-                    </label></div>
-                    <button type="button" className="daily-add-btn" onClick={() => addItem("purchaseBills", purchase, setPurchase, () => ({ vendorName: "", billNo: "", amount: "", paymentStatus: "CASH_PAID", paidAmount: "", paymentMode: "CASH", attachment: "" }))}>+ Add Purchase Bill</button>
-                    {listRows("purchaseBills", form.purchaseBills, (item) => <span>{item.vendorName} · {item.paymentStatus} · Paid {money(item.paidAmount ?? item.amount)}</span>)}
-                </>)}
+            <nav className="store-tabs" aria-label="Store management sections">
+                <button className={activeTab === "create" ? "active" : ""} type="button" onClick={() => setActiveTab("create")}>
+                    <Building2 size={16} /> {editingStoreId ? "Edit Store" : "Store Creation"}
+                </button>
+                <button className={activeTab === "list" ? "active" : ""} type="button" onClick={() => setActiveTab("list")}>
+                    <Store size={16} /> View Stores <span>{stores.length}</span>
+                </button>
+            </nav>
 
-                {section("Sales Returns", "Record customer refunds and their payment mode", <>
-                    <div className="daily-form-grid">{field("Return No.", "returnNo", salesReturn.returnNo, (e) => setSalesReturn({ ...salesReturn, returnNo: e.target.value }))}{field("Invoice No.", "invoiceNo", salesReturn.invoiceNo, (e) => setSalesReturn({ ...salesReturn, invoiceNo: e.target.value }))}{field("Customer Name", "customerName", salesReturn.customerName, (e) => setSalesReturn({ ...salesReturn, customerName: e.target.value }))}{field("Amount", "amount", salesReturn.amount, (e) => setSalesReturn({ ...salesReturn, amount: e.target.value }), "number")}{selectField("Refund Mode", salesReturn.refundMode, (e) => setSalesReturn({ ...salesReturn, refundMode: e.target.value }), PAYMENT_MODES.map((v) => ({ value: v, label: v.replaceAll("_", " ") })))}{field("Reference No.", "referenceNo", salesReturn.referenceNo, (e) => setSalesReturn({ ...salesReturn, referenceNo: e.target.value }))}{field("Remarks", "remarks", salesReturn.remarks, (e) => setSalesReturn({ ...salesReturn, remarks: e.target.value }))}</div>
-                    <button type="button" className="daily-add-btn" onClick={() => addItem("salesReturns", salesReturn, setSalesReturn, () => ({ returnNo: "", invoiceNo: "", customerName: "", amount: "", refundMode: "CASH", referenceNo: "", remarks: "" }))}>+ Add Sales Return</button>
-                    {listRows("salesReturns", form.salesReturns, (item) => <span>{item.returnNo} · {item.customerName} · {item.refundMode} · {money(item.amount)}</span>)}
-                </>)}
+            {error && <div className="store-alert error" role="alert">{error}</div>}
+            {success && <div className="store-alert success" role="status">{success}</div>}
 
-                {section("Bank / Digital Settlement Summary", "UPI, card and net banking are tracked separately and never added to closing cash", <>
-                    <div className="closing-summary-list">
-                        {digitalSettlementTotals.map((item) => <div className="closing-summary-row" key={item.mode}><span>{item.mode.replaceAll("_", " ")} · Receipts / Payments / Net</span><strong>{money(item.receipts)} / {money(item.payments)} / {money(item.net)}</strong></div>)}
-                        <div className="closing-summary-divider" />
-                        <div className="closing-summary-row total"><span>Total Digital Receipts</span><strong>{money(digitalSettlementTotals.reduce((sum, item) => sum + item.receipts, 0))}</strong></div>
-                        <div className="closing-summary-row total"><span>Net Digital Settlement</span><strong>{money(digitalSettlementTotals.reduce((sum, item) => sum + item.net, 0))}</strong></div>
+            {activeTab === "create" ? (
+                <form className="store-form" onSubmit={submitStore}>
+                    <div className="store-form-topline">
+                        <div>
+                            <h2>{editingStoreId ? "Edit Store" : "Create New Store"}</h2>
+                            <p>Store ID and Store Code are generated automatically after saving.</p>
+                        </div>
+                        {editingStoreId && <span className="store-code-badge">{stores.find((store) => store._id === editingStoreId)?.storeCode || ""}</span>}
                     </div>
-                </>)}
 
-                {section("Closing Cash Summary", "Cash only; digital receipts and payments are settled separately", <div className="closing-summary-list">
-                    {[["Opening Cash", Number(form.openingCashBalance || 0)], ["+ Cash Receipts", totals.cashReceipts], ["+ Cash Transfers In", totals.transfersIn], ["− Cash Expenses", -totals.expensesCash], ["− Cash Advance Salary", -totals.advanceCash], ["− Cash Purchase Payments", -totals.purchaseCash], ["− Cash Transfers Out", -totals.transfersOut], ["− Cash Sales Returns", -totals.returnsCash]].map(([label, amount]) => <div className="closing-summary-row" key={label}><span>{label}</span><strong>{money(amount)}</strong></div>)}
-                    <div className="closing-summary-divider" /><div className="closing-summary-row total"><span>Expected Closing Cash</span><strong>{money(totals.closing)}</strong></div>
-                </div>)}
+                    <Section title="1. Store Basic Information" icon={Building2}>
+                        <div className="store-grid two">
+                            <Field label="Store ID"><input value={stores.find((store) => store._id === editingStoreId)?.storeId || (editingStoreId ? "Loading..." : "Auto generated")} readOnly /></Field>
+                            <Field label="Store Type *">
+                                <select required value={form.storeType} onChange={(event) => updateForm("storeType", event.target.value)}>
+                                    {["Retail Store", "Warehouse", "Showroom", "Other"].map((type) => <option key={type}>{type}</option>)}
+                                </select>
+                            </Field>
+                            <Field label="Store Name *" className="span-two"><input required value={form.storeName} onChange={(event) => updateForm("storeName", event.target.value)} placeholder="Enter store name" /></Field>
+                            <Field label="Complete Store Address *" className="span-two"><textarea required rows="3" value={form.address} onChange={(event) => updateForm("address", event.target.value)} placeholder="Enter complete address" /></Field>
+                            <Field label="City"><input value={form.city} onChange={(event) => updateForm("city", event.target.value)} /></Field>
+                            <Field label="District"><input value={form.district} onChange={(event) => updateForm("district", event.target.value)} /></Field>
+                            <Field label="State"><input value={form.state} onChange={(event) => updateForm("state", event.target.value)} /></Field>
+                            <Field label="PIN Code"><input inputMode="numeric" maxLength="10" value={form.pinCode} onChange={(event) => updateForm("pinCode", event.target.value)} /></Field>
+                            <Field label="Store Contact Number"><input type="tel" value={form.contactNumber} onChange={(event) => updateForm("contactNumber", event.target.value)} /></Field>
+                            <Field label="Store Email ID"><input type="email" value={form.email} onChange={(event) => updateForm("email", event.target.value)} /></Field>
+                            <Field label="Store Establishment Date"><input type="date" value={form.openingDate} onChange={(event) => updateForm("openingDate", event.target.value)} /></Field>
+                            <Field label="Store Status">
+                                <select value={form.status} onChange={(event) => updateForm("status", event.target.value)}>
+                                    <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+                                </select>
+                            </Field>
+                        </div>
+                    </Section>
 
-                {section("Supporting Documents", "Upload additional report documents", <>
-                    <div className="daily-form-grid">
-                        <label className="daily-field">
-                            <span>Upload Supporting Documents</span>
-                            <input
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png,.webp"
-                                multiple
-                                onChange={handleSupportingDocumentUpload}
-                                disabled={uploadingFiles.supporting}
-                            />
-                            {uploadingFiles.supporting && <small>Uploading...</small>}
+                    <Section title="2. Store Working Hours" icon={Clock3}>
+                        <div className="store-grid two">
+                            <Field label="Daily Opening Time *"><input type="time" required value={form.openingTime} onChange={(event) => updateForm("openingTime", event.target.value)} /></Field>
+                            <Field label="Daily Closing Time *"><input type="time" required value={form.closingTime} onChange={(event) => updateForm("closingTime", event.target.value)} /></Field>
+                            <Field label="Weekly Holiday" className="span-two">
+                                <select value={form.weeklyHoliday} onChange={(event) => updateForm("weeklyHoliday", event.target.value)}>
+                                    <option value="NONE">No Fixed Holiday</option>
+                                    {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((day) => <option key={day} value={day.toUpperCase()}>{day}</option>)}
+                                </select>
+                            </Field>
+                        </div>
+                        <div className="store-working-rules">
+                            {["Mandatory daily opening photo", "Mandatory daily closing photo", "Automatic server timestamp", "Mandatory reason for late opening", "Mandatory reason for early closing"].map((rule) => (
+                                <p key={rule}><Check size={15} /> {rule}</p>
+                            ))}
+                            <small>Photo and timestamp controls will be available in the Daily Store Opening &amp; Closing module.</small>
+                        </div>
+                    </Section>
+
+                    <Section title="3. Store Manager Assignment" icon={Users}>
+                        <div className="store-grid two">
+                            <Field label="Assign / Change Manager">
+                                <select value={form.managerAssignment.employee} onChange={(event) => updateNested("managerAssignment", "employee", event.target.value)}>
+                                    <option value="">No manager assigned</option>
+                                    {employees.map((employee) => <option key={employee._id} value={employee._id}>{employeeLabel(employee)}</option>)}
+                                </select>
+                            </Field>
+                            <Field label="Employee ID"><input readOnly value={selectedManager?.employeeId || ""} /></Field>
+                            <Field label="Manager Contact Number"><input readOnly value={selectedManager?.mobile || ""} /></Field>
+                            <Field label="Manager Email"><input readOnly value={selectedManager?.email || ""} /></Field>
+                            <Field label="Designation"><input readOnly value={selectedManager?.designation || ""} /></Field>
+                            <Field label="Assignment Effective Date"><input type="date" required={Boolean(form.managerAssignment.employee)} value={form.managerAssignment.effectiveDate} onChange={(event) => updateNested("managerAssignment", "effectiveDate", event.target.value)} /></Field>
+                            <Field label="Fixed Monthly Salary (₹)"><input type="number" min="0" step="0.01" required={Boolean(form.managerAssignment.employee)} value={form.managerAssignment.fixedMonthlySalary} onChange={(event) => updateNested("managerAssignment", "fixedMonthlySalary", event.target.value)} /></Field>
+                            <Field label="Monthly Sales Target (₹)"><input type="number" min="0" step="0.01" value={form.managerAssignment.monthlySalesTarget} onChange={(event) => updateNested("managerAssignment", "monthlySalesTarget", event.target.value)} /></Field>
+                            <Field label="Monthly Collection Target (₹)"><input type="number" min="0" step="0.01" value={form.managerAssignment.monthlyCollectionTarget} onChange={(event) => updateNested("managerAssignment", "monthlyCollectionTarget", event.target.value)} /></Field>
+                            <Field label="Expense Approval Limit (₹)"><input type="number" min="0" step="0.01" value={form.managerAssignment.expenseApprovalLimit} onChange={(event) => updateNested("managerAssignment", "expenseApprovalLimit", event.target.value)} /></Field>
+                            <Field label="Discount Approval Limit (%)"><input type="number" min="0" max="100" step="0.01" value={form.managerAssignment.discountApprovalLimit} onChange={(event) => updateNested("managerAssignment", "discountApprovalLimit", event.target.value)} /></Field>
+                            <Field label="Employment Status">
+                                <select value={form.managerAssignment.employmentStatus} onChange={(event) => updateNested("managerAssignment", "employmentStatus", event.target.value)}>
+                                    <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+                                </select>
+                            </Field>
+                        </div>
+                        <p className="store-help-text">Manager name, Employee ID, contact, email and designation are read from Employee Master. Assignment and salary/incentive changes are recorded in history.</p>
+                    </Section>
+
+                    <Section title="4. Manager Incentive Policy" icon={Wallet}>
+                        <div className="incentive-table" role="table" aria-label="Manager incentive policy">
+                            <div className="incentive-row heading" role="row"><span>Incentive Condition</span><span>Percentage</span></div>
+                            {[
+                                ["Cash Sales", "cashSales"],
+                                ["Credit Payment Within 60 Days", "creditWithin60Days"],
+                                ["Credit Payment During 61–90 Days", "credit61To90Days"],
+                                ["Pending Beyond 90 Days – Penalty", "pendingBeyond90DaysPenalty"],
+                                ["Excluded Products / Sales", "excludedProductsSales"],
+                            ].map(([label, field]) => (
+                                <label className="incentive-row" key={field}>
+                                    <span>{label}</span>
+                                    <span className="percentage-input"><input aria-label={`${label} percentage`} type="number" min="0" step="0.01" value={form.managerAssignment.incentivePolicy[field]} onChange={(event) => updateIncentive(field, event.target.value)} /> %</span>
+                                </label>
+                            ))}
+                        </div>
+                        <div className="store-grid two incentive-options">
+                            <Field label="Incentive Calculation Basis" className="span-two">
+                                <select value={form.managerAssignment.incentivePolicy.calculationBasis} onChange={(event) => updateIncentive("calculationBasis", event.target.value)}>
+                                    <option value="NET_SALES_EX_GST">Net Sales Excluding GST</option>
+                                    <option value="PAYMENT_REALIZATION">Payment Realization</option>
+                                    <option value="TARGET_BASED">Target Based</option>
+                                </select>
+                            </Field>
+                            <Field label="Incentive Eligibility Target (%)"><input type="number" min="0" step="0.01" value={form.managerAssignment.incentivePolicy.eligibilityTargetPercentage} onChange={(event) => updateIncentive("eligibilityTargetPercentage", event.target.value)} /></Field>
+                            <Field label="Incentive Payment Period (days)"><input type="number" min="0" value={form.managerAssignment.incentivePolicy.paymentPeriodDays} onChange={(event) => updateIncentive("paymentPeriodDays", event.target.value)} /></Field>
+                        </div>
+                        <div className="store-checkboxes">
+                            <label><input type="checkbox" checked={form.managerAssignment.incentivePolicy.deductPainterCommission} onChange={(event) => updateIncentive("deductPainterCommission", event.target.checked)} /> Deduct applicable painter commission from incentive</label>
+                            <label><input type="checkbox" checked={form.managerAssignment.incentivePolicy.applySalesExclusions} onChange={(event) => updateIncentive("applySalesExclusions", event.target.checked)} /> Apply product and particular sales exclusion policy</label>
+                        </div>
+                        <p className="store-help-text">Eligible sales exclude applicable returns and cancellations. Payroll calculations can be integrated in the next HR/Payroll workflow phase.</p>
+                    </Section>
+
+                    <Section title="5. Store Employee Management" icon={Users}>
+                        <div className="store-employee-add">
+                            <Field label="Search Employee Master">
+                                <input value={employeeSearch} onChange={(event) => setEmployeeSearch(event.target.value)} placeholder="Search by name, employee ID or contact" />
+                            </Field>
+                            <Field label="Select Employee">
+                                <select value={employeeToAdd} onChange={(event) => setEmployeeToAdd(event.target.value)}>
+                                    <option value="">Choose an employee</option>
+                                    {employees
+                                        .filter((employee) =>
+                                            `${employee.name} ${employee.employeeId} ${employee.mobile}`.toLowerCase().includes(employeeSearch.toLowerCase()) &&
+                                            !form.employeeAssignments.some((assignment) => assignment.employee === employee._id) &&
+                                            employee._id !== form.managerAssignment.employee
+                                        )
+                                        .map((employee) => {
+                                            const assignedStore = stores.find((store) =>
+                                                (store.employeeAssignments || []).some((assigned) => getEmployeeId(assigned) === employee._id)
+                                            );
+                                            return (
+                                                <option key={employee._id} value={employee._id}>
+                                                    {employeeLabel(employee)}{assignedStore ? ` · Currently at ${assignedStore.storeName}` : ""}
+                                                </option>
+                                            );
+                                        })}
+                                </select>
+                            </Field>
+                            <button className="store-secondary-button" type="button" disabled={!employeeToAdd} onClick={addEmployeeAssignment}>
+                                <Plus size={15} /> {stores.some((store) => store._id !== editingStoreId && (store.employeeAssignments || []).some((assigned) => getEmployeeId(assigned) === employeeToAdd)) ? "Transfer Employee" : "Add Employee"}
+                            </button>
+                        </div>
+                        <label className="store-transfer-toggle employee-transfer-check">
+                            <input type="checkbox" checked={form.transferEmployees} onChange={(event) => updateForm("transferEmployees", event.target.checked)} />
+                            Confirm transfer of employees already assigned to another store
                         </label>
-                    </div>
+                        <div className="store-table-wrap">
+                            <table className="store-table employee-assignment-table">
+                                <thead>
+                                    <tr><th>Sr.</th><th>Employee ID</th><th>Employee Name</th><th>Contact</th><th>Designation / Role</th><th>Monthly Salary (₹)</th><th>Incentive %</th><th>Joining Date</th><th>Assignment Date</th><th>Status</th><th>Action</th></tr>
+                                </thead>
+                                <tbody>
+                                    {form.employeeAssignments.map((assignment, index) => {
+                                        const employee = employees.find((item) => item._id === assignment.employee);
+                                        const designations = [...new Set([employee?.designation, assignment.designation, "Store Assistant", "Sales Executive / Cashier"].filter(Boolean))];
+                                        return (
+                                            <tr key={`${assignment.employee}-${index}`}>
+                                                <td>{index + 1}</td>
+                                                <td>{employee?.employeeId || assignment.employeeId || "—"}</td>
+                                                <td>
+                                                    <select aria-label={`Employee ${index + 1}`} value={assignment.employee} onChange={(event) => selectAssignedEmployee(index, event.target.value)}>
+                                                        {!employee && <option value={assignment.employee}>{assignment.name || assignment.employeeId || "Inactive Employee"}</option>}
+                                                        {employees.filter((item) => item._id === assignment.employee || !form.employeeAssignments.some((row) => row.employee === item._id)).map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
+                                                    </select>
+                                                </td>
+                                                <td>{employee?.mobile || assignment.contactNumber || "—"}</td>
+                                                <td><select value={assignment.designation || ""} onChange={(event) => updateEmployeeAssignment(index, "designation", event.target.value)}>{designations.map((designation) => <option key={designation}>{designation}</option>)}</select></td>
+                                                <td><input aria-label={`Salary for ${employee?.name || "employee"}`} type="number" min="0" step="0.01" value={assignment.monthlySalary} onChange={(event) => updateEmployeeAssignment(index, "monthlySalary", event.target.value)} /></td>
+                                                <td><input aria-label={`Incentive for ${employee?.name || "employee"}`} type="number" min="0" step="0.01" value={assignment.incentivePercent} onChange={(event) => updateEmployeeAssignment(index, "incentivePercent", event.target.value)} /></td>
+                                                <td>{employee?.joiningDate ? new Date(employee.joiningDate).toLocaleDateString("en-IN") : assignment.joiningDate || "—"}</td>
+                                                <td><input aria-label={`Assignment date for ${employee?.name || "employee"}`} type="date" value={assignment.assignmentDate || ""} onChange={(event) => updateEmployeeAssignment(index, "assignmentDate", event.target.value)} /></td>
+                                                <td><select value={assignment.employmentStatus || "ACTIVE"} onChange={(event) => updateEmployeeAssignment(index, "employmentStatus", event.target.value)}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></td>
+                                                <td><button className="store-remove-row" type="button" onClick={() => updateForm("employeeAssignments", form.employeeAssignments.filter((_, rowIndex) => rowIndex !== index))} aria-label={`Remove ${employee?.name || "employee"} assignment`}><X size={15} /></button></td>
+                                            </tr>
+                                        );
+                                    })}
+                                    {!form.employeeAssignments.length && <tr><td className="store-table-empty" colSpan="11">No employees assigned yet.</td></tr>}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className="store-staff-totals">
+                            <article><span>Total Assigned Staff Including Manager</span><strong>{assignedEmployeeCount}</strong></article>
+                            <article><span>Total Monthly Fixed Payroll</span><strong>₹{totalMonthlyPayroll.toLocaleString("en-IN")}</strong></article>
+                        </div>
+                        <p className="store-help-text">Employee identity, contact and joining date come from Employee Master. Salary revisions update HR Payroll Master and are recorded in assignment history.</p>
+                    </Section>
 
-                    {form.documents.length > 0 && (
-                        <div className="daily-dynamic-list">
-                            {form.documents.map((doc, index) => (
-                                <div className="daily-dynamic-row" key={index}>
-                                    <a href={doc.fileUrl} target="_blank" rel="noreferrer">
-                                        {doc.fileName}
-                                    </a>
-                                    <button
-                                        type="button"
-                                        onClick={() => removeItem("documents", index)}
-                                    >
-                                        <Trash2 size={15} />
-                                    </button>
+                    <Section title="6. Authorized Cashier Management" icon={Wallet}>
+                        <div className="store-grid two">
+                            <Field label="Primary Cashier">
+                                <select value={form.cashierAssignment.primary} onChange={(event) => updateNested("cashierAssignment", "primary", event.target.value)}>
+                                    <option value="">Not assigned</option>
+                                    {employees.map((employee) => <option key={employee._id} value={employee._id}>{employeeLabel(employee)}</option>)}
+                                </select>
+                            </Field>
+                            <Field label="Cashier Contact Number"><input readOnly value={selectedPrimaryCashier?.mobile || ""} /></Field>
+                            <Field label="Alternate Cashier">
+                                <select value={form.cashierAssignment.alternate} onChange={(event) => updateNested("cashierAssignment", "alternate", event.target.value)}>
+                                    <option value="">Not assigned</option>
+                                    {employees.filter((employee) => employee._id !== form.cashierAssignment.primary).map((employee) => <option key={employee._id} value={employee._id}>{employeeLabel(employee)}</option>)}
+                                </select>
+                            </Field>
+                            <Field label="Alternate Cashier Contact"><input readOnly value={selectedAlternateCashier?.mobile || ""} /></Field>
+                            <Field label="Assigned Shift">
+                                <select value={form.cashierAssignment.assignedShift} onChange={(event) => updateNested("cashierAssignment", "assignedShift", event.target.value)}>
+                                    <option value="FULL_DAY">Full Day</option><option value="MORNING">Morning</option><option value="EVENING">Evening</option><option value="NIGHT">Night</option>
+                                </select>
+                            </Field>
+                            <Field label="Assignment Effective Date"><input type="date" required={Boolean(form.cashierAssignment.primary || form.cashierAssignment.alternate)} value={form.cashierAssignment.effectiveDate || ""} onChange={(event) => updateNested("cashierAssignment", "effectiveDate", event.target.value)} /></Field>
+                        </div>
+                        <div className="store-checkboxes cashier-permissions">
+                            <label><input type="checkbox" checked={form.cashierAssignment.cashHandlingPermission} onChange={(event) => updateNested("cashierAssignment", "cashHandlingPermission", event.target.checked)} /> Cash handling permission</label>
+                            <label><input type="checkbox" checked={form.cashierAssignment.dailyReportPermission} onChange={(event) => updateNested("cashierAssignment", "dailyReportPermission", event.target.checked)} /> Daily report submission permission</label>
+                            <label><input type="checkbox" checked={form.cashierAssignment.expenseEntryPermission} onChange={(event) => updateNested("cashierAssignment", "expenseEntryPermission", event.target.checked)} /> Expense entry permission</label>
+                        </div>
+                        {editingStoreId && <div className="store-cashier-verification">
+                            <strong>Cash handover / takeover verification</strong>
+                            <label><input type="checkbox" checked={form.cashierAssignment.handoverVerified} onChange={(event) => updateNested("cashierAssignment", "handoverVerified", event.target.checked)} /> Outgoing cashier handover verified</label>
+                            <label><input type="checkbox" checked={form.cashierAssignment.takeoverVerified} onChange={(event) => updateNested("cashierAssignment", "takeoverVerified", event.target.checked)} /> Incoming cashier takeover verified</label>
+                        </div>}
+                    </Section>
+
+                    <Section title="7. Store-wise Financial Configuration" icon={Wallet}>
+                        <div className="store-grid two">
+                            <Field label="Minimum Opening Cash / Float (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.minimumOpeningCash} onChange={(event) => updateNested("financialSettings", "minimumOpeningCash", event.target.value)} /></Field>
+                            <Field label="Maximum Permitted Closing Cash (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.maximumClosingCashLimit} onChange={(event) => updateNested("financialSettings", "maximumClosingCashLimit", event.target.value)} /></Field>
+                            <Field label="Daily Expense Limit (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.dailyExpenseLimit} onChange={(event) => updateNested("financialSettings", "dailyExpenseLimit", event.target.value)} /></Field>
+                            <Field label="Single Expense Approval Limit (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.singleExpenseApprovalLimit} onChange={(event) => updateNested("financialSettings", "singleExpenseApprovalLimit", event.target.value)} /></Field>
+                            <Field label="Customer Credit Approval Limit (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.customerCreditApprovalLimit} onChange={(event) => updateNested("financialSettings", "customerCreditApprovalLimit", event.target.value)} /></Field>
+                        </div>
+                        <div className="store-checkboxes">
+                            <label><input type="checkbox" checked={form.financialSettings.automaticCashLimitAlerts} onChange={(event) => updateNested("financialSettings", "automaticCashLimitAlerts", event.target.checked)} /> Automatic alert when cash limit is exceeded</label>
+                            <label><input type="checkbox" checked={form.financialSettings.mandatoryPhysicalCashVerification} onChange={(event) => updateNested("financialSettings", "mandatoryPhysicalCashVerification", event.target.checked)} /> Mandatory physical cash verification</label>
+                        </div>
+                        <div className="store-payment-modes">
+                            <strong>Permitted Payment Modes</strong>
+                            <div className="store-checkboxes">
+                                {["CASH", "UPI", "CARD", "NET_BANKING", "OTHER"].map((mode) => (
+                                    <label key={mode}>
+                                        <input
+                                            type="checkbox"
+                                            checked={form.financialSettings.permittedPaymentModes.includes(mode)}
+                                            onChange={(event) => setForm((current) => ({
+                                                ...current,
+                                                financialSettings: {
+                                                    ...current.financialSettings,
+                                                    permittedPaymentModes: event.target.checked
+                                                        ? [...current.financialSettings.permittedPaymentModes, mode]
+                                                        : current.financialSettings.permittedPaymentModes.filter((item) => item !== mode),
+                                                },
+                                            }))}
+                                        /> {mode.replace("_", " ")}
+                                    </label>
+                                ))}
+                            </div>
+                        </div>
+                        <div className="cash-limit-monitor">
+                            <div><span>Maximum Permitted Physical Cash</span><strong>₹{Number(form.financialSettings.maximumClosingCashLimit || 0).toLocaleString("en-IN")}</strong></div>
+                            <div><span>Expected Closing Cash</span><strong>Awaiting daily cash report</strong></div>
+                            <div><span>Actual Physical Cash / Difference</span><strong>Awaiting reconciliation</strong></div>
+                            <small>Cash readings and limit alerts will appear when daily cash transactions are linked to this Store ID.</small>
+                        </div>
+                    </Section>
+
+                    <Section title="8. Store Bank & Online Payment Accounts" icon={Wallet}>
+                        <div className="store-bank-assign-controls">
+                            <Field label="Approved Company Bank Account">
+                                <select value={bankAccountToAssign} onChange={(event) => setBankAccountToAssign(event.target.value)}>
+                                    <option value="">Select an approved account</option>
+                                    {approvedBankAccounts.filter((account) => !form.bankAccounts.some((assignment) => assignment.bankMasterAccount === account._id)).map((account) => (
+                                        <option key={account._id} value={account._id}>{account.bankName} · •••• {account.accountNumberLast4} · {account.accountHolderName}</option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <button className="store-secondary-button" type="button" disabled={!bankAccountToAssign} onClick={addBankAccount}><Plus size={15} /> Assign Account</button>
+                            {currentUser.role === "SUPER_ADMIN" && <button className="store-secondary-button" type="button" onClick={openBankMaster}>Manage Bank Master</button>}
+                        </div>
+                        <div className="store-bank-account-list">
+                            {form.bankAccounts.map((account, index) => {
+                                const master = approvedBankAccounts.find((item) => item._id === account.bankMasterAccount) || account.masterAccount;
+                                return (
+                                    <article className="store-bank-account" key={account._id || account.bankMasterAccount || `bank-${index}`}>
+                                        <header><strong>Bank Account {index + 1}</strong>{account.isPrimary && <span>Primary Account</span>}<button type="button" aria-label={`Remove bank account ${index + 1}`} onClick={() => updateForm("bankAccounts", form.bankAccounts.filter((_, rowIndex) => rowIndex !== index))}><X size={15} /></button></header>
+                                        <div className="store-bank-summary">
+                                            <span><b>Account Holder</b>{master?.accountHolderName || "Unavailable"}</span>
+                                            <span><b>Bank / Branch</b>{[master?.bankName, master?.branchName].filter(Boolean).join(" · ") || "Unavailable"}</span>
+                                            <span><b>Account Number</b>•••• {master?.accountNumberLast4 || "—"}</span>
+                                            <span><b>IFSC / Type</b>{master ? `${master.ifscCode} · ${master.accountType}` : "Unavailable"}</span>
+                                            <span><b>UPI ID</b>{master?.upiId || "—"}</span>
+                                            <span><b>Merchant QR / POS ID</b>{master?.merchantQrPosId || "—"}</span>
+                                        </div>
+                                        <div className="store-bank-account-footer">
+                                            <label><input type="checkbox" checked={Boolean(account.isPrimary)} onChange={(event) => updateForm("bankAccounts", form.bankAccounts.map((item, rowIndex) => ({ ...item, isPrimary: rowIndex === index && event.target.checked })))} /> Set as primary receiving account</label>
+                                            <span>{master?.approved ? "Approved Bank Master account" : "Approval required in Bank Master"}</span>
+                                        </div>
+                                    </article>
+                                );
+                            })}
+                            {!form.bankAccounts.length && <div className="store-empty-state">Assign approved company accounts from Bank Master.</div>}
+                        </div>
+                        <p className="store-help-text">Full account number is encrypted in Bank Master. Store assignment pages display only the last four digits; only Super Admin can reveal full details.</p>
+                    </Section>
+
+                    <Section title="9. Tally Store Integration" icon={Building2}>
+                        <label className="store-transfer-toggle tally-enable"><input type="checkbox" checked={form.tallyIntegration.enabled} onChange={(event) => updateNested("tallyIntegration", "enabled", event.target.checked)} /> Enable Tally Closing Stock Integration</label>
+                        <div className="store-grid two tally-settings">
+                            <Field label="Tally Company Name" className="span-two"><input value={form.tallyIntegration.companyName} onChange={(event) => updateNested("tallyIntegration", "companyName", event.target.value)} placeholder="Map to a company in Tally" /></Field>
+                            <Field label="Tally Godown / Location"><input value={form.tallyIntegration.godownLocation} onChange={(event) => updateNested("tallyIntegration", "godownLocation", event.target.value)} placeholder="Select corresponding Tally Godown" /></Field>
+                            <Field label="Automatic Synchronization Frequency">
+                                <select value={form.tallyIntegration.syncFrequency} onChange={(event) => updateNested("tallyIntegration", "syncFrequency", event.target.value)}>
+                                    <option value="15_MINUTES">15 Minutes</option><option value="30_MINUTES">30 Minutes</option><option value="HOURLY">Hourly</option><option value="DAILY">Daily</option>
+                                </select>
+                            </Field>
+                        </div>
+                        <div className="tally-stock-card">
+                            <header><Building2 size={15} /> TALLY CLOSING STOCK VALUE</header>
+                            <strong>{form.tallyIntegration.closingStockValue == null ? "Not Available" : `₹${Number(form.tallyIntegration.closingStockValue).toLocaleString("en-IN")}`}</strong>
+                            <p>Integration status <span className={`tally-status ${(form.tallyIntegration.status || (form.tallyIntegration.enabled ? "PENDING_CONFIGURATION" : "NOT_CONNECTED")).toLowerCase()}`}>{(form.tallyIntegration.status || (form.tallyIntegration.enabled ? "PENDING_CONFIGURATION" : "NOT_CONNECTED")).replace(/_/g, " ")}</span></p>
+                            <small>Valuation date: {form.tallyIntegration.valuationDate ? new Date(form.tallyIntegration.valuationDate).toLocaleDateString("en-IN") : "—"} · Last successful sync: {form.tallyIntegration.lastSyncedAt ? new Date(form.tallyIntegration.lastSyncedAt).toLocaleString("en-IN") : "Not Available"}</small>
+                            {editingStoreId && form.tallyIntegration.enabled && <button className="store-secondary-button tally-sync-button" type="button" disabled={syncingTally} onClick={runTallySync}>{syncingTally ? "Syncing..." : "Sync Now"}</button>}
+                        </div>
+                        <p className="store-help-text">Automatic sync uses the backend TALLY_XML_URL connection. A failed or missing connector never falls back to sample stock values.</p>
+                    </Section>
+
+                    <Section title="10. Automatic Data Fetch Configuration" icon={Settings}>
+                        <label className="store-transfer-toggle store-integration-toggle">
+                            <input
+                                type="checkbox"
+                                checked={form.erpIntegrationEnabled}
+                                onChange={(event) => updateForm("erpIntegrationEnabled", event.target.checked)}
+                            />
+                            Enable Store Master Integration Across ERP Modules
+                        </label>
+                        <div className="store-integration-table-wrap">
+                            <table className="store-integration-table">
+                                <thead><tr><th>Information</th><th>Data Source</th></tr></thead>
+                                <tbody>
+                                    <tr><td>Store Name &amp; Address</td><td>Store Master</td></tr>
+                                    <tr><td>Assigned Manager</td><td>Employee Master</td></tr>
+                                    <tr><td>Authorized Cashier</td><td>Cashier Assignment</td></tr>
+                                    <tr><td>Assigned Employees</td><td>Employee Master</td></tr>
+                                    <tr><td>Salary &amp; Incentive</td><td>HR / Policy Master</td></tr>
+                                    <tr><td>Opening &amp; Closing Time</td><td>Store Master</td></tr>
+                                    <tr><td>Cash &amp; Expense Limits</td><td>Finance Configuration</td></tr>
+                                    <tr><td>Bank &amp; UPI Details</td><td>Bank Master</td></tr>
+                                    <tr><td>Closing Stock Value</td><td>Tally Integration</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p className="store-help-text">Enabled stores are available to authorized ERP modules through the Store Integration API. Sensitive bank account numbers remain masked.</p>
+                    </Section>
+
+                    <Section title="11. Store Documents & Management Notes" icon={FileText}>
+                        <label className="store-doc-dropzone">
+                            <Upload size={20} />
+                            <strong>Store Documents</strong>
+                            <span>Rent Agreement · GST Documents · Licences · Store Photos · Electricity Bill</span>
+                            <small>{uploading ? "Uploading..." : "Upload PDF, JPG, PNG or WEBP (max 10 MB)"}</small>
+                            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" disabled={uploading} onChange={uploadDocument} />
+                        </label>
+                        <div className="store-document-list">
+                            {form.documents.map((document, index) => (
+                                <div className="store-document" key={`${document.publicId || document.url}-${index}`}>
+                                    <span className="store-document-name"><FileText size={15} /> {document.name}</span>
+                                    <div className="store-document-actions">
+                                        <button
+                                            type="button"
+                                            disabled={!editingStoreId || !document._id || downloadingDocumentId === document._id}
+                                            title={!document._id ? "Save the store before downloading" : "Download document"}
+                                            onClick={() => downloadStoreDocument(editingStoreId, document)}
+                                        >
+                                            <Download size={15} /> {downloadingDocumentId === document._id ? "Downloading..." : "Download"}
+                                        </button>
+                                    <button type="button" aria-label={`Remove ${document.name}`} onClick={() => updateForm("documents", form.documents.filter((_, itemIndex) => itemIndex !== index))}><X size={15} /></button>
+                                    </div>
                                 </div>
                             ))}
                         </div>
+                        <Field label="Store Management Notes"><textarea rows="4" value={form.managementNotes} onChange={(event) => updateForm("managementNotes", event.target.value)} placeholder="Enter additional store policies, special instructions and management conditions..." /></Field>
+                    </Section>
+
+                    <footer className="store-form-actions">
+                        <button className="store-secondary-button" type="button" onClick={beginCreate}>Clear</button>
+                        <button className="store-primary-button" type="submit" disabled={saving || uploading}>
+                            <Save size={16} /> {saving ? "Saving..." : editingStoreId ? "Save Changes" : "Create Store"}
+                        </button>
+                    </footer>
+                </form>
+            ) : (
+                <section className="store-list-section">
+                    <div className="store-list-heading">
+                        <div><h2>Store Master</h2><p>View, edit and manage active status for all stores.</p></div>
+                        <button className="store-primary-button" type="button" onClick={beginCreate}><Plus size={16} /> Create Store</button>
+                    </div>
+                    {loading ? <div className="store-empty-state">Loading stores...</div> : stores.length === 0 ? (
+                        <div className="store-empty-state">No stores created yet.</div>
+                    ) : (
+                        <div className="store-table-wrap">
+                            <table className="store-table">
+                                <thead><tr><th>Store</th><th>Location</th><th>Manager</th><th>Cashier</th><th>Status</th><th>Actions</th></tr></thead>
+                                <tbody>
+                                    {stores.map((store) => (
+                                        <tr key={store._id}>
+                                            <td><strong>{store.storeName}</strong><small>{store.storeId} · {store.storeCode}</small></td>
+                                            <td>{[store.city, store.state].filter(Boolean).join(", ") || "—"}</td>
+                                            <td>{selectedStoreManager(store)}</td>
+                                            <td>{store.cashier?.name || "Not assigned"}</td>
+                                            <td><span className={`store-status ${store.status.toLowerCase()}`}>{store.status}</span></td>
+                                            <td className="store-actions-cell">
+                                                <button type="button" onClick={() => setViewingStore(viewingStore?._id === store._id ? null : store)}>View</button>
+                                                <button type="button" onClick={() => beginEdit(store)}><Pencil size={14} /> Edit</button>
+                                                <button type="button" onClick={() => changeStatus(store)}>{store.status === "ACTIVE" ? "Deactivate" : "Activate"}</button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     )}
-                </>)}
-
-                {/* {section("Remarks", "Additional information for this report", <textarea className="daily-remarks" value={form.remarks} onChange={(e) => updateForm("remarks", e.target.value)} rows={4} placeholder="Enter remarks..." />)} */}
-
-                {section("Remarks", "Additional information for this report", <textarea className="daily-remarks" value={form.remarks} onChange={(e) => updateForm("remarks", e.target.value)} rows={4} placeholder="Enter remarks..." />)}
-                <div className="daily-bottom-actions"><button type="button" className="daily-btn secondary" onClick={() => setForm(emptyForm())}>Clear Form</button><button type="submit" className="daily-btn primary" disabled={loading || Object.values(uploadingFiles).some(Boolean)}>{loading ? "Submitting..." : "Submit Report"}</button></div>
-            </div>
-
-                <aside className="daily-cash-sidebar">
-                    <section className="daily-summary-card"><h2>Today's Report Status</h2>{summaryLoading ? <p>Loading...</p> : !report ? <p>No report submitted for today.</p> : <>
-                        <div className="summary-item"><span>Report Status</span><strong>{statusLabel(report.status)}</strong></div>
-                        <div className="summary-item"><span>Opening Balance Status</span><strong>{statusLabel(report.openingBalanceStatus)}</strong></div>
-                        <div className="summary-item"><span>Opening Cash</span><strong>{money(report.openingCashBalance)}</strong></div>
-                        <div className="summary-item"><span>Cash Receipts</span><strong>{money(report.totalCashReceipts)}</strong></div>
-                        <div className="summary-item"><span>Digital Receipts</span><strong>{money(report.totalDigitalReceipts)}</strong></div>
-                        <div className="summary-item"><span>Cash Expenses</span><strong>{money(report.totalCashExpenses)}</strong></div>
-                        <div className="summary-item closing"><span>Closing Cash</span><strong>{money(report.closingBalance)}</strong></div>
-                        {report.openingBalanceSource === "MANUAL" &&
-                            report.openingBalanceStatus === "REJECTED" && (
-                                <div className="daily-rejected-opening">
-                                    <div className="summary-item">
-                                        <span>Rejection Reason</span>
-                                        <strong>
-                                            {report.openingBalanceRejectionReason || "No reason provided"}
-                                        </strong>
+                    {viewingStore && (
+                        <div className="store-detail-panel">
+                            <button className="store-detail-close" type="button" onClick={() => setViewingStore(null)} aria-label="Close store details"><X size={18} /></button>
+                            <h3>{viewingStore.storeName} <span>{viewingStore.storeCode}</span></h3>
+                            <p>{viewingStore.address}{viewingStore.city ? `, ${viewingStore.city}` : ""}</p>
+                            <div className="store-detail-grid">
+                                <span><b>Type</b>{viewingStore.storeType}</span>
+                                <span><b>Contact</b>{viewingStore.contactNumber || "—"}</span>
+                                <span><b>Hours</b>{viewingStore.openingTime} – {viewingStore.closingTime}</span>
+                                <span><b>Manager</b>{selectedStoreManager(viewingStore)}</span>
+                                <span><b>Assigned employees</b>{viewingStore.employeeAssignmentDetails?.length || viewingStore.employeeAssignments?.length || 0}{viewingStore.managerAssignment ? " + manager" : ""}</span>
+                                <span><b>Primary cashier</b>{viewingStore.cashierAssignment?.primary?.name || viewingStore.cashier?.name || "Not assigned"}</span>
+                                <span><b>Alternate cashier</b>{viewingStore.cashierAssignment?.alternate?.name || "Not assigned"}</span>
+                                <span><b>Cash limit</b>₹{Number(viewingStore.financialSettings?.maximumClosingCashLimit || 0).toLocaleString("en-IN")}</span>
+                                <span><b>ERP integration</b>{viewingStore.erpIntegrationEnabled === false ? "Disabled" : "Enabled"}</span>
+                                <span><b>Tally integration</b>{viewingStore.tallyIntegration?.status?.replace(/_/g, " ") || (viewingStore.tallyIntegration?.enabled ? "PENDING CONFIGURATION" : "Disabled")}</span>
+                                <span><b>Tally closing stock</b>{viewingStore.tallyIntegration?.closingStockValue == null ? "Not available" : `₹${Number(viewingStore.tallyIntegration.closingStockValue).toLocaleString("en-IN")}`}</span>
+                            </div>
+                            {viewingStore.managementNotes && <div className="store-management-notes">
+                                <strong>Management Notes</strong>
+                                <p>{viewingStore.managementNotes}</p>
+                            </div>}
+                            {viewingStore.documents?.length > 0 && <>
+                                <h4><FileText size={15} /> Store Documents</h4>
+                                {viewingStore.documents.map((document) => (
+                                    <div className="store-document" key={document._id}>
+                                        <span className="store-document-name"><FileText size={15} /> {document.name}</span>
+                                        <button type="button" disabled={downloadingDocumentId === document._id} onClick={() => downloadStoreDocument(viewingStore._id, document)}>
+                                            <Download size={15} /> {downloadingDocumentId === document._id ? "Downloading..." : "Download"}
+                                        </button>
                                     </div>
-
-                                    <label className="daily-field">
-                                        <span>Edit Opening Cash Balance</span>
-                                        <input
-                                            type="number"
-                                            min="0"
-                                            value={openingBalanceEdit}
-                                            placeholder={String(report.openingCashBalance ?? 0)}
-                                            onChange={(e) => setOpeningBalanceEdit(e.target.value)}
-                                        />
-                                    </label>
-
-                                    <button
-                                        type="button"
-                                        className="daily-btn primary"
-                                        disabled={resubmittingOpening}
-                                        onClick={resubmitOpeningBalance}
-                                    >
-                                        {resubmittingOpening
-                                            ? "Resubmitting..."
-                                            : "Resubmit Opening Balance"}
-                                    </button>
+                                ))}
+                            </>}
+                            {viewingStore.bankAccounts?.length > 0 && <>
+                                <h4><Wallet size={15} /> Assigned Bank / Online Payment Accounts</h4>
+                                {viewingStore.bankAccounts.map((assignment) => (
+                                    <div className="store-history-entry" key={assignment._id}>
+                                        <strong>{assignment.bankMasterAccount?.accountHolderName || "Company account"} · {assignment.bankMasterAccount?.bankName || "Bank"}</strong>
+                                        <span>•••• {assignment.bankMasterAccount?.accountNumberLast4 || "—"} · {assignment.bankMasterAccount?.ifscCode || "—"}{assignment.isPrimary ? " · Primary" : ""}</span>
+                                        <small>{assignment.bankMasterAccount?.upiId || "No UPI"}{assignment.bankMasterAccount?.merchantQrPosId ? ` · QR/POS ${assignment.bankMasterAccount.merchantQrPosId}` : ""}</small>
+                                    </div>
+                                ))}
+                            </>}
+                            {viewingStore.employeeAssignmentDetails?.length > 0 && <>
+                                <h4><Users size={15} /> Assigned Employees</h4>
+                                <div className="store-table-wrap">
+                                    <table className="store-table">
+                                        <thead><tr><th>Employee</th><th>Employee ID</th><th>Role</th><th>Monthly Salary</th><th>Incentive</th><th>Assignment Date</th><th>Status</th></tr></thead>
+                                        <tbody>{viewingStore.employeeAssignmentDetails.map((assignment) => (
+                                            <tr key={assignment._id || assignment.employee?._id}>
+                                                <td>{assignment.employee?.name || assignment.name}</td>
+                                                <td>{assignment.employee?.employeeId || assignment.employeeId}</td>
+                                                <td>{assignment.designation || "—"}</td>
+                                                <td>₹{Number(assignment.monthlySalary || 0).toLocaleString("en-IN")}</td>
+                                                <td>{Number(assignment.incentivePercent || 0)}%</td>
+                                                <td>{assignment.assignmentDate ? new Date(assignment.assignmentDate).toLocaleDateString("en-IN") : "—"}</td>
+                                                <td>{assignment.employmentStatus || "ACTIVE"}</td>
+                                            </tr>
+                                        ))}</tbody>
+                                    </table>
                                 </div>
-                            )}
-                        {isApprover && <div className="daily-approval-actions">
-                            {report.openingBalanceSource === "MANUAL" && report.openingBalanceStatus === "PENDING" && <><button type="button" onClick={() => runApproval("opening-balance/approve", "Opening balance approved.")}><CheckCircle2 size={14} /> Approve Opening</button><button type="button" className="reject" onClick={() => runApproval("opening-balance/reject", "Opening balance rejected.", true)}><XCircle size={14} /> Reject Opening</button></>}
-                            {report.status === "SUBMITTED" && ["APPROVED", "NOT_REQUIRED"].includes(report.openingBalanceStatus) && <><button type="button" onClick={() => runApproval("approve", "Daily cash report approved.")}><CheckCircle2 size={14} /> Approve Report</button><button type="button" className="reject" onClick={() => runApproval("reject", "Daily cash report rejected.", true)}><XCircle size={14} /> Reject Report</button></>}
-                        </div>}
-                    </>}</section>
-                    <section className="daily-card recent-reports-card"><div className="daily-card-header"><div><h2>Recent Daily Reports</h2></div></div>{recentReports.length ? <div className="recent-reports-list">{recentReports.map((item) => <div className="recent-report-item" key={item._id}><div className="recent-report-icon"><CalendarDays size={15} /></div><div className="recent-report-info"><div className="recent-report-date">{new Date(item.reportDate).toLocaleDateString("en-IN")}</div><div className="recent-report-cashier">{item.branch || "—"} · {item.storeName || "—"}</div><div className={`recent-report-status ${(item.status || "").toLowerCase()}`}>{statusLabel(item.status)} · {item.cashierName || "—"}</div></div><div className="recent-report-amount">{money(item.closingBalance)}<button type="button" className="daily-report-download" aria-label={`Download report for ${item.branch || "branch"}`} onClick={() => downloadDailyCashReportPDF(item)}><FileDown size={14} /></button></div></div>)}</div> : <div className="recent-reports-empty">{summaryLoading ? "Loading reports..." : "No recent daily reports"}</div>}</section>
-                    <section className="daily-summary-card"><h2>Cash Calculation</h2><div className="summary-item"><span>Cash receipts</span><strong>{money(totals.cashReceipts)}</strong></div><div className="summary-item"><span>Digital receipts</span><strong>{money(Math.max(0, totals.receipts - totals.cashReceipts))}</strong></div><div className="summary-item"><span>Cash transfers in</span><strong>{money(totals.transfersIn)}</strong></div><div className="summary-item expense"><span>Cash outflows</span><strong>{money(totals.expensesCash + totals.advanceCash + totals.purchaseCash + totals.transfersOut + totals.returnsCash)}</strong></div><div className="summary-item closing"><span>Expected closing</span><strong>{money(totals.closing)}</strong></div></section>
-                </aside></div>
-        </form>
-    </div>;
+                            </>}
+                            <h4><History size={15} /> Manager Assignment &amp; Incentive History</h4>
+                            {viewingStore.managerAssignmentHistory?.length ? viewingStore.managerAssignmentHistory.map((entry) => (
+                                <div className="store-history-entry" key={entry._id}>
+                                    <strong>{entry.assignment?.name || entry.assignment?.employee?.name || "Manager"}</strong>
+                                    <span>{new Date(entry.effectiveFrom).toLocaleDateString()} – {entry.effectiveTo ? new Date(entry.effectiveTo).toLocaleDateString() : "Current"}</span>
+                                    <small>Salary ₹{Number(entry.assignment?.fixedMonthlySalary || 0).toLocaleString("en-IN")} · {entry.assignment?.incentivePolicy?.calculationBasis || "NET_SALES_EX_GST"}</small>
+                                </div>
+                            )) : <p className="store-history-empty">No manager history recorded.</p>}
+                            <h4><History size={15} /> Employee Assignment / Transfer History</h4>
+                            {viewingStore.employeeAssignmentHistory?.length ? viewingStore.employeeAssignmentHistory.map((entry) => (
+                                <div className="store-history-entry" key={entry._id}>
+                                    <strong>{entry.name || entry.employee?.name || entry.employeeId} · {entry.action}</strong>
+                                    <span>{entry.effectiveFrom ? new Date(entry.effectiveFrom).toLocaleDateString() : "—"}{entry.targetStore ? ` · To ${entry.targetStore}` : ""}</span>
+                                    <small>Salary ₹{Number(entry.monthlySalary || 0).toLocaleString("en-IN")} · Incentive {Number(entry.incentivePercent || 0)}%</small>
+                                </div>
+                            )) : <p className="store-history-empty">No employee assignment history recorded.</p>}
+                            <h4><History size={15} /> Cashier Handover History</h4>
+                            {viewingStore.cashierAssignmentHistory?.length ? viewingStore.cashierAssignmentHistory.map((entry) => (
+                                <div className="store-history-entry" key={entry._id}>
+                                    <strong>{entry.assignment?.primary?.name || "No primary"} / {entry.assignment?.alternate?.name || "No alternate"}</strong>
+                                    <span>{entry.assignment?.assignedShift || "Full Day"} · {entry.effectiveFrom ? new Date(entry.effectiveFrom).toLocaleDateString() : "—"}</span>
+                                    <small>Handover {entry.handoverVerified ? "verified" : "not verified"} · Takeover {entry.takeoverVerified ? "verified" : "not verified"}</small>
+                                </div>
+                            )) : <p className="store-history-empty">No cashier changes recorded.</p>}
+                        </div>
+                    )}
+                </section>
+            )}
+            {bankMasterOpen && currentUser.role === "SUPER_ADMIN" && (
+                <div className="bank-master-backdrop" role="presentation" onClick={closeBankMaster}>
+                    <section className="bank-master-modal" role="dialog" aria-modal="true" aria-labelledby="bank-master-title" onClick={(event) => event.stopPropagation()}>
+                        <header className="bank-master-modal-header">
+                            <div><h2 id="bank-master-title">Company Bank Master</h2><p>Full account numbers are encrypted before storage.</p></div>
+                            <button type="button" onClick={closeBankMaster} aria-label="Close Bank Master"><X size={19} /></button>
+                        </header>
+                        {bankMasterError && <div className="store-alert error" role="alert">{bankMasterError}</div>}
+                        {bankMasterMessage && <div className="store-alert success" role="status">{bankMasterMessage}</div>}
+                        <form className="bank-master-create-form" onSubmit={submitBankMasterAccount}>
+                            <h3>Add Company Account</h3>
+                            <div className="store-grid two">
+                                <Field label="Account Holder Name *"><input required value={bankMasterForm.accountHolderName} onChange={(event) => setBankMasterForm((current) => ({ ...current, accountHolderName: event.target.value }))} /></Field>
+                                <Field label="Bank Name *"><input required value={bankMasterForm.bankName} onChange={(event) => setBankMasterForm((current) => ({ ...current, bankName: event.target.value }))} /></Field>
+                                <Field label="Branch Name *"><input required value={bankMasterForm.branchName} onChange={(event) => setBankMasterForm((current) => ({ ...current, branchName: event.target.value }))} /></Field>
+                                <Field label="Full Account Number *"><input required type="password" inputMode="numeric" autoComplete="new-password" value={bankMasterForm.accountNumber} onChange={(event) => setBankMasterForm((current) => ({ ...current, accountNumber: event.target.value.replace(/\D/g, "").slice(0, 18) }))} /></Field>
+                                <Field label="IFSC Code *"><input required value={bankMasterForm.ifscCode} onChange={(event) => setBankMasterForm((current) => ({ ...current, ifscCode: event.target.value.toUpperCase() }))} /></Field>
+                                <Field label="UPI ID"><input value={bankMasterForm.upiId} onChange={(event) => setBankMasterForm((current) => ({ ...current, upiId: event.target.value }))} /></Field>
+                                <Field label="Merchant QR / POS ID"><input value={bankMasterForm.merchantQrPosId} onChange={(event) => setBankMasterForm((current) => ({ ...current, merchantQrPosId: event.target.value }))} /></Field>
+                                <Field label="Account Type"><select value={bankMasterForm.accountType} onChange={(event) => setBankMasterForm((current) => ({ ...current, accountType: event.target.value }))}><option value="CURRENT">Current Account</option><option value="SAVINGS">Savings Account</option><option value="CASH_CREDIT">Cash Credit</option><option value="OTHER">Other</option></select></Field>
+                            </div>
+                            <button className="store-primary-button" type="submit">Save Account for Approval</button>
+                            <p className="store-help-text">The backend must have BANK_MASTER_ENCRYPTION_KEY configured. New accounts remain unavailable for store assignment until approved.</p>
+                        </form>
+                        <div className="bank-master-list">
+                            <h3>Bank Master Accounts</h3>
+                            {bankMasterAccounts.length ? bankMasterAccounts.map((account) => (
+                                <article className="bank-master-row" key={account._id}>
+                                    <div><strong>{account.accountHolderName} · {account.bankName}</strong><span>•••• {account.accountNumberLast4} · {account.ifscCode} · {account.accountType}</span><small>{account.upiId || "No UPI"}{account.merchantQrPosId ? ` · QR/POS ${account.merchantQrPosId}` : ""}</small></div>
+                                    <div className="bank-master-row-actions">
+                                        {revealedBankNumbers[account._id] ? <span className="bank-revealed-number">{revealedBankNumbers[account._id]}</span> : <button type="button" onClick={() => revealBankAccount(account._id)}>Reveal</button>}
+                                        {!account.approved && <button type="button" onClick={() => approveBankMasterAccount(account._id)}>Approve</button>}
+                                        <button type="button" onClick={() => toggleBankMasterStatus(account)}>{account.isActive ? "Deactivate" : "Activate"}</button>
+                                    </div>
+                                </article>
+                            )) : <p className="store-history-empty">No company accounts in Bank Master yet.</p>}
+                        </div>
+                    </section>
+                </div>
+            )}
+        </div>
+    );
 }

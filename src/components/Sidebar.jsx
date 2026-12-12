@@ -79,7 +79,7 @@ const Sidebar = () => {
     "/products": "Product Management",
     "/product-sales": "Product Sales",
     "/prices": "Price Management",
-    "/daily-cash-report": "Daily Reports",
+    "/daily-cash-report": "Daily Multi Shop Operation Report",
     "/order-management": "Order Management",
     "/leads": "Lead Management",
     "/qr-management": "QR Management",
