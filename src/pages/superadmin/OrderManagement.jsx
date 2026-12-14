@@ -53,6 +53,7 @@ const EMPTY_ORDER_FORM = {
     dealer: "",
     salesExecutive: "",
     orderType: "Dealer Order",
+    storeId: "",
     items: [{ product: "", quantity: 1, price: "" }],
     showPricing: false,
     status: "New",
@@ -269,6 +270,7 @@ const SalesOrders = () => {
     const [dealers, setDealers] = useState([]);
     const [salesExecutives, setSalesExecutives] = useState([]);
     const [products, setProducts] = useState([]);
+    const [stores, setStores] = useState([]);
     const [loading, setLoading] = useState(false);
     const [orderFetchWarning, setOrderFetchWarning] = useState("");
     const [importing, setImporting] = useState(false);
@@ -738,10 +740,25 @@ const SalesOrders = () => {
         }
     };
 
+    const fetchStores = async () => {
+        try {
+            const token = localStorage.getItem("token");
+            const response = await axios.get(`${API_BASE_URL}/api/stores`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!Array.isArray(response.data.stores)) throw new Error("Invalid stores response");
+            setStores(response.data.stores.filter((store) => store.status === "ACTIVE"));
+        } catch (error) {
+            console.error("Fetch order stores error:", error);
+            alert(error.response?.data?.message || "Failed to fetch stores");
+        }
+    };
+
     useEffect(() => {
         fetchUsers();
         fetchOrders();
         fetchProducts();
+        fetchStores();
     }, []);
 
     //     
@@ -908,7 +925,11 @@ const SalesOrders = () => {
     //     
     const handleOrderFormChange = (e) => {
         const { name, value } = e.target;
-        setOrderForm((prev) => ({ ...prev, [name]: value }));
+        setOrderForm((prev) => ({
+            ...prev,
+            [name]: value,
+            ...(name === "orderType" && !["Retail Order", "Shop Order"].includes(value) ? { storeId: "" } : {}),
+        }));
     };
 
     const openCreateOrderModal = () => {
@@ -940,6 +961,9 @@ const SalesOrders = () => {
         if (!orderForm.salesExecutive) return alert("Please select sales executive");
         if (orderForm.items.some(hasInvalidOrderItem))
             return alert("Please select a product and enter a valid quantity and optional unit price for each item");
+        if (["Retail Order", "Shop Order"].includes(orderForm.orderType) && !orderForm.storeId) {
+            return alert("Select the store for a retail or shop order");
+        }
 
         try {
             setCreatingOrder(true);
@@ -952,6 +976,7 @@ const SalesOrders = () => {
                 dealer: orderForm.dealer,
                 salesExecutive: orderForm.salesExecutive,
                 orderType: orderForm.orderType,
+                storeId: orderForm.storeId || null,
                 items,
                 totalAmount: finalAmount,
                 status: e.nativeEvent.submitter?.value === "draft" ? "Draft" : orderForm.status,
@@ -1052,6 +1077,7 @@ const SalesOrders = () => {
             dealer: order.dealer?._id || "",
             salesExecutive: order.salesExecutive?._id || "",
             orderType: order.orderType || "Dealer Order",
+            storeId: order.storeId?._id || order.storeId || "",
             items: order.items?.length ? order.items.map((item) => ({
                 product: item.product?._id || "",
                 quantity: item.quantity,
@@ -1148,6 +1174,7 @@ const SalesOrders = () => {
             dealer: order.dealer?._id || "",
             salesExecutive: order.salesExecutive?._id || "",
             orderType: order.orderType || "Dealer Order",
+            storeId: order.storeId?._id || order.storeId || "",
             items: order.items?.length ? order.items.map((item) => ({
                 product: item.product?._id || item.product || "",
                 quantity: item.quantity,
@@ -1178,7 +1205,11 @@ const SalesOrders = () => {
 
     const handleEditOrderFormChange = (e) => {
         const { name, value } = e.target;
-        setEditOrderForm((prev) => ({ ...prev, [name]: value }));
+        setEditOrderForm((prev) => ({
+            ...prev,
+            [name]: value,
+            ...(name === "orderType" && !["Retail Order", "Shop Order"].includes(value) ? { storeId: "" } : {}),
+        }));
     };
 
     const handleUpdateOrder = async (e) => {
@@ -1188,6 +1219,9 @@ const SalesOrders = () => {
         if (!editOrderForm.salesExecutive) return alert("Please select sales executive");
         if (editOrderForm.items.some(hasInvalidOrderItem))
             return alert("Please select a product and enter a valid quantity and optional unit price for each item");
+        if (["Retail Order", "Shop Order"].includes(editOrderForm.orderType) && !editOrderForm.storeId) {
+            return alert("Select the store for a retail or shop order");
+        }
 
         try {
             setUpdatingOrder(true);
@@ -1201,6 +1235,7 @@ const SalesOrders = () => {
                 dealer: editOrderForm.dealer,
                 salesExecutive: editOrderForm.salesExecutive,
                 orderType: editOrderForm.orderType,
+                storeId: editOrderForm.storeId || null,
                 items,
                 totalAmount: finalAmount,
                 status: editOrderForm.status,
@@ -1478,6 +1513,7 @@ const SalesOrders = () => {
                         <option value="Dealer Order">Dealer Order</option>
                         <option value="Project Order">Project Order</option>
                         <option value="Retail Order">Retail Order</option>
+                        <option value="Shop Order">Shop Order</option>
                         <option value="Shop Order">Shop Order</option>
                     </select>
                 </div>
@@ -2763,6 +2799,15 @@ const SalesOrders = () => {
                                         <option value="Retail Order">Retail Order</option>
                                     </select>
                                 </div>
+                                {["Retail Order", "Shop Order"].includes(orderForm.orderType) && (
+                                    <div className="order-form-group">
+                                        <label>Store *</label>
+                                        <select name="storeId" required value={orderForm.storeId} onChange={handleOrderFormChange}>
+                                            <option value="">Select store</option>
+                                            {stores.map((store) => <option key={store._id} value={store._id}>{store.storeName}</option>)}
+                                        </select>
+                                    </div>
+                                )}
 
                                 <OrderItems items={orderForm.items} products={products} setForm={setOrderForm} showPricing={orderForm.showPricing} />
 
@@ -3047,6 +3092,15 @@ const SalesOrders = () => {
                                         {editOrderForm.orderType === "Shop Order" && <option value="Shop Order">Shop Order (legacy)</option>}
                                     </select>
                                 </div>
+                                {["Retail Order", "Shop Order"].includes(editOrderForm.orderType) && (
+                                    <div className="order-form-group">
+                                        <label>Store *</label>
+                                        <select name="storeId" required value={editOrderForm.storeId} onChange={handleEditOrderFormChange}>
+                                            <option value="">Select store</option>
+                                            {stores.map((store) => <option key={store._id} value={store._id}>{store.storeName}</option>)}
+                                        </select>
+                                    </div>
+                                )}
 
                                 <OrderItems items={editOrderForm.items} products={products} setForm={setEditOrderForm} showPricing={editOrderForm.showPricing} />
 

@@ -127,6 +127,7 @@ const FinanceDashboard = () => {
 
 
   const [dealers, setDealers] = useState([]);
+  const [stores, setStores] = useState([]);
   const [dealerError, setDealerError] = useState("");
   const [chartPeriod, setChartPeriod] = useState("Daily");
   const importInputRef = useRef(null);
@@ -151,7 +152,8 @@ const FinanceDashboard = () => {
     status: "",
     invoice: "",
     vendor: "",
-    assignedTo: ""
+    assignedTo: "",
+    storeId: "",
   });
 
   const [selectedTransaction, setSelectedTransaction] = useState(null);
@@ -170,6 +172,7 @@ const FinanceDashboard = () => {
     invoice: "",
     vendor: "",
     assignedTo: "",
+    storeId: "",
   });
 
   const [invoiceForm, setInvoiceForm] = useState({
@@ -181,6 +184,7 @@ const FinanceDashboard = () => {
     invoice: "",
     vendor: "",
     assignedTo: "",
+    storeId: "",
   });
 
   const [expenseForm, setExpenseForm] = useState({
@@ -191,6 +195,7 @@ const FinanceDashboard = () => {
     amount: "",
     paymentMode: "BANK_TRANSFER",
     vendor: "",
+    storeId: "",
   });
 
   const [formLoading, setFormLoading] = useState(false);
@@ -256,6 +261,16 @@ const FinanceDashboard = () => {
     }
   };
 
+  const fetchStores = async () => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/api/stores`, getAuthConfig());
+      if (!Array.isArray(response.data.stores)) throw new Error("Invalid stores response");
+      setStores(response.data.stores.filter((store) => store.status === "ACTIVE"));
+    } catch (requestError) {
+      console.error("Fetch finance stores error:", requestError);
+      setError(requestError.response?.data?.message || requestError.message || "Failed to load stores");
+    }
+  };
 
 
   // INITIAL LOAD
@@ -270,6 +285,7 @@ const FinanceDashboard = () => {
         fetchDashboard(),
         fetchTransactions(),
         fetchDealers(),
+        fetchStores(),
       ]);
 
       setLoading(false);
@@ -363,7 +379,9 @@ const FinanceDashboard = () => {
 
     // Store
     if (storeFilter !== "ALL") {
-      data = data.filter((item) => (item.store || "MAIN") === storeFilter);
+      data = data.filter((item) =>
+        String(item.storeId?._id || item.storeId || item.store || "MAIN") === storeFilter
+      );
     }
 
     // Account
@@ -412,10 +430,17 @@ const FinanceDashboard = () => {
     () => [...new Set(transactions.map((item) => item.account).filter(Boolean))].sort(),
     [transactions]
   );
-  const storeOptions = useMemo(
-    () => [...new Set(transactions.map((item) => item.store || "MAIN"))].sort(),
-    [transactions]
-  );
+  const storeOptions = useMemo(() => {
+    const options = new Map();
+    transactions.forEach((item) => {
+      const storeId = String(item.storeId?._id || item.storeId || item.store || "MAIN");
+      const storeName = item.storeId?.storeName ||
+        stores.find((store) => store._id === storeId)?.storeName ||
+        (storeId === "MAIN" ? "Main Store" : storeId);
+      options.set(storeId, { id: storeId, name: storeName });
+    });
+    return Array.from(options.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [transactions, stores]);
 
 
   // PAGINATION
@@ -491,6 +516,7 @@ const FinanceDashboard = () => {
         invoice: "",
         vendor: "",
         assignedTo: "",
+        storeId: "",
       });
 
       await refreshData();
@@ -531,6 +557,7 @@ const FinanceDashboard = () => {
         amount: "",
         paymentMode: "BANK_TRANSFER",
         vendor: "",
+        storeId: "",
       });
 
       await refreshData();
@@ -564,6 +591,7 @@ const FinanceDashboard = () => {
         invoice: "",
         vendor: "",
         assignedTo: "",
+        storeId: "",
       });
       await refreshData();
     } catch (err) {
@@ -599,7 +627,8 @@ const FinanceDashboard = () => {
       status: transaction.status || "",
       invoice: transaction.invoice || "",
       vendor: transaction.vendor || "",
-      assignedTo: transaction.assignedTo?._id || transaction.assignedTo || ""
+      assignedTo: transaction.assignedTo?._id || transaction.assignedTo || "",
+      storeId: transaction.storeId?._id || transaction.storeId || "",
     });
 
     setShowEditModal(true);
@@ -1221,7 +1250,7 @@ const FinanceDashboard = () => {
             >
               <option value="ALL">All Stores</option>
               {storeOptions.map((store) => (
-                <option key={store} value={store}>{store === "MAIN" ? "Main Store" : store}</option>
+                <option key={store.id} value={store.id}>{store.name}</option>
               ))}
             </select>
           </div>
@@ -1967,6 +1996,13 @@ const FinanceDashboard = () => {
                   </select>
                   {dealerError && <p role="alert">{dealerError} <button type="button" onClick={fetchDealers}>Retry</button></p>}
                 </div>
+                <div className="form-group">
+                  <label>Store</label>
+                  <select value={invoiceForm.storeId} onChange={(event) => setInvoiceForm({ ...invoiceForm, storeId: event.target.value })}>
+                    <option value="">Not store-specific</option>
+                    {stores.map((store) => <option key={store._id} value={store._id}>{store.storeName}</option>)}
+                  </select>
+                </div>
               </div>
 
               <div className="finance-modal-footer">
@@ -2112,6 +2148,13 @@ const FinanceDashboard = () => {
                   </select>
                   {dealerError && <p role="alert">{dealerError} <button type="button" onClick={fetchDealers}>Retry</button></p>}
                 </div>
+                <div className="form-group">
+                  <label>Store</label>
+                  <select value={incomeForm.storeId} onChange={(event) => setIncomeForm({ ...incomeForm, storeId: event.target.value })}>
+                    <option value="">Not store-specific</option>
+                    {stores.map((store) => <option key={store._id} value={store._id}>{store.storeName}</option>)}
+                  </select>
+                </div>
               </div>
 
               <div className="finance-modal-footer">
@@ -2241,6 +2284,13 @@ const FinanceDashboard = () => {
                     value={expenseForm.vendor}
                     onChange={(e) => setExpenseForm({ ...expenseForm, vendor: e.target.value })}
                   />
+                </div>
+                <div className="form-group">
+                  <label>Store</label>
+                  <select value={expenseForm.storeId} onChange={(e) => setExpenseForm({ ...expenseForm, storeId: e.target.value })}>
+                    <option value="">Not store-specific</option>
+                    {stores.map((store) => <option key={store._id} value={store._id}>{store.storeName}</option>)}
+                  </select>
                 </div>
               </div>
 
@@ -2395,6 +2445,13 @@ const FinanceDashboard = () => {
                     }
                     required
                   />
+                </div>
+                <div className="form-group">
+                  <label>Store</label>
+                  <select value={editForm.storeId} onChange={(e) => setEditForm({ ...editForm, storeId: e.target.value })}>
+                    <option value="">Not store-specific</option>
+                    {stores.map((store) => <option key={store._id} value={store._id}>{store.storeName}</option>)}
+                  </select>
                 </div>
 
                 <div className="form-group">

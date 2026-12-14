@@ -19,6 +19,7 @@ import AddUser from "./pages/superadmin/AddUser";
 import ProductManagement from "./pages/superadmin/ProductManagement";
 import PriceManagement from "./pages/superadmin/PriceManagement";
 import DailyCashReport from "./pages/superadmin/DailyCashReport";
+import DailyReportOperations from "./pages/superadmin/DailyReportOperations";
 import OrderManagement from "./pages/superadmin/OrderManagement";
 import LeadManagement from "./pages/superadmin/LeadManagement";
 import QRManagement from "./pages/superadmin/QRManagement";
@@ -209,6 +210,7 @@ const App = () => {
         <Route path="/products" element={<DashboardLayout><ProductManagement /></DashboardLayout>} />
         <Route path="/prices" element={<DashboardLayout><PriceManagement /></DashboardLayout>} />
         <Route path="/daily-cash-report" element={<DashboardLayout><DailyCashReport /></DashboardLayout>} />
+        <Route path="/daily-cash-report/:id/operations" element={<DashboardLayout><DailyReportOperations /></DashboardLayout>} />
         <Route path="/order-management" element={<DashboardLayout><OrderManagement /></DashboardLayout>} />
         <Route path="/leads" element={<DashboardLayout><LeadManagement /></DashboardLayout>} />
         <Route path="/qr-management" element={<DashboardLayout><QRManagement /></DashboardLayout>} />

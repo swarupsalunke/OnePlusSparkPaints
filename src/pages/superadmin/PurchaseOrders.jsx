@@ -3,7 +3,7 @@ import axios from "axios";
 import { API_BASE_URL } from "../../config/api";
 
 const blankItem = () => ({ product: "", quantity: "", unit: "", unitPrice: "" });
-const emptyForm = () => ({ supplier: "", purchaseOwner: "", items: [blankItem()] });
+const emptyForm = () => ({ supplier: "", purchaseOwner: "", storeId: "", items: [blankItem()] });
 const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
 const currency = (amount) => `₹${Number(amount).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const pendingQuantity = (item) => Number((item.quantity - item.receivedQuantity).toFixed(6));
@@ -14,6 +14,7 @@ export default function PurchaseOrders() {
     const [users, setUsers] = useState([]);
     const [products, setProducts] = useState([]);
     const [stocks, setStocks] = useState([]);
+    const [stores, setStores] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
@@ -30,21 +31,23 @@ export default function PurchaseOrders() {
         setError("");
         try {
             const config = auth();
-            const [ordersResponse, supplierResponse, userResponse, productResponse, stockResponse] = await Promise.all([
+            const [ordersResponse, supplierResponse, userResponse, productResponse, stockResponse, storeResponse] = await Promise.all([
                 axios.get(`${API_BASE_URL}/api/purchase-orders`, config),
                 axios.get(`${API_BASE_URL}/api/suppliers-vendors`, config),
                 axios.get(`${API_BASE_URL}/api/users`, config),
                 axios.get(`${API_BASE_URL}/api/products`, config),
                 axios.get(`${API_BASE_URL}/api/inventory/stock`, config),
+                axios.get(`${API_BASE_URL}/api/stores`, config),
             ]);
             const lists = [ordersResponse.data.orders, supplierResponse.data.suppliers, userResponse.data.users,
-                productResponse.data.products, stockResponse.data.stocks];
+                productResponse.data.products, stockResponse.data.stocks, storeResponse.data.stores];
             if (lists.some((list) => !Array.isArray(list))) throw new Error("Invalid purchase data response");
             setOrders(lists[0]);
             setSuppliers(lists[1]);
             setUsers(lists[2].filter((user) => !["DEALER", "PAINTER"].includes(String(user.role).toUpperCase())));
             setProducts(lists[3]);
             setStocks(lists[4]);
+            setStores(lists[5].filter((store) => store.status === "ACTIVE"));
         } catch (err) {
             console.error("Load purchase orders error:", err);
             setError(err.response?.data?.message || err.message || "Failed to load purchase orders");
@@ -101,6 +104,7 @@ export default function PurchaseOrders() {
         setForm({
             supplier: order.supplier._id,
             purchaseOwner: order.purchaseOwner._id,
+            storeId: order.storeId?._id || order.storeId || "",
             items: order.items.map((item) => ({ product: item.product._id, quantity: item.quantity, unit: item.unit, unitPrice: item.unitPrice })),
         });
         setEditId(order._id);
@@ -192,6 +196,7 @@ export default function PurchaseOrders() {
                     <div className="order-form-grid">
                         <div className="order-form-group"><label>Supplier</label><select required value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })}><option value="">Select supplier</option>{suppliers.map((supplier) => <option key={supplier._id} value={supplier._id}>{supplier.supplierCompanyName}</option>)}</select></div>
                         <div className="order-form-group"><label>Purchase Owner</label><select required value={form.purchaseOwner} onChange={(e) => setForm({ ...form, purchaseOwner: e.target.value })}><option value="">Select staff member</option>{users.map((user) => <option key={user._id} value={user._id}>{user.name}</option>)}</select></div>
+                        <div className="order-form-group"><label>Store (optional)</label><select value={form.storeId} onChange={(e) => setForm({ ...form, storeId: e.target.value })}><option value="">Not store-specific</option>{stores.map((store) => <option key={store._id} value={store._id}>{store.storeName}</option>)}</select></div>
                     </div>
                     {form.items.map((item, index) => <div className="purchase-item-row" key={index}>
                         <label>Product<select required value={item.product} onChange={(e) => updateItem(index, "product", e.target.value)}><option value="">Select product</option>{products.map((product) => <option key={product._id} value={product._id}>{product.productName} ({product.sku})</option>)}</select></label>

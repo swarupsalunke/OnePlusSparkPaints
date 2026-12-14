@@ -18,12 +18,30 @@ import {
 } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
 import { getDownloadErrorMessage, saveBlob } from "../../utils/documentDownloads";
+import { useNavigate } from "react-router-dom";
 import "../../css/superadmin/storeManagement.css";
 
 const STORES_API = `${API_BASE_URL}/api/stores`;
-const BANK_ACCOUNTS_API = `${API_BASE_URL}/api/bank-accounts`;
 const EMPLOYEES_API = `${API_BASE_URL}/api/hr/employees`;
 const DAILY_REPORTS_API = `${API_BASE_URL}/api/daily-cash-reports`;
+const localDateTime = () => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString();
+};
+const resolveAssignedCashier = (store, shift, employees) => {
+    const assignment = store?.cashierAssignment || {};
+    if (assignment.dailyReportPermission === false) return { employeeId: "", employeeName: "" };
+    const shiftKey = String(shift || "").toUpperCase().replace(/\s+/g, "_");
+    const matchesShift = assignment.assignedShift === "FULL_DAY" || assignment.assignedShift === shiftKey;
+    const assigned = matchesShift
+        ? assignment.primary || assignment.alternate
+        : assignment.alternate || assignment.primary;
+    const employeeId = typeof assigned === "object" ? assigned?._id : assigned;
+    const employee = typeof assigned === "object"
+        ? assigned
+        : employees.find((item) => item._id === employeeId);
+    return { employeeId: employeeId || "", employeeName: employee?.name || "" };
+};
 
 const emptyForm = () => ({
     storeName: "",
@@ -90,6 +108,7 @@ const emptyForm = () => ({
         permittedPaymentModes: ["CASH", "UPI", "CARD", "NET_BANKING"],
     },
     bankAccounts: [],
+    bankDetails: [],
     tallyIntegration: {
         enabled: false,
         companyName: "",
@@ -161,6 +180,10 @@ const storeToForm = (store, employeeMaster = []) => ({
         masterAccount: assignment.bankMasterAccount,
         bankMasterAccount: getEmployeeId(assignment.bankMasterAccount),
     })),
+    bankDetails: (store.bankDetails || []).map((details) => ({
+        ...details,
+        accountNumber: "",
+    })),
     tallyIntegration: {
         ...emptyForm().tallyIntegration,
         ...(store.tallyIntegration || {}),
@@ -171,21 +194,22 @@ const employeeLabel = (employee) =>
     `${employee.name} · ${employee.employeeId || "No ID"}${employee.designation ? ` · ${employee.designation}` : ""}`;
 
 const documentDownloadKey = (document) => document?._id || document?.publicId || document?.url || "";
+const bankDetailsKey = (details) => details?._id || details?.clientId || "";
 
 const emptyDailyReport = () => ({
-    reportDate: "",
-    reportTime: "",
-    shift: "",
+    reportDate: localDateTime().slice(0, 10),
+    reportTime: localDateTime().slice(11, 16),
+    shift: "Full Day",
     branch: "",
     storeName: "",
+    storeId: "",
     cashierId: "",
-    openingCashBalance: "",
+    cashierEmployeeId: "",
+    openingCashBalance: "0",
 });
 
-const emptyBankMasterForm = () => ({
+const emptyStoreBankDetailsForm = () => ({
     accountHolderName: "",
-    bankName: "",
-    branchName: "",
     accountNumber: "",
     ifscCode: "",
     upiId: "",
@@ -284,6 +308,7 @@ function Section({ title, icon: Icon, children, className = "", active = true })
 }
 
 export default function DailyCashReport() {
+    const navigate = useNavigate();
     const token = localStorage.getItem("token");
     const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
     const currentUser = useMemo(() => {
@@ -293,35 +318,29 @@ export default function DailyCashReport() {
             return {};
         }
     }, []);
+    const canEditReports = ["SUPER_ADMIN", "DIRECTOR", "MANAGER"].includes(String(currentUser.role || "").toUpperCase());
     const [activeTab, setActiveTab] = useState("create");
     const [activeSection, setActiveSection] = useState(1);
     const [dailyReports, setDailyReports] = useState([]);
-    const [dailyReportDate, setDailyReportDate] = useState("");
-    const [dailyReportStore, setDailyReportStore] = useState("");
     const [loadingReports, setLoadingReports] = useState(false);
-    const [reportOptions, setReportOptions] = useState({ branches: [], storesByBranch: {}, cashiers: [] });
+    const [reportOptions, setReportOptions] = useState({ cashiers: [], stores: [], employees: [] });
     const [newReport, setNewReport] = useState(emptyDailyReport);
+    const [newReportPhotos, setNewReportPhotos] = useState({ openingPhotoFile: null, closingPhotoFile: null });
+    const [reportFilters, setReportFilters] = useState({ startDate: "", endDate: "", branch: "", storeName: "", managerName: "", status: "" });
     const [creatingReport, setCreatingReport] = useState(false);
-    const [uploadingReportPhoto, setUploadingReportPhoto] = useState("");
     const [form, setForm] = useState(emptyForm);
     const [stores, setStores] = useState([]);
     const [employees, setEmployees] = useState([]);
-    const [approvedBankAccounts, setApprovedBankAccounts] = useState([]);
-    const [bankMasterAccounts, setBankMasterAccounts] = useState([]);
     const [editingStoreId, setEditingStoreId] = useState("");
     const [viewingStore, setViewingStore] = useState(null);
     const [employeeFormOpen, setEmployeeFormOpen] = useState(false);
     const [employeeForm, setEmployeeForm] = useState(employeeAssignmentForm);
     const [employeeFormError, setEmployeeFormError] = useState("");
     const [savingEmployee, setSavingEmployee] = useState(false);
-    const [bankAccountToAssign, setBankAccountToAssign] = useState("");
-    const [bankMasterOpen, setBankMasterOpen] = useState(false);
-    const [bankMasterForm, setBankMasterForm] = useState(emptyBankMasterForm);
-    const [editingBankAccountId, setEditingBankAccountId] = useState("");
-    const [savingBankAccount, setSavingBankAccount] = useState(false);
-    const [bankMasterError, setBankMasterError] = useState("");
-    const [bankMasterMessage, setBankMasterMessage] = useState("");
-    const [revealedBankNumbers, setRevealedBankNumbers] = useState({});
+    const [bankDetailsOpen, setBankDetailsOpen] = useState(false);
+    const [bankDetailsForm, setBankDetailsForm] = useState(emptyStoreBankDetailsForm);
+    const [editingBankDetailsId, setEditingBankDetailsId] = useState("");
+    const [bankDetailsError, setBankDetailsError] = useState("");
     const [syncingTally, setSyncingTally] = useState(false);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -334,17 +353,15 @@ export default function DailyCashReport() {
         setLoading(true);
         setError("");
         try {
-            const [storeResponse, optionsResponse, bankAccountResponse] = await Promise.all([
+            const [storeResponse, optionsResponse] = await Promise.all([
                 axios.get(STORES_API, { headers }),
                 axios.get(`${STORES_API}/options`, { headers }),
-                axios.get(`${BANK_ACCOUNTS_API}/approved`, { headers }),
             ]);
-            if (!storeResponse.data?.success || !optionsResponse.data?.success || !bankAccountResponse.data?.success) {
-                throw new Error(storeResponse.data?.message || optionsResponse.data?.message || bankAccountResponse.data?.message || "Unable to load store data");
+            if (!storeResponse.data?.success || !optionsResponse.data?.success) {
+                throw new Error(storeResponse.data?.message || optionsResponse.data?.message || "Unable to load store data");
             }
             setStores(storeResponse.data.stores || []);
             setEmployees(optionsResponse.data.employees || []);
-            setApprovedBankAccounts(bankAccountResponse.data.accounts || []);
         } catch (requestError) {
             console.error("Load store management data error:", requestError);
             setError(requestError.response?.data?.message || requestError.message || "Unable to load store data");
@@ -356,6 +373,34 @@ export default function DailyCashReport() {
     useEffect(() => {
         loadData();
     }, [loadData]);
+
+    useEffect(() => {
+        if (!newReport.branch || !newReport.storeName || !newReport.reportDate || !newReport.reportTime) return undefined;
+        let current = true;
+        axios.get(`${DAILY_REPORTS_API}/options`, {
+            headers,
+            params: {
+                branch: newReport.branch,
+                storeName: newReport.storeName,
+                reportDate: newReport.reportDate,
+                reportTime: newReport.reportTime,
+            },
+        }).then((response) => {
+            if (!current || !response.data?.success) return;
+            const storeRecord = reportOptions.stores.find((store) => store.storeName === newReport.storeName) ||
+                stores.find((store) => store.storeName === newReport.storeName);
+            const openingCash = response.data.previousClosing?.amount ??
+                storeRecord?.financialSettings?.dailyOpeningCash;
+            if (openingCash != null) {
+                setNewReport((previous) => ({ ...previous, openingCashBalance: String(openingCash) }));
+            }
+        }).catch((requestError) => {
+            if (!current) return;
+            console.error("Fetch previous closing cash error:", requestError);
+            setError(requestError.response?.data?.message || "Unable to fetch previous approved closing cash");
+        });
+        return () => { current = false; };
+    }, [headers, newReport.branch, newReport.storeName, newReport.reportDate, newReport.reportTime, reportOptions.stores, stores]);
 
     const updateForm = (field, value) => {
         setForm((current) => ({ ...current, [field]: value }));
@@ -483,27 +528,6 @@ export default function DailyCashReport() {
         }
     };
 
-    const addBankAccount = () => {
-        const account = approvedBankAccounts.find((item) => item._id === bankAccountToAssign);
-        if (!account) return;
-        if (form.bankAccounts.some((item) => item.bankMasterAccount === account._id)) {
-            setError("This approved Bank Master account is already assigned to the store.");
-            return;
-        }
-        setForm((current) => ({
-            ...current,
-            bankAccounts: [
-                ...current.bankAccounts,
-                {
-                    bankMasterAccount: account._id,
-                    masterAccount: account,
-                    isPrimary: current.bankAccounts.length === 0,
-                },
-            ],
-        }));
-        setBankAccountToAssign("");
-    };
-
     const totalMonthlyPayroll = useMemo(() => {
         const managerId = form.managerAssignment.employee;
         const salaryByEmployee = new Map(
@@ -607,7 +631,11 @@ export default function DailyCashReport() {
                 throw new Error(response.data?.message || "Unable to load daily reports");
             }
             setDailyReports(response.data.reports);
-            setReportOptions(options.data);
+            setReportOptions({
+                cashiers: options.data.cashiers || [],
+                stores: options.data.stores || [],
+                employees: options.data.employees || [],
+            });
         } catch (requestError) {
             console.error("Load daily reports error:", requestError);
             setError(requestError.response?.data?.message || requestError.message || "Unable to load daily reports");
@@ -623,6 +651,9 @@ export default function DailyCashReport() {
         setError("");
         setSuccess("");
         try {
+            if (!newReport.storeId || !newReport.cashierEmployeeId) {
+                throw new Error("Select a Store with an assigned daily-report cashier before creating the draft.");
+            }
             const response = await axios.post(DAILY_REPORTS_API, {
                 ...newReport,
                 status: "DRAFT",
@@ -631,50 +662,15 @@ export default function DailyCashReport() {
                 throw new Error(response.data?.message || "Unable to create daily report");
             }
             setDailyReports((current) => [response.data.report, ...current]);
-            setDailyReportDate(newReport.reportDate);
-            setDailyReportStore(newReport.storeName);
             setNewReport(emptyDailyReport());
-            setSuccess("Daily report draft created. Add opening and closing photos to this report.");
+            const photoState = newReportPhotos;
+            setNewReportPhotos({ openingPhotoFile: null, closingPhotoFile: null });
+            navigate(`/daily-cash-report/${response.data.report._id}/operations`, { state: photoState });
         } catch (requestError) {
             console.error("Create daily report error:", requestError);
             setError(requestError.response?.data?.message || requestError.message || "Unable to create daily report");
         } finally {
             setCreatingReport(false);
-        }
-    };
-
-    const uploadReportPhoto = async (event, report, field) => {
-        const file = event.target.files?.[0];
-        event.target.value = "";
-        if (!file) return;
-        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-            setError("Opening and closing photos must be JPG, PNG or WEBP images.");
-            return;
-        }
-        const data = new FormData();
-        data.append("file", file);
-        data.append("category", field === "openingPhoto" ? "opening-photo" : "closing-photo");
-        setUploadingReportPhoto(`${report._id}-${field}`);
-        setError("");
-        try {
-            const response = await axios.post(`${DAILY_REPORTS_API}/upload`, data, {
-                headers: { ...headers, "Content-Type": "multipart/form-data" },
-            });
-            if (!response.data?.success || !response.data?.file?.fileUrl) {
-                throw new Error(response.data?.message || "Unable to upload report photo");
-            }
-            const update = await axios.put(`${DAILY_REPORTS_API}/${report._id}`, {
-                [field]: response.data.file,
-            }, { headers });
-            if (!update.data?.success || !update.data.report) {
-                throw new Error(update.data?.message || "Photo uploaded but could not be attached to the report");
-            }
-            setDailyReports((current) => current.map((item) => item._id === report._id ? update.data.report : item));
-        } catch (requestError) {
-            console.error("Upload daily report photo error:", requestError);
-            setError(requestError.response?.data?.message || requestError.message || "Unable to save daily report photo");
-        } finally {
-            setUploadingReportPhoto("");
         }
     };
 
@@ -718,122 +714,79 @@ export default function DailyCashReport() {
         }
     };
 
-    const openBankMaster = async () => {
-        setBankMasterError("");
-        setBankMasterMessage("");
-        try {
-            const response = await axios.get(BANK_ACCOUNTS_API, { headers });
-            if (!response.data?.success) throw new Error(response.data?.message || "Unable to load Bank Master");
-            setBankMasterAccounts(response.data.accounts || []);
-            setBankMasterOpen(true);
-        } catch (requestError) {
-            setError(requestError.response?.data?.message || requestError.message || "Unable to load Bank Master");
-        }
+    const openBankDetails = () => {
+        setBankDetailsError("");
+        setEditingBankDetailsId("");
+        setBankDetailsForm(emptyStoreBankDetailsForm());
+        setBankDetailsOpen(true);
     };
 
-    const closeBankMaster = () => {
-        setBankMasterOpen(false);
-        setRevealedBankNumbers({});
-        setEditingBankAccountId("");
-        setBankMasterForm(emptyBankMasterForm());
+    const closeBankDetails = () => {
+        setBankDetailsOpen(false);
+        setEditingBankDetailsId("");
+        setBankDetailsForm(emptyStoreBankDetailsForm());
+        setBankDetailsError("");
     };
 
-    const editBankMasterAccount = (account) => {
-        setBankMasterError("");
-        setBankMasterMessage("");
-        setEditingBankAccountId(account._id);
-        setBankMasterForm({
-            accountHolderName: account.accountHolderName || "",
-            bankName: account.bankName || "",
-            branchName: account.branchName || "",
-            accountNumber: "",
-            ifscCode: account.ifscCode || "",
-            upiId: account.upiId || "",
-            merchantQrPosId: account.merchantQrPosId || "",
-            accountType: account.accountType || "CURRENT",
+    const editStoreBankDetails = (details) => {
+        setBankDetailsError("");
+        setEditingBankDetailsId(bankDetailsKey(details));
+        setBankDetailsForm({
+            accountHolderName: details.accountHolderName || "",
+            accountNumber: details.accountNumber || "",
+            accountNumberLast4: details.accountNumberLast4 || "",
+            ifscCode: details.ifscCode || "",
+            upiId: details.upiId || "",
+            merchantQrPosId: details.merchantQrPosId || "",
+            accountType: details.accountType || "CURRENT",
         });
+        setBankDetailsOpen(true);
     };
 
-    const refreshBankAccounts = async () => {
-        const [masterResponse, approvedResponse] = await Promise.all([
-            axios.get(BANK_ACCOUNTS_API, { headers }),
-            axios.get(`${BANK_ACCOUNTS_API}/approved`, { headers }),
-        ]);
-        if (!masterResponse.data?.success || !approvedResponse.data?.success) {
-            throw new Error(masterResponse.data?.message || approvedResponse.data?.message || "Unable to refresh Bank Master");
-        }
-        setBankMasterAccounts(masterResponse.data.accounts || []);
-        setApprovedBankAccounts(approvedResponse.data.accounts || []);
-    };
-
-    const submitBankMasterAccount = async (event) => {
+    const submitStoreBankDetails = (event) => {
         event.preventDefault();
-        if (savingBankAccount) return;
-        setBankMasterError("");
-        setBankMasterMessage("");
-        setSavingBankAccount(true);
-        try {
-            const response = editingBankAccountId
-                ? await axios.put(`${BANK_ACCOUNTS_API}/${editingBankAccountId}`, bankMasterForm, { headers })
-                : await axios.post(BANK_ACCOUNTS_API, bankMasterForm, { headers });
-            if (!response.data?.success) throw new Error(response.data?.message || "Unable to save bank account");
-            const updatedAccount = response.data.account;
-            if (updatedAccount) {
-                setForm((current) => ({
-                    ...current,
-                    bankAccounts: current.bankAccounts.map((assignment) =>
-                        assignment.bankMasterAccount === updatedAccount._id
-                            ? { ...assignment, masterAccount: updatedAccount }
-                            : assignment
-                    ),
-                }));
-                setRevealedBankNumbers((current) => {
-                    const next = { ...current };
-                    delete next[updatedAccount._id];
-                    return next;
-                });
-            }
-            setBankMasterMessage(response.data.message);
-            setEditingBankAccountId("");
-            setBankMasterForm(emptyBankMasterForm());
-            await refreshBankAccounts();
-        } catch (requestError) {
-            setBankMasterError(requestError.response?.data?.message || requestError.message || "Unable to save bank account");
-        } finally {
-            setSavingBankAccount(false);
+        setBankDetailsError("");
+        const accountHolderName = bankDetailsForm.accountHolderName.trim();
+        const accountNumber = bankDetailsForm.accountNumber.replace(/\s/g, "");
+        const ifscCode = bankDetailsForm.ifscCode.trim().toUpperCase();
+        const existing = form.bankDetails.find((details) => bankDetailsKey(details) === editingBankDetailsId);
+        if (!form.storeName.trim()) {
+            setBankDetailsError("Enter the store name first; it is used as the branch name.");
+            return;
         }
-    };
+        if (!accountHolderName ||
+            (accountNumber && !/^\d{9,18}$/.test(accountNumber)) ||
+            (!accountNumber && !existing) ||
+            !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode)) {
+            setBankDetailsError("Enter the account holder, a valid 9–18 digit account number and IFSC code.");
+            return;
+        }
 
-    const approveBankMasterAccount = async (accountId) => {
-        setBankMasterError("");
-        try {
-            await axios.patch(`${BANK_ACCOUNTS_API}/${accountId}/approve`, {}, { headers });
-            setBankMasterMessage("Bank account approved and available for store assignment.");
-            await refreshBankAccounts();
-        } catch (requestError) {
-            setBankMasterError(requestError.response?.data?.message || "Unable to approve bank account");
-        }
-    };
-
-    const toggleBankMasterStatus = async (account) => {
-        setBankMasterError("");
-        try {
-            await axios.patch(`${BANK_ACCOUNTS_API}/${account._id}/status`, { isActive: !account.isActive }, { headers });
-            await refreshBankAccounts();
-        } catch (requestError) {
-            setBankMasterError(requestError.response?.data?.message || "Unable to update bank account status");
-        }
-    };
-
-    const revealBankAccount = async (accountId) => {
-        setBankMasterError("");
-        try {
-            const response = await axios.get(`${BANK_ACCOUNTS_API}/${accountId}/full`, { headers });
-            if (!response.data?.success) throw new Error(response.data?.message || "Unable to reveal account number");
-            setRevealedBankNumbers((current) => ({ ...current, [accountId]: response.data.account.accountNumber }));
-        } catch (requestError) {
-            setBankMasterError(requestError.response?.data?.message || "Unable to reveal account number");
-        }
+        const details = {
+            ...(existing?._id ? { _id: existing._id } : {}),
+            ...(existing?.clientId ? { clientId: existing.clientId } : {}),
+            ...(!existing ? { clientId: `draft-${Date.now()}-${Math.random()}` } : {}),
+            accountHolderName,
+            branchName: form.storeName.trim(),
+            accountNumber: accountNumber || existing?.accountNumber || "",
+            accountNumberLast4: accountNumber
+                ? accountNumber.slice(-4)
+                : existing?.accountNumberLast4 || "",
+            ifscCode,
+            upiId: bankDetailsForm.upiId.trim(),
+            merchantQrPosId: bankDetailsForm.merchantQrPosId.trim(),
+            accountType: bankDetailsForm.accountType,
+        };
+        setForm((current) => ({
+            ...current,
+            bankDetails: existing
+                ? current.bankDetails.map((item) => bankDetailsKey(item) === editingBankDetailsId ? details : item)
+                : [...current.bankDetails, details],
+        }));
+        setBankDetailsOpen(false);
+        setEditingBankDetailsId("");
+        setBankDetailsForm(emptyStoreBankDetailsForm());
+        setSuccess("Bank details added. Save the store on the final step to persist them.");
     };
 
     const runTallySync = async () => {
@@ -860,10 +813,52 @@ export default function DailyCashReport() {
     const assignedEmployeeCount = form.employeeAssignments.length +
         (form.managerAssignment.employee && !form.employeeAssignments.some((item) => item.employee === form.managerAssignment.employee) ? 1 : 0);
     const selectedStoreManager = (store) => store.managerAssignment?.name || store.managerAssignment?.employee?.name || "Not assigned";
-    const filteredReports = dailyReports.filter((report) =>
-        (!dailyReportDate || String(report.reportDate).slice(0, 10) === dailyReportDate) &&
-        (!dailyReportStore || report.storeName === dailyReportStore)
+    const filteredReports = dailyReports.filter((report) => {
+        const date = String(report.reportDate).slice(0, 10);
+        return (!reportFilters.startDate || date >= reportFilters.startDate) &&
+            (!reportFilters.endDate || date <= reportFilters.endDate) &&
+            (!reportFilters.branch || report.branch === reportFilters.branch) &&
+            (!reportFilters.storeName || report.storeName === reportFilters.storeName) &&
+            (!reportFilters.managerName || report.storeManagerName === reportFilters.managerName) &&
+            (!reportFilters.status || report.status === reportFilters.status);
+    });
+    const reportBranches = useMemo(() => {
+        const branches = new Map();
+        const reportableStores = reportOptions.stores.length
+            ? reportOptions.stores
+            : stores.filter((store) => store.status === "ACTIVE");
+        reportableStores.forEach((store) => {
+            const storeName = typeof store.storeName === "string" ? store.storeName.trim() : "";
+            if (!storeName) return;
+            const key = storeName.toLowerCase();
+            const branch = branches.get(key) || {
+                branchName: storeName,
+                storeName,
+                cashierBranches: [],
+            };
+            const cashierBranches = new Set(branch.cashierBranches);
+            [store.city, storeName].forEach((value) => {
+                if (typeof value === "string" && value.trim()) cashierBranches.add(value.trim());
+            });
+            branch.cashierBranches = Array.from(cashierBranches);
+            branches.set(key, branch);
+        });
+        return Array.from(branches.values()).sort((a, b) => a.branchName.localeCompare(b.branchName));
+    }, [reportOptions.stores, stores]);
+    const storesByReportBranch = useMemo(
+        () => Object.fromEntries(reportBranches.map(({ branchName, storeName }) => [branchName, [storeName]])),
+        [reportBranches]
     );
+    const reportStoreFilters = useMemo(
+        () => [...new Set([
+            ...stores.map((store) => store.storeName).filter(Boolean),
+            ...dailyReports.map((report) => report.storeName).filter(Boolean),
+        ])].sort((a, b) => a.localeCompare(b)),
+        [stores, dailyReports]
+    );
+    const selectedReportStore = reportOptions.stores.find((store) => store.storeName === newReport.storeName) ||
+        stores.find((store) => store.storeName === newReport.storeName);
+    const reportManagers = [...new Set(dailyReports.map((report) => report.storeManagerName).filter(Boolean))].sort();
 
     return (
         <div className="store-management-page">
@@ -1240,41 +1235,32 @@ export default function DailyCashReport() {
 
                     <Section active={activeSection === 8} title="8. Store Bank & Online Payment Accounts" icon={Wallet}>
                         <div className="store-bank-assign-controls">
-                            <Field label="Approved Company Bank Account">
-                                <select value={bankAccountToAssign} onChange={(event) => setBankAccountToAssign(event.target.value)}>
-                                    <option value="">Select an approved account</option>
-                                    {approvedBankAccounts.filter((account) => !form.bankAccounts.some((assignment) => assignment.bankMasterAccount === account._id)).map((account) => (
-                                        <option key={account._id} value={account._id}>{account.bankName} · •••• {account.accountNumberLast4} · {account.accountHolderName}</option>
-                                    ))}
-                                </select>
-                            </Field>
-                            <button className="store-secondary-button" type="button" disabled={!bankAccountToAssign} onClick={addBankAccount}><Plus size={15} /> Assign Account</button>
-                            {currentUser.role === "SUPER_ADMIN" && <button className="store-secondary-button" type="button" onClick={openBankMaster}>Manage Bank Master</button>}
+                            <p>{form.storeName ? `Bank details for ${form.storeName}` : "Enter a store name in Store Information before adding bank details."}</p>
+                            {currentUser.role === "SUPER_ADMIN" && <button className="store-secondary-button" type="button" onClick={openBankDetails}>Manage Bank Details</button>}
                         </div>
-                        <div className="store-bank-account-list">
-                            {form.bankAccounts.map((account, index) => {
-                                const master = approvedBankAccounts.find((item) => item._id === account.bankMasterAccount) || account.masterAccount;
-                                return (
-                                    <article className="store-bank-account" key={account._id || account.bankMasterAccount || `bank-${index}`}>
-                                        <header><strong>Bank Account {index + 1}</strong>{account.isPrimary && <span>Primary Account</span>}<button type="button" aria-label={`Remove bank account ${index + 1}`} onClick={() => updateForm("bankAccounts", form.bankAccounts.filter((_, rowIndex) => rowIndex !== index))}><X size={15} /></button></header>
-                                        <div className="store-bank-summary">
-                                            <span><b>Account Holder</b>{master?.accountHolderName || "Unavailable"}</span>
-                                            <span><b>Bank / Branch</b>{[master?.bankName, master?.branchName].filter(Boolean).join(" · ") || "Unavailable"}</span>
-                                            <span><b>Account Number</b>•••• {master?.accountNumberLast4 || "—"}</span>
-                                            <span><b>IFSC / Type</b>{master ? `${master.ifscCode} · ${master.accountType}` : "Unavailable"}</span>
-                                            <span><b>UPI ID</b>{master?.upiId || "—"}</span>
-                                            <span><b>Merchant QR / POS ID</b>{master?.merchantQrPosId || "—"}</span>
-                                        </div>
-                                        <div className="store-bank-account-footer">
-                                            <label><input type="checkbox" checked={Boolean(account.isPrimary)} onChange={(event) => updateForm("bankAccounts", form.bankAccounts.map((item, rowIndex) => ({ ...item, isPrimary: rowIndex === index && event.target.checked })))} /> Set as primary receiving account</label>
-                                            <span>{master?.approved ? "Approved Bank Master account" : "Approval required in Bank Master"}</span>
-                                        </div>
-                                    </article>
-                                );
-                            })}
-                            {!form.bankAccounts.length && <div className="store-empty-state">Assign approved company accounts from Bank Master.</div>}
-                        </div>
-                        <p className="store-help-text">Full account number is encrypted in Bank Master. Store assignment pages display only the last four digits; only Super Admin can reveal full details.</p>
+                        {form.bankDetails.length ? (
+                            <div className="store-table-wrap">
+                                <table className="store-table">
+                                    <thead><tr><th>Account Holder</th><th>Store / Branch</th><th>Account Number</th><th>IFSC</th><th>UPI ID</th><th>Merchant QR / POS ID</th><th>Account Type</th><th>Actions</th></tr></thead>
+                                    <tbody>{form.bankDetails.map((details, index) => (
+                                        <tr key={bankDetailsKey(details) || `store-bank-${index}`}>
+                                            <td>{details.accountHolderName}</td>
+                                            <td>{form.storeName}</td>
+                                            <td>•••• {details.accountNumberLast4 || details.accountNumber?.slice(-4) || "—"}</td>
+                                            <td>{details.ifscCode}</td>
+                                            <td>{details.upiId || "—"}</td>
+                                            <td>{details.merchantQrPosId || "—"}</td>
+                                            <td>{details.accountType}</td>
+                                            <td>
+                                                <button className="store-secondary-button" type="button" onClick={() => editStoreBankDetails(details)}>Edit</button>
+                                                <button className="store-secondary-button" type="button" onClick={() => updateForm("bankDetails", form.bankDetails.filter((_, rowIndex) => rowIndex !== index))}>Remove</button>
+                                            </td>
+                                        </tr>
+                                    ))}</tbody>
+                                </table>
+                            </div>
+                        ) : <div className="store-empty-state">No bank details added for this store.</div>}
+                        <p className="store-help-text">Account numbers are encrypted when you save the store. Only the last four digits are shown here.</p>
                     </Section>
 
                     <Section active={activeSection === 9} title="9. Tally Store Integration" icon={Building2}>
@@ -1493,6 +1479,25 @@ export default function DailyCashReport() {
                                     </div>
                                 ))}
                             </>}
+                            {viewingStore.bankDetails?.length > 0 && <>
+                                <h4><Wallet size={15} /> Store Bank Details</h4>
+                                <div className="store-table-wrap">
+                                    <table className="store-table">
+                                        <thead><tr><th>Account Holder</th><th>Store / Branch</th><th>Account Number</th><th>IFSC</th><th>UPI ID</th><th>Merchant QR / POS ID</th><th>Account Type</th></tr></thead>
+                                        <tbody>{viewingStore.bankDetails.map((details) => (
+                                            <tr key={details._id}>
+                                                <td>{details.accountHolderName}</td>
+                                                <td>{details.branchName}</td>
+                                                <td>•••• {details.accountNumberLast4}</td>
+                                                <td>{details.ifscCode}</td>
+                                                <td>{details.upiId || "—"}</td>
+                                                <td>{details.merchantQrPosId || "—"}</td>
+                                                <td>{details.accountType}</td>
+                                            </tr>
+                                        ))}</tbody>
+                                    </table>
+                                </div>
+                            </>}
                             {viewingStore.bankAccounts?.length > 0 && <>
                                 <h4><Wallet size={15} /> Assigned Bank / Online Payment Accounts</h4>
                                 {viewingStore.bankAccounts.map((assignment) => (
@@ -1558,107 +1563,90 @@ export default function DailyCashReport() {
                         <div><h2>Daily Reports</h2><p>Opening and closing photos belong to each dated report.</p></div>
                         <button className="store-secondary-button" type="button" disabled={loadingReports} onClick={loadDailyReports}>Refresh</button>
                     </div>
-                    <details>
+                    {canEditReports && <details open>
                         <summary>Create daily report draft</summary>
                         <form onSubmit={createDailyReport}>
                             <div className="store-grid two">
                                 <Field label="Report date *"><input type="date" required value={newReport.reportDate} onChange={(event) => setNewReport((current) => ({ ...current, reportDate: event.target.value }))} /></Field>
                                 <Field label="Report time *"><input type="time" required value={newReport.reportTime} onChange={(event) => setNewReport((current) => ({ ...current, reportTime: event.target.value }))} /></Field>
-                                <Field label="Shift *"><select required value={newReport.shift} onChange={(event) => setNewReport((current) => ({ ...current, shift: event.target.value }))}><option value="">Select shift</option><option value="Morning">Morning</option><option value="Evening">Evening</option></select></Field>
-                                <Field label="Branch *"><select required value={newReport.branch} onChange={(event) => setNewReport((current) => ({ ...current, branch: event.target.value, storeName: "", cashierId: "" }))}><option value="">Select branch</option>{reportOptions.branches.map((branch) => <option key={branch.branchName} value={branch.branchName}>{branch.branchName}</option>)}</select></Field>
-                                <Field label="Store *"><select required value={newReport.storeName} onChange={(event) => setNewReport((current) => ({ ...current, storeName: event.target.value }))}><option value="">Select store</option>{(reportOptions.storesByBranch[newReport.branch] || []).map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>
-                                <Field label="Authorized cashier *"><select required value={newReport.cashierId} onChange={(event) => setNewReport((current) => ({ ...current, cashierId: event.target.value }))}><option value="">Select cashier</option>{reportOptions.cashiers.filter((cashier) => cashier.branch === newReport.branch).map((cashier) => <option key={cashier._id} value={cashier._id}>{cashier.name} · {cashier.userId}</option>)}</select></Field>
+                                <Field label="Shift *"><select required value={newReport.shift} onChange={(event) => {
+                                    const shift = event.target.value;
+                                    const cashier = resolveAssignedCashier(selectedReportStore, shift, reportOptions.employees);
+                                    setNewReport((current) => ({ ...current, shift, cashierEmployeeId: cashier.employeeId }));
+                                }}><option value="Morning">Morning</option><option value="Evening">Evening</option><option value="Full Day">Full Day</option></select></Field>
+                                <Field label="Branch *"><select required value={newReport.branch} onChange={(event) => setNewReport((current) => ({ ...current, branch: event.target.value, storeName: "", storeId: "", cashierId: "", cashierEmployeeId: "" }))}><option value="">Select branch</option>{reportBranches.map((branch) => <option key={branch.branchName} value={branch.branchName}>{branch.branchName}</option>)}</select></Field>
+                                <Field label="Store *"><select required value={newReport.storeName} onChange={(event) => {
+                                    const name = event.target.value;
+                                    const store = reportOptions.stores.find((item) => item.storeName === name) || stores.find((item) => item.storeName === name);
+                                    const cashier = resolveAssignedCashier(store, newReport.shift, reportOptions.employees);
+                                    setNewReport((current) => ({
+                                        ...current,
+                                        branch: name,
+                                        storeName: name,
+                                        storeId: store?._id || "",
+                                        cashierEmployeeId: cashier.employeeId,
+                                        cashierId: "",
+                                    }));
+                                }}><option value="">Select store</option>{(storesByReportBranch[newReport.branch] || []).map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>
+                                <Field label="Store Manager"><input readOnly value={selectedReportStore?.managerAssignment?.name || selectedReportStore?.managerAssignment?.employee?.name || ""} placeholder="Auto-fetched from Store" /></Field>
+                                <Field label="Assistant Manager"><input readOnly value={selectedReportStore?.employeeAssignmentDetails?.find((assignment) => assignment.employmentStatus === "ACTIVE" && /assistant\s*manager/i.test(assignment.designation || assignment.employee?.designation || ""))?.name || ""} placeholder="Optional; auto-fetched if assigned" /></Field>
+                                <Field label="Authorized cashier *"><input readOnly required value={resolveAssignedCashier(selectedReportStore, newReport.shift, reportOptions.employees).employeeName} placeholder="Assign a cashier to this Store first" /></Field>
                                 <Field label="Opening cash *"><input type="number" min="0" step="0.01" required value={newReport.openingCashBalance} onChange={(event) => setNewReport((current) => ({ ...current, openingCashBalance: event.target.value }))} /></Field>
+                                <Field label="Opening Store Photo"><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(event) => setNewReportPhotos((current) => ({ ...current, openingPhotoFile: event.target.files?.[0] || null }))} /></Field>
+                                <Field label="Closing Store Photo"><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(event) => setNewReportPhotos((current) => ({ ...current, closingPhotoFile: event.target.files?.[0] || null }))} /></Field>
                             </div>
-                            <p className="store-help-text">An approved previous closing balance, if available, overrides the entered opening cash.</p>
+                            <p className="store-help-text">The previous approved closing cash is fetched automatically when available. Photos are uploaded after the draft is created.</p>
                             <button className="store-primary-button" type="submit" disabled={creatingReport || loadingReports}>{creatingReport ? "Creating..." : "Create Draft"}</button>
                         </form>
-                    </details>
+                    </details>}
                     <div className="store-grid two">
-                        <Field label="Report date"><input type="date" value={dailyReportDate} onChange={(event) => setDailyReportDate(event.target.value)} /></Field>
-                        <Field label="Store"><select value={dailyReportStore} onChange={(event) => setDailyReportStore(event.target.value)}>
-                            <option value="">All stores</option>
-                            {[...new Set(dailyReports.map((report) => report.storeName).filter(Boolean))].sort().map((name) => <option key={name} value={name}>{name}</option>)}
-                        </select></Field>
+                        <Field label="Date from"><input type="date" value={reportFilters.startDate} onChange={(event) => setReportFilters((current) => ({ ...current, startDate: event.target.value }))} /></Field>
+                        <Field label="Date to"><input type="date" value={reportFilters.endDate} onChange={(event) => setReportFilters((current) => ({ ...current, endDate: event.target.value }))} /></Field>
+                        <Field label="Branch"><select value={reportFilters.branch} onChange={(event) => setReportFilters((current) => ({ ...current, branch: event.target.value, storeName: "" }))}><option value="">All branches</option>{reportBranches.map((branch) => <option key={branch.branchName}>{branch.branchName}</option>)}</select></Field>
+                        <Field label="Store"><select value={reportFilters.storeName} onChange={(event) => setReportFilters((current) => ({ ...current, storeName: event.target.value }))}><option value="">All stores</option>{reportStoreFilters.map((name) => <option key={name}>{name}</option>)}</select></Field>
+                        <Field label="Manager"><select value={reportFilters.managerName} onChange={(event) => setReportFilters((current) => ({ ...current, managerName: event.target.value }))}><option value="">All managers</option>{reportManagers.map((name) => <option key={name}>{name}</option>)}</select></Field>
+                        <Field label="Status"><select value={reportFilters.status} onChange={(event) => setReportFilters((current) => ({ ...current, status: event.target.value }))}><option value="">All statuses</option>{["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"].map((status) => <option key={status}>{status}</option>)}</select></Field>
                     </div>
                     {loadingReports ? <p>Loading daily reports...</p> : filteredReports.length === 0 ? (
-                        <p className="store-help-text">No existing daily reports match these filters. Create a daily report before adding its photos.</p>
-                    ) : filteredReports.map((report) => (
-                        <article className="store-detail-panel" key={report._id}>
-                            <h3>{report.storeName} <span>{String(report.reportDate).slice(0, 10)} · {report.reportTime} · {report.shift} · {report.status}</span></h3>
-                            <p>Branch: {report.branch} · Cashier: {report.cashierName}</p>
-                            <div className="store-working-photos">
-                                {[["openingPhoto", "Opening photo"], ["closingPhoto", "Closing photo"]].map(([field, label]) => (
-                                    <div className="store-working-photo" key={field}>
-                                        <label className="store-photo-upload">
-                                            <span>{label}</span>
-                                            {report.status !== "APPROVED" && <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={Boolean(uploadingReportPhoto)} onChange={(event) => uploadReportPhoto(event, report, field)} />}
-                                            <small>{uploadingReportPhoto === `${report._id}-${field}` ? "Uploading..." : report.status === "APPROVED" ? "Approved report is read-only" : "Upload JPG, PNG or WEBP (max 10 MB)"}</small>
-                                        </label>
-                                        {report[field]?.fileUrl ? <div className="store-working-photo-preview">
-                                            <img src={report[field].fileUrl} alt={`${report.storeName} ${label}`} />
-                                            <span>{report[field].fileName || label}</span>
-                                        </div> : <p className="store-working-photo-empty">No {label.toLowerCase()} uploaded.</p>}
-                                    </div>
-                                ))}
-                            </div>
-                            <div className="store-detail-grid">
-                                {[["Opening cash", "openingCashBalance"], ["Receipts", "totalReceipt"], ["Expenses", "totalExpenses"], ["Advance salary", "totalAdvanceSalary"], ["Purchases", "totalPurchaseAmount"], ["Sales returns", "totalSalesReturn"], ["Closing cash", "closingBalance"]].map(([label, field]) => (
-                                    <span key={field}><b>{label}</b>₹{Number(report[field] ?? 0).toLocaleString("en-IN")}</span>
-                                ))}
-                            </div>
-                            {[["Receipts", "receipts", ["classification", "customerName", "receiptNo", "amount", "paymentMode", "remarks"]], ["Expenses", "expenses", ["expenseHead", "payee", "amount", "paymentMode", "remarks"]], ["Purchases", "purchaseBills", ["vendorName", "billNo", "amount", "paymentStatus", "paidAmount"]], ["Salary advances", "advanceSalary", ["employeeName", "amount", "paymentMode", "reason"]], ["Sales returns", "salesReturns", ["returnNo", "invoiceNo", "customerName", "amount", "refundMode"]], ["Credit bills", "creditBills", ["invoiceNo", "customerName", "amount"]], ["Cash transfers in", "cashTransfersIn", ["from", "amount", "referenceNo", "remarks"]], ["Cash transfers out", "cashTransfersOut", ["to", "amount", "referenceNo", "remarks"]]].map(([label, field, fields]) => report[field]?.length > 0 && (
-                                <div key={field}>
-                                    <h4>{label}</h4>
-                                    {report[field].map((item, index) => <div className="store-history-entry" key={item._id || index}>
-                                        <span>{fields.filter((key) => item[key] !== undefined && item[key] !== "").map((key) => `${key}: ${item[key]}`).join(" · ")}</span>
-                                    </div>)}
-                                </div>
-                            ))}
-                            {report.remarks && <p><b>Remarks:</b> {report.remarks}</p>}
-                        </article>
-                    ))}
+                        <p className="store-help-text">No existing daily reports match these filters.</p>
+                    ) : <div className="store-table-wrapper"><table className="store-table">
+                        <thead><tr><th>Report Date</th><th>Branch</th><th>Store</th><th>Manager</th><th>Net Sales</th><th>Closing Cash</th><th>Status</th><th>Action</th></tr></thead>
+                        <tbody>{filteredReports.map((report) => <tr key={report._id}>
+                            <td>{String(report.reportDate).slice(0, 10)}</td><td>{report.branch}</td><td>{report.storeName}</td>
+                            <td>{report.storeManagerName || "—"}</td><td>₹{Number(report.netSales || 0).toLocaleString("en-IN")}</td>
+                            <td>₹{Number(report.actualClosingCash ?? report.closingBalance ?? 0).toLocaleString("en-IN")}</td>
+                            <td><span className={`store-status-badge ${String(report.status).toLowerCase()}`}>{report.status}</span></td>
+                            <td><div className="store-row-actions">
+                                <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations?view=1`)}>View</button>
+                                {canEditReports && ["DRAFT", "REJECTED"].includes(report.status) && <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations`)}>Edit</button>}
+                                <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations?view=1&download=1`)}>PDF</button>
+                            </div></td>
+                        </tr>)}</tbody>
+                    </table></div>}
                 </section>
             )}
-            {bankMasterOpen && currentUser.role === "SUPER_ADMIN" && (
-                <div className="bank-master-backdrop" role="presentation" onClick={closeBankMaster}>
-                    <section className="bank-master-modal" role="dialog" aria-modal="true" aria-labelledby="bank-master-title" onClick={(event) => event.stopPropagation()}>
+            {bankDetailsOpen && currentUser.role === "SUPER_ADMIN" && (
+                <div className="bank-master-backdrop" role="presentation" onClick={closeBankDetails}>
+                    <section className="bank-master-modal" role="dialog" aria-modal="true" aria-labelledby="store-bank-details-title" onClick={(event) => event.stopPropagation()}>
                         <header className="bank-master-modal-header">
-                            <div><h2 id="bank-master-title">Company Bank Master</h2><p>Full account numbers are encrypted before storage.</p></div>
-                            <button type="button" onClick={closeBankMaster} aria-label="Close Bank Master"><X size={19} /></button>
+                            <div><h2 id="store-bank-details-title">{editingBankDetailsId ? "Edit Bank Details" : "Manage Bank Details"}</h2><p>Bank details are saved with this store; account numbers are encrypted.</p></div>
+                            <button type="button" onClick={closeBankDetails} aria-label="Close bank details"><X size={19} /></button>
                         </header>
-                        {bankMasterError && <div className="store-alert error" role="alert">{bankMasterError}</div>}
-                        {bankMasterMessage && <div className="store-alert success" role="status">{bankMasterMessage}</div>}
-                        <form className="bank-master-create-form" onSubmit={submitBankMasterAccount}>
-                            <h3>{editingBankAccountId ? "Edit Company Account" : "Add Company Account"}</h3>
+                        {bankDetailsError && <div className="store-alert error" role="alert">{bankDetailsError}</div>}
+                        <form className="bank-master-create-form" onSubmit={submitStoreBankDetails}>
                             <div className="store-grid two">
-                                <Field label="Account Holder Name *"><input required value={bankMasterForm.accountHolderName} onChange={(event) => setBankMasterForm((current) => ({ ...current, accountHolderName: event.target.value }))} /></Field>
-                                <Field label="Bank Name *"><input required value={bankMasterForm.bankName} onChange={(event) => setBankMasterForm((current) => ({ ...current, bankName: event.target.value }))} /></Field>
-                                <Field label="Branch Name *"><input required value={bankMasterForm.branchName} onChange={(event) => setBankMasterForm((current) => ({ ...current, branchName: event.target.value }))} /></Field>
-                                <Field label={editingBankAccountId ? "New Account Number (leave blank to keep current)" : "Full Account Number *"}><input required={!editingBankAccountId} type="password" inputMode="numeric" minLength="9" maxLength="18" pattern="[0-9]{9,18}" autoComplete="new-password" value={bankMasterForm.accountNumber} onChange={(event) => setBankMasterForm((current) => ({ ...current, accountNumber: event.target.value.replace(/\D/g, "").slice(0, 18) }))} /></Field>
-                                <Field label="IFSC Code *"><input required pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" maxLength="11" value={bankMasterForm.ifscCode} onChange={(event) => setBankMasterForm((current) => ({ ...current, ifscCode: event.target.value.toUpperCase() }))} /></Field>
-                                <Field label="UPI ID"><input value={bankMasterForm.upiId} onChange={(event) => setBankMasterForm((current) => ({ ...current, upiId: event.target.value }))} /></Field>
-                                <Field label="Merchant QR / POS ID"><input value={bankMasterForm.merchantQrPosId} onChange={(event) => setBankMasterForm((current) => ({ ...current, merchantQrPosId: event.target.value }))} /></Field>
-                                <Field label="Account Type"><select value={bankMasterForm.accountType} onChange={(event) => setBankMasterForm((current) => ({ ...current, accountType: event.target.value }))}><option value="CURRENT">Current Account</option><option value="SAVINGS">Savings Account</option><option value="CASH_CREDIT">Cash Credit</option><option value="OTHER">Other</option></select></Field>
+                                <Field label="Account Holder Name *"><input required value={bankDetailsForm.accountHolderName} onChange={(event) => setBankDetailsForm((current) => ({ ...current, accountHolderName: event.target.value }))} /></Field>
+                                <Field label="Store / Branch Name"><input readOnly value={form.storeName} placeholder="Enter Store Name first" /></Field>
+                                <Field label={editingBankDetailsId ? "New Account Number (leave blank to keep current)" : "Account Number *"}><input required={!editingBankDetailsId} type="password" inputMode="numeric" minLength="9" maxLength="18" pattern="[0-9]{9,18}" autoComplete="new-password" value={bankDetailsForm.accountNumber} onChange={(event) => setBankDetailsForm((current) => ({ ...current, accountNumber: event.target.value.replace(/\D/g, "").slice(0, 18) }))} /></Field>
+                                <Field label="IFSC Code *"><input required pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" maxLength="11" value={bankDetailsForm.ifscCode} onChange={(event) => setBankDetailsForm((current) => ({ ...current, ifscCode: event.target.value.toUpperCase() }))} /></Field>
+                                <Field label="UPI ID"><input value={bankDetailsForm.upiId} onChange={(event) => setBankDetailsForm((current) => ({ ...current, upiId: event.target.value }))} /></Field>
+                                <Field label="Merchant QR / POS ID"><input value={bankDetailsForm.merchantQrPosId} onChange={(event) => setBankDetailsForm((current) => ({ ...current, merchantQrPosId: event.target.value }))} /></Field>
+                                <Field label="Account Type"><select value={bankDetailsForm.accountType} onChange={(event) => setBankDetailsForm((current) => ({ ...current, accountType: event.target.value }))}><option value="CURRENT">Current Account</option><option value="SAVINGS">Savings Account</option><option value="CASH_CREDIT">Cash Credit</option><option value="OTHER">Other</option></select></Field>
                             </div>
-                            <button className="store-primary-button" type="submit" disabled={savingBankAccount}>{savingBankAccount ? "Saving..." : editingBankAccountId ? "Save Changes for Approval" : "Save Account for Approval"}</button>
-                            {editingBankAccountId && <button className="store-secondary-button" type="button" disabled={savingBankAccount} onClick={() => { setEditingBankAccountId(""); setBankMasterForm(emptyBankMasterForm()); }}>Cancel Edit</button>}
-                            <p className="store-help-text">The backend must have BANK_MASTER_ENCRYPTION_KEY configured. New or changed accounts require approval before store assignment or saving an existing assignment.</p>
+                            <button className="store-primary-button" type="submit">{editingBankDetailsId ? "Save Changes" : "Add Details"}</button>
+                            <button className="store-secondary-button" type="button" onClick={closeBankDetails}>Cancel</button>
+                            <p className="store-help-text">Save the store on the final step to persist these details. The full account number is never shown in the table.</p>
                         </form>
-                        <div className="bank-master-list">
-                            <h3>Bank Master Accounts</h3>
-                            {bankMasterAccounts.length ? bankMasterAccounts.map((account) => (
-                                <article className="bank-master-row" key={account._id}>
-                                    <div><strong>{account.accountHolderName} · {account.bankName}</strong><span>•••• {account.accountNumberLast4} · {account.ifscCode} · {account.accountType}</span><small>{account.upiId || "No UPI"}{account.merchantQrPosId ? ` · QR/POS ${account.merchantQrPosId}` : ""}</small></div>
-                                    <div className="bank-master-row-actions">
-                                        <button type="button" onClick={() => editBankMasterAccount(account)}>Edit</button>
-                                        {revealedBankNumbers[account._id] ? <span className="bank-revealed-number">{revealedBankNumbers[account._id]}</span> : <button type="button" onClick={() => revealBankAccount(account._id)}>Reveal</button>}
-                                        {!account.approved && <button type="button" onClick={() => approveBankMasterAccount(account._id)}>Approve</button>}
-                                        <button type="button" onClick={() => toggleBankMasterStatus(account)}>{account.isActive ? "Deactivate" : "Activate"}</button>
-                                    </div>
-                                </article>
-                            )) : <p className="store-history-empty">No company accounts in Bank Master yet.</p>}
-                        </div>
                     </section>
                 </div>
             )}

@@ -274,7 +274,7 @@ const Dashboard = () => {
     { label: "Add Dealer", icon: Store, to: "/users" },
     { label: "Create Order", icon: ShoppingCart, to: "/order-management" },
     // { label: "Add Scheme", icon: Gift, to: "/scheme-management" },
-    { label: "Send Notification", icon: Bell },
+    { label: "Send Notification", icon: Bell, to: "/notification-management" },
   ];
 
   const orderStatusColors = ["#f59e0b", "#3b82f6", "#10b981", "#8b5cf6", "#ef4444"];
