@@ -205,9 +205,6 @@ const storeToForm = (store, employeeMaster = []) => ({
     },
 });
 
-const employeeLabel = (employee) =>
-    `${employee.name} · ${employee.employeeId || "No ID"}${employee.designation ? ` · ${employee.designation}` : ""}`;
-
 const documentDownloadKey = (document) => document?._id || document?.publicId || document?.url || "";
 const bankDetailsKey = (details) => details?._id || details?.clientId || "";
 
@@ -242,6 +239,15 @@ const employeeAssignmentForm = () => ({
     joiningDate: "",
     assignmentDate: new Date().toISOString().slice(0, 10),
     employmentStatus: "ACTIVE",
+});
+
+const cashierAssignmentForm = () => ({
+    name: "",
+    email: "",
+    mobile: "",
+    designation: "Cashier",
+    cashierType: "PRIMARY",
+    assignmentDate: localDateTime().slice(0, 10),
 });
 
 const storeSectionTabs = [
@@ -365,6 +371,10 @@ export default function DailyCashReport() {
     const [employeeForm, setEmployeeForm] = useState(employeeAssignmentForm);
     const [employeeFormError, setEmployeeFormError] = useState("");
     const [savingEmployee, setSavingEmployee] = useState(false);
+    const [cashierFormOpen, setCashierFormOpen] = useState(false);
+    const [cashierForm, setCashierForm] = useState(cashierAssignmentForm);
+    const [cashierFormError, setCashierFormError] = useState("");
+    const [savingCashier, setSavingCashier] = useState(false);
     const [bankDetailsOpen, setBankDetailsOpen] = useState(false);
     const [bankDetailsForm, setBankDetailsForm] = useState(emptyStoreBankDetailsForm);
     const [editingBankDetailsId, setEditingBankDetailsId] = useState("");
@@ -487,6 +497,76 @@ export default function DailyCashReport() {
     const closeEmployeeForm = () => {
         setEmployeeFormOpen(false);
         setEmployeeFormError("");
+    };
+
+    const openCashierForm = () => {
+        setCashierForm(cashierAssignmentForm());
+        setCashierFormError("");
+        setCashierFormOpen(true);
+    };
+
+    const closeCashierForm = () => {
+        setCashierFormOpen(false);
+        setCashierForm(cashierAssignmentForm());
+        setCashierFormError("");
+    };
+
+    const addCashier = async () => {
+        if (savingCashier) return;
+        const name = cashierForm.name.trim();
+        const email = cashierForm.email.trim().toLowerCase();
+        const mobile = cashierForm.mobile.trim();
+        const designation = cashierForm.designation.trim();
+        if (!name || !email || !mobile || !designation || !cashierForm.assignmentDate) {
+            setCashierFormError("Complete the cashier name, mobile, email, designation and assignment date.");
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            setCashierFormError("Enter a valid cashier email address.");
+            return;
+        }
+        if (employees.some((employee) => employee.email?.trim().toLowerCase() === email)) {
+            setCashierFormError("This email already exists in Employee Master. Use a unique email address.");
+            return;
+        }
+        if (cashierForm.cashierType === "ALTERNATE" && !form.cashierAssignment.primary) {
+            setCashierFormError("Create or assign the Primary Cashier before adding an Alternate Cashier.");
+            return;
+        }
+
+        setSavingCashier(true);
+        setCashierFormError("");
+        try {
+            const response = await axios.post(EMPLOYEES_API, {
+                name,
+                email,
+                mobile,
+                designation,
+                department: "Store",
+                location: form.storeName.trim(),
+                status: "ACTIVE",
+            }, { headers });
+            const employee = response.data?.employee;
+            if (!response.data?.success || !employee?._id) {
+                throw new Error(response.data?.message || "Cashier was not created");
+            }
+            setEmployees((current) => [...current.filter((item) => item._id !== employee._id), employee]);
+            setForm((current) => ({
+                ...current,
+                cashierAssignment: {
+                    ...current.cashierAssignment,
+                    [cashierForm.cashierType === "PRIMARY" ? "primary" : "alternate"]: employee._id,
+                    effectiveDate: cashierForm.assignmentDate,
+                },
+            }));
+            closeCashierForm();
+            setSuccess(`${employee.name} was added to Employee Master and assigned as ${cashierForm.cashierType === "PRIMARY" ? "Primary" : "Alternate"} Cashier. Save the store to persist the assignment.`);
+        } catch (requestError) {
+            console.error("Create store cashier error:", requestError);
+            setCashierFormError(requestError.response?.data?.message || requestError.message || "Unable to create cashier");
+        } finally {
+            setSavingCashier(false);
+        }
     };
 
     const openManagerForm = () => {
@@ -1342,21 +1422,25 @@ export default function DailyCashReport() {
                     </Section>
 
                     <Section active={activeSection === 6} title="6. Authorized Cashier Management" icon={Wallet}>
+                        <div className="store-employee-add">
+                            <p>Add a cashier here. Cashier accounts are saved in Employee Master only and are not added to User Management.</p>
+                            <button className="store-secondary-button" type="button" onClick={openCashierForm}>
+                                <Plus size={15} /> Add Cashier
+                            </button>
+                        </div>
                         <div className="store-grid two">
                             <Field label="Primary Cashier">
-                                <select value={form.cashierAssignment.primary} onChange={(event) => updateNested("cashierAssignment", "primary", event.target.value)}>
-                                    <option value="">Not assigned</option>
-                                    {employees.map((employee) => <option key={employee._id} value={employee._id}>{employeeLabel(employee)}</option>)}
-                                </select>
+                                <input readOnly value={selectedPrimaryCashier?.name || "Not assigned"} />
                             </Field>
-                            <Field label="Cashier Contact Number"><input readOnly value={selectedPrimaryCashier?.mobile || ""} /></Field>
+                            <Field label="Primary Cashier Contact Number">
+                                <input readOnly value={selectedPrimaryCashier?.mobile || ""} />
+                            </Field>
                             <Field label="Alternate Cashier">
-                                <select value={form.cashierAssignment.alternate} onChange={(event) => updateNested("cashierAssignment", "alternate", event.target.value)}>
-                                    <option value="">Not assigned</option>
-                                    {employees.filter((employee) => employee._id !== form.cashierAssignment.primary).map((employee) => <option key={employee._id} value={employee._id}>{employeeLabel(employee)}</option>)}
-                                </select>
+                                <input readOnly value={selectedAlternateCashier?.name || "Not assigned"} />
                             </Field>
-                            <Field label="Alternate Cashier Contact"><input readOnly value={selectedAlternateCashier?.mobile || ""} /></Field>
+                            <Field label="Alternate Cashier Contact Number">
+                                <input readOnly value={selectedAlternateCashier?.mobile || ""} />
+                            </Field>
                             <Field label="Assigned Shift">
                                 <select value={form.cashierAssignment.assignedShift} onChange={(event) => updateNested("cashierAssignment", "assignedShift", event.target.value)}>
                                     <option value="FULL_DAY">Full Day</option><option value="MORNING">Morning</option><option value="EVENING">Evening</option><option value="NIGHT">Night</option>
@@ -1364,6 +1448,54 @@ export default function DailyCashReport() {
                             </Field>
                             <Field label="Assignment Effective Date"><input type="date" required={Boolean(form.cashierAssignment.primary || form.cashierAssignment.alternate)} value={form.cashierAssignment.effectiveDate || ""} onChange={(event) => updateNested("cashierAssignment", "effectiveDate", event.target.value)} /></Field>
                         </div>
+                        {cashierFormOpen && (
+                            <div className="store-employee-modal-backdrop" role="presentation">
+                                <div className="store-employee-modal" role="dialog" aria-modal="true" aria-labelledby="store-cashier-modal-title">
+                                    <header>
+                                        <div>
+                                            <h3 id="store-cashier-modal-title">Add Cashier</h3>
+                                            <p>This creates a non-login Employee Master record, not a User Management account.</p>
+                                        </div>
+                                        <button type="button" aria-label="Close cashier form" disabled={savingCashier} onClick={closeCashierForm}><X size={18} /></button>
+                                    </header>
+                                    {cashierFormError && <div className="store-alert error" role="alert">{cashierFormError}</div>}
+                                    <div className="store-grid two">
+                                        <Field label="Cashier Type *">
+                                            <select disabled={savingCashier} value={cashierForm.cashierType} onChange={(event) => setCashierForm((current) => ({ ...current, cashierType: event.target.value }))}>
+                                                <option value="PRIMARY">Primary Cashier</option>
+                                                <option value="ALTERNATE">Alternate Cashier</option>
+                                            </select>
+                                        </Field>
+                                        <Field label="Cashier Name *">
+                                            <input required disabled={savingCashier} value={cashierForm.name} onChange={(event) => setCashierForm((current) => ({ ...current, name: event.target.value }))} />
+                                        </Field>
+                                        <Field label="Mobile Number *">
+                                            <input required type="tel" disabled={savingCashier} value={cashierForm.mobile} onChange={(event) => setCashierForm((current) => ({ ...current, mobile: event.target.value }))} />
+                                        </Field>
+                                        <Field label="Email *">
+                                            <input required type="email" disabled={savingCashier} value={cashierForm.email} onChange={(event) => setCashierForm((current) => ({ ...current, email: event.target.value }))} />
+                                        </Field>
+                                        <Field label="Designation *">
+                                            <input required disabled={savingCashier} value={cashierForm.designation} onChange={(event) => setCashierForm((current) => ({ ...current, designation: event.target.value }))} />
+                                        </Field>
+                                        <Field label="Assignment Effective Date *">
+                                            <input required type="date" disabled={savingCashier} value={cashierForm.assignmentDate} onChange={(event) => setCashierForm((current) => ({ ...current, assignmentDate: event.target.value }))} />
+                                        </Field>
+                                    </div>
+                                    {(cashierForm.cashierType === "PRIMARY" ? selectedPrimaryCashier : selectedAlternateCashier) && (
+                                        <p className="store-help-text">
+                                            Saving this cashier will replace the currently assigned {cashierForm.cashierType === "PRIMARY" ? "Primary" : "Alternate"} Cashier for this store.
+                                        </p>
+                                    )}
+                                    <footer>
+                                        <button className="store-secondary-button" type="button" disabled={savingCashier} onClick={closeCashierForm}>Cancel</button>
+                                        <button className="store-primary-button" type="button" disabled={savingCashier} onClick={addCashier}>
+                                            <Plus size={15} /> {savingCashier ? "Adding Cashier..." : "Create & Assign Cashier"}
+                                        </button>
+                                    </footer>
+                                </div>
+                            </div>
+                        )}
                         <div className="store-checkboxes cashier-permissions">
                             <label><input type="checkbox" checked={form.cashierAssignment.cashHandlingPermission} onChange={(event) => updateNested("cashierAssignment", "cashHandlingPermission", event.target.checked)} /> Cash handling permission</label>
                             <label><input type="checkbox" checked={form.cashierAssignment.dailyReportPermission} onChange={(event) => updateNested("cashierAssignment", "dailyReportPermission", event.target.checked)} /> Daily report submission permission</label>
