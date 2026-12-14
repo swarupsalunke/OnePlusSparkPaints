@@ -164,7 +164,6 @@ export default function CentralizedDailyOperationsDashboard() {
         <p>Company-wide performance from submitted Daily Reports and manual entries. New submissions refresh automatically.</p>
       </div>
       <div className="central-ops-header-actions">
-        <span className="central-ops-review-count">{companyTotal.pendingReviewCount || 0} reports awaiting review</span>
         <button type="button" className="central-ops-refresh" onClick={loadDashboard} disabled={loading}>
           <RefreshCw size={16} className={loading ? "spinning" : ""} /> Refresh
         </button>
@@ -271,7 +270,7 @@ export default function CentralizedDailyOperationsDashboard() {
 
     <section className="central-ops-location-section">
       <div className="central-ops-section-heading">
-        <div><h2>Location-wise Submitted Reports</h2><p>{companyTotal.submittedReportCount || 0} submitted or approved report(s). Click a report row to open its details.</p></div>
+        <div><h2>Location-wise Reports</h2><p>{companyTotal.submittedReportCount || 0} report(s) in this period. Click a report row to open its details.</p></div>
       </div>
       {!loading && companyTotal.submittedReportCount === 0 && data.rows.length > 0 &&
         <p className="central-ops-empty-inline">No submitted Daily Reports for the selected filters. Locations remain listed; financial totals stay blank.</p>}
@@ -311,12 +310,11 @@ export default function CentralizedDailyOperationsDashboard() {
 
     <section className="central-ops-drafts-section">
       <details>
-        <summary>Draft and returned reports ({data.drafts.length}) <span>Kept separate; not included in company totals.</span></summary>
+        <summary>Draft / unsubmitted reports ({data.drafts.length}) <span>Kept separate; not included in company totals.</span></summary>
         {data.drafts.length ? <div className="central-ops-table-wrap"><table className="central-ops-drafts-table">
-          <thead><tr><th>Location</th><th>Report Date</th><th>Manager</th><th>Shift</th><th>State</th><th>Action</th></tr></thead>
+          <thead><tr><th>Location</th><th>Report Date</th><th>Manager</th><th>Shift</th><th>Action</th></tr></thead>
           <tbody>{data.drafts.map((draft) => <tr key={draft.reportId}>
             <td>{draft.locationName}</td><td>{draft.reportDate}</td><td>{draft.managerName || "—"}</td><td>{draft.shift || "—"}</td>
-            <td><span className={`central-ops-state ${draft.status.toLowerCase()}`}>{draft.status}</span></td>
             <td><button type="button" onClick={() => openReport(draft, true)}>Open report</button></td>
           </tr>)}</tbody>
         </table></div> : <p className="central-ops-empty-inline">No draft or returned reports for the selected date range.</p>}

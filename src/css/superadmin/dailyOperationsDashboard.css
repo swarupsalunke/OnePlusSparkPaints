@@ -51,17 +51,6 @@
   flex-wrap: wrap;
 }
 
-.central-ops-review-count {
-  padding: 8px 11px;
-  border: 1px solid #f5d6c9;
-  border-radius: 20px;
-  background: #fff7f3;
-  color: #b94a20;
-  font-size: 12px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
 .central-ops-refresh {
   min-height: 38px;
   padding: 0 13px;
@@ -508,17 +497,6 @@
   font-weight: 650;
   cursor: pointer;
 }
-
-.central-ops-state {
-  padding: 4px 7px;
-  border-radius: 12px;
-  background: #edf1f7;
-  color: #637087;
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.central-ops-state.rejected { background: #fff0ef; color: #bd493f; }
 
 @media (max-width: 1100px) {
   .central-ops-filter-panel {

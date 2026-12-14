@@ -25,7 +25,18 @@ import "../../css/superadmin/storeManagement.css";
 
 const STORES_API = `${API_BASE_URL}/api/stores`;
 const EMPLOYEES_API = `${API_BASE_URL}/api/hr/employees`;
+const USERS_API = `${API_BASE_URL}/api/users`;
 const DAILY_REPORTS_API = `${API_BASE_URL}/api/daily-cash-reports`;
+const managerRoles = ["STORE_MANAGER", "SALES_MANAGER", "PRODUCTION_MANAGER", "ACCOUNT_MANAGER", "MARKETING_MANAGER", "MANAGER"];
+const emptyManagerAccountForm = () => ({
+    name: "",
+    email: "",
+    mobile: "",
+    password: "",
+    role: "STORE_MANAGER",
+    department: "Store",
+    designation: "Store Manager",
+});
 const localDateTime = () => {
     const now = new Date();
     return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString();
@@ -64,6 +75,7 @@ const emptyForm = () => ({
     documents: [],
     managementNotes: "",
     managerAssignment: {
+        user: "",
         employee: "",
         effectiveDate: "",
         fixedMonthlySalary: "",
@@ -164,6 +176,7 @@ const storeToForm = (store, employeeMaster = []) => ({
     managerAssignment: {
         ...emptyForm().managerAssignment,
         ...(store.managerAssignment || {}),
+        user: getEmployeeId(store.managerAssignment?.user),
         employee: getEmployeeId(store.managerAssignment?.employee),
         effectiveDate: store.managerAssignment?.effectiveDate
             ? new Date(store.managerAssignment.effectiveDate).toISOString().slice(0, 10)
@@ -259,7 +272,7 @@ const validateStoreForm = (form) => {
     if (!form.openingTime || !form.closingTime) {
         return [2, "Set the store opening and closing times before saving."];
     }
-    if (form.managerAssignment.employee) {
+    if (form.managerAssignment.user || form.managerAssignment.employee) {
         const manager = form.managerAssignment;
         if (!manager.effectiveDate || manager.fixedMonthlySalary === "" ||
             ["fixedMonthlySalary", "monthlySalesTarget", "monthlyCollectionTarget", "expenseApprovalLimit", "discountApprovalLimit"].some((field) => isInvalidNonNegative(manager[field])) ||
@@ -336,13 +349,18 @@ export default function DailyCashReport() {
     const [reportOptions, setReportOptions] = useState({ cashiers: [], stores: [], employees: [] });
     const [newReport, setNewReport] = useState(emptyDailyReport);
     const [newReportPhotos, setNewReportPhotos] = useState({ openingPhotoFile: null, closingPhotoFile: null });
-    const [reportFilters, setReportFilters] = useState({ startDate: "", endDate: "", branch: "", storeName: "", managerName: "", status: "" });
+    const [reportFilters, setReportFilters] = useState({ startDate: "", endDate: "", branch: "", storeName: "", managerName: "" });
     const [creatingReport, setCreatingReport] = useState(false);
     const [form, setForm] = useState(emptyForm);
     const [stores, setStores] = useState([]);
     const [employees, setEmployees] = useState([]);
+    const [managers, setManagers] = useState([]);
     const [editingStoreId, setEditingStoreId] = useState("");
     const [viewingStore, setViewingStore] = useState(null);
+    const [managerFormOpen, setManagerFormOpen] = useState(false);
+    const [managerForm, setManagerForm] = useState(emptyManagerAccountForm);
+    const [managerFormError, setManagerFormError] = useState("");
+    const [savingManager, setSavingManager] = useState(false);
     const [employeeFormOpen, setEmployeeFormOpen] = useState(false);
     const [employeeForm, setEmployeeForm] = useState(employeeAssignmentForm);
     const [employeeFormError, setEmployeeFormError] = useState("");
@@ -372,6 +390,7 @@ export default function DailyCashReport() {
             }
             setStores(storeResponse.data.stores || []);
             setEmployees(optionsResponse.data.employees || []);
+            setManagers(optionsResponse.data.managers || []);
         } catch (requestError) {
             console.error("Load store management data error:", requestError);
             setError(requestError.response?.data?.message || requestError.message || "Unable to load store data");
@@ -407,7 +426,7 @@ export default function DailyCashReport() {
         }).catch((requestError) => {
             if (!current) return;
             console.error("Fetch previous closing cash error:", requestError);
-            setError(requestError.response?.data?.message || "Unable to fetch previous approved closing cash");
+            setError(requestError.response?.data?.message || "Unable to fetch previous closing cash");
         });
         return () => { current = false; };
     }, [headers, newReport.branch, newReport.storeName, newReport.reportDate, newReport.reportTime, reportOptions.stores, stores]);
@@ -468,6 +487,74 @@ export default function DailyCashReport() {
     const closeEmployeeForm = () => {
         setEmployeeFormOpen(false);
         setEmployeeFormError("");
+    };
+
+    const openManagerForm = () => {
+        setManagerForm(emptyManagerAccountForm());
+        setManagerFormError("");
+        setManagerFormOpen(true);
+    };
+
+    const closeManagerForm = () => {
+        setManagerFormOpen(false);
+        setManagerForm(emptyManagerAccountForm());
+        setManagerFormError("");
+    };
+
+    const createManagerAccount = async () => {
+        if (savingManager) return;
+        const account = {
+            ...managerForm,
+            name: managerForm.name.trim(),
+            email: managerForm.email.trim().toLowerCase(),
+            mobile: managerForm.mobile.trim(),
+            department: managerForm.department.trim(),
+            designation: managerForm.designation.trim(),
+        };
+        if (!account.name || !account.email || !account.mobile || !account.password ||
+            !account.department || !account.designation || !managerRoles.includes(account.role)) {
+            setManagerFormError("Complete all required manager account fields.");
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account.email)) {
+            setManagerFormError("Enter a valid manager email address.");
+            return;
+        }
+        setSavingManager(true);
+        setManagerFormError("");
+        try {
+            const response = await axios.post(USERS_API, {
+                ...account,
+                branch: form.storeName.trim(),
+                status: "ACTIVE",
+            }, { headers });
+            const manager = response.data?.user;
+            if (!response.data?.success || !manager?._id) {
+                throw new Error(response.data?.message || "Manager account was not created");
+            }
+            setManagers((current) => [...current.filter((item) => item._id !== manager._id), manager]);
+            setForm((current) => ({
+                ...current,
+                managerAssignment: {
+                    ...current.managerAssignment,
+                    user: manager._id,
+                    employee: "",
+                    name: manager.name,
+                    role: manager.role,
+                    department: manager.department,
+                    designation: manager.designation,
+                    contactNumber: manager.mobile,
+                    email: manager.email,
+                },
+            }));
+            closeManagerForm();
+            setSuccess(`${manager.name} was added to User Management. Save the store to persist the assignment.`);
+        } catch (requestError) {
+            console.error("Create store manager account error:", requestError);
+            setManagerFormError(requestError.response?.data?.message || requestError.message || "Unable to create manager account");
+        } finally {
+            setSavingManager(false);
+        }
     };
 
     const addEmployeeAssignment = async () => {
@@ -539,13 +626,13 @@ export default function DailyCashReport() {
     };
 
     const totalMonthlyPayroll = useMemo(() => {
-        const managerId = form.managerAssignment.employee;
+        const managerId = form.managerAssignment.user || form.managerAssignment.employee;
         const salaryByEmployee = new Map(
             form.employeeAssignments.map((assignment) => [assignment.employee, Number(assignment.monthlySalary) || 0])
         );
         if (managerId) salaryByEmployee.set(managerId, Number(form.managerAssignment.fixedMonthlySalary) || 0);
         return [...salaryByEmployee.values()].reduce((total, salary) => total + salary, 0);
-    }, [form.employeeAssignments, form.managerAssignment.employee, form.managerAssignment.fixedMonthlySalary]);
+    }, [form.employeeAssignments, form.managerAssignment.user, form.managerAssignment.employee, form.managerAssignment.fixedMonthlySalary]);
 
     const beginCreate = () => {
         setEditingStoreId("");
@@ -582,7 +669,7 @@ export default function DailyCashReport() {
         setSuccess("");
         const payload = {
             ...form,
-            managerAssignment: form.managerAssignment.employee ? form.managerAssignment : null,
+            managerAssignment: form.managerAssignment.user || form.managerAssignment.employee ? form.managerAssignment : null,
             employeeAssignmentDetails: form.employeeAssignments,
         };
         delete payload.openingPhoto;
@@ -821,20 +908,21 @@ export default function DailyCashReport() {
         }
     };
 
-    const selectedManager = employees.find((employee) => employee._id === form.managerAssignment.employee);
+    const managerAssignmentId = form.managerAssignment.user || form.managerAssignment.employee;
+    const selectedManager = managers.find((manager) => manager._id === form.managerAssignment.user) ||
+        employees.find((employee) => employee._id === form.managerAssignment.employee);
     const selectedPrimaryCashier = employees.find((employee) => employee._id === form.cashierAssignment.primary);
     const selectedAlternateCashier = employees.find((employee) => employee._id === form.cashierAssignment.alternate);
     const assignedEmployeeCount = form.employeeAssignments.length +
-        (form.managerAssignment.employee && !form.employeeAssignments.some((item) => item.employee === form.managerAssignment.employee) ? 1 : 0);
-    const selectedStoreManager = (store) => store.managerAssignment?.name || store.managerAssignment?.employee?.name || "Not assigned";
+        (managerAssignmentId && !form.employeeAssignments.some((item) => item.employee === managerAssignmentId) ? 1 : 0);
+    const selectedStoreManager = (store) => store.managerAssignment?.name || store.managerAssignment?.user?.name || store.managerAssignment?.employee?.name || "Not assigned";
     const filteredReports = dailyReports.filter((report) => {
         const date = String(report.reportDate).slice(0, 10);
         return (!reportFilters.startDate || date >= reportFilters.startDate) &&
             (!reportFilters.endDate || date <= reportFilters.endDate) &&
             (!reportFilters.branch || report.branch === reportFilters.branch) &&
             (!reportFilters.storeName || report.storeName === reportFilters.storeName) &&
-            (!reportFilters.managerName || report.storeManagerName === reportFilters.managerName) &&
-            (!reportFilters.status || report.status === reportFilters.status);
+            (!reportFilters.managerName || report.storeManagerName === reportFilters.managerName);
     });
     const reportBranches = useMemo(() => {
         const branches = new Map();
@@ -985,19 +1073,65 @@ export default function DailyCashReport() {
                     </Section>
 
                     <Section active={activeSection === 3} title="3. Store Manager Assignment" icon={Users}>
+                        <div className="store-employee-add">
+                            <p>Select an active manager account from User Management, or create one here.</p>
+                            {userRole === "SUPER_ADMIN" && (
+                                <button className="store-secondary-button" type="button" onClick={openManagerForm}>
+                                    <Plus size={15} /> Create Manager Account
+                                </button>
+                            )}
+                        </div>
                         <div className="store-grid two">
                             <Field label="Assign / Change Manager">
-                                <select value={form.managerAssignment.employee} onChange={(event) => updateNested("managerAssignment", "employee", event.target.value)}>
+                                <select
+                                    value={form.managerAssignment.user
+                                        ? `user:${form.managerAssignment.user}`
+                                        : form.managerAssignment.employee ? `employee:${form.managerAssignment.employee}` : ""}
+                                    onChange={(event) => {
+                                        const [managerType, managerId] = event.target.value.split(":");
+                                        const selected = managerType === "user"
+                                            ? managers.find((manager) => manager._id === managerId)
+                                            : employees.find((employee) => employee._id === managerId);
+                                        setForm((current) => ({
+                                            ...current,
+                                            managerAssignment: {
+                                                ...current.managerAssignment,
+                                                user: managerType === "user" ? managerId : "",
+                                                employee: managerType === "employee" ? managerId : "",
+                                                userId: selected?.userId || "",
+                                                employeeId: selected?.employeeId || "",
+                                                name: selected?.name || "",
+                                                role: selected?.role || "",
+                                                department: selected?.department || "",
+                                                contactNumber: selected?.mobile || "",
+                                                email: selected?.email || "",
+                                                designation: selected?.designation || selected?.role || "",
+                                            },
+                                        }));
+                                    }}
+                                >
                                     <option value="">No manager assigned</option>
-                                    {employees.map((employee) => <option key={employee._id} value={employee._id}>{employeeLabel(employee)}</option>)}
+                                    {managers.map((manager) => (
+                                        <option key={manager._id} value={`user:${manager._id}`}>
+                                            {manager.name} · {manager.role}{manager.department ? ` · ${manager.department}` : ""}
+                                        </option>
+                                    ))}
+                                    {form.managerAssignment.employee && (
+                                        <option value={`employee:${form.managerAssignment.employee}`}>
+                                            {selectedManager?.name || form.managerAssignment.name || form.managerAssignment.employeeId || "Legacy employee manager"} · Legacy Employee
+                                        </option>
+                                    )}
                                 </select>
                             </Field>
-                            <Field label="Employee ID"><input readOnly value={selectedManager?.employeeId || ""} /></Field>
-                            <Field label="Manager Contact Number"><input readOnly value={selectedManager?.mobile || ""} /></Field>
-                            <Field label="Manager Email"><input readOnly value={selectedManager?.email || ""} /></Field>
-                            <Field label="Designation"><input readOnly value={selectedManager?.designation || ""} /></Field>
-                            <Field label="Assignment Effective Date"><input type="date" required={Boolean(form.managerAssignment.employee)} value={form.managerAssignment.effectiveDate} onChange={(event) => updateNested("managerAssignment", "effectiveDate", event.target.value)} /></Field>
-                            <Field label="Fixed Monthly Salary (₹)"><input type="number" min="0" step="0.01" required={Boolean(form.managerAssignment.employee)} value={form.managerAssignment.fixedMonthlySalary} onChange={(event) => updateNested("managerAssignment", "fixedMonthlySalary", event.target.value)} /></Field>
+                            <Field label={form.managerAssignment.user ? "User ID" : "Employee ID"}>
+                                <input readOnly value={selectedManager?.userId || selectedManager?.employeeId || form.managerAssignment.userId || form.managerAssignment.employeeId || ""} />
+                            </Field>
+                            <Field label="Manager Contact Number"><input readOnly value={selectedManager?.mobile || form.managerAssignment.contactNumber || ""} /></Field>
+                            <Field label="Manager Email"><input readOnly value={selectedManager?.email || form.managerAssignment.email || ""} /></Field>
+                            <Field label="Designation"><input readOnly value={selectedManager?.designation || form.managerAssignment.designation || ""} /></Field>
+                            {form.managerAssignment.user && <Field label="Role & Department"><input readOnly value={[selectedManager?.role || form.managerAssignment.role, selectedManager?.department || form.managerAssignment.department].filter(Boolean).join(" · ")} /></Field>}
+                            <Field label="Assignment Effective Date"><input type="date" required={Boolean(managerAssignmentId)} value={form.managerAssignment.effectiveDate} onChange={(event) => updateNested("managerAssignment", "effectiveDate", event.target.value)} /></Field>
+                            <Field label="Fixed Monthly Salary (₹)"><input type="number" min="0" step="0.01" required={Boolean(managerAssignmentId)} value={form.managerAssignment.fixedMonthlySalary} onChange={(event) => updateNested("managerAssignment", "fixedMonthlySalary", event.target.value)} /></Field>
                             <Field label="Monthly Sales Target (₹)"><input type="number" min="0" step="0.01" value={form.managerAssignment.monthlySalesTarget} onChange={(event) => updateNested("managerAssignment", "monthlySalesTarget", event.target.value)} /></Field>
                             <Field label="Monthly Collection Target (₹)"><input type="number" min="0" step="0.01" value={form.managerAssignment.monthlyCollectionTarget} onChange={(event) => updateNested("managerAssignment", "monthlyCollectionTarget", event.target.value)} /></Field>
                             <Field label="Expense Approval Limit (₹)"><input type="number" min="0" step="0.01" value={form.managerAssignment.expenseApprovalLimit} onChange={(event) => updateNested("managerAssignment", "expenseApprovalLimit", event.target.value)} /></Field>
@@ -1008,7 +1142,40 @@ export default function DailyCashReport() {
                                 </select>
                             </Field>
                         </div>
-                        <p className="store-help-text">Manager name, Employee ID, contact, email and designation are read from Employee Master. Assignment and salary/incentive changes are recorded in history.</p>
+                        {managerFormOpen && (
+                            <div className="store-employee-modal-backdrop" role="presentation">
+                                <div className="store-employee-modal" role="dialog" aria-modal="true" aria-labelledby="store-manager-modal-title">
+                                    <header>
+                                        <div>
+                                            <h3 id="store-manager-modal-title">Create Manager Account</h3>
+                                            <p>The new active account is created in User Management.</p>
+                                        </div>
+                                        <button type="button" aria-label="Close manager form" disabled={savingManager} onClick={closeManagerForm}><X size={18} /></button>
+                                    </header>
+                                    {managerFormError && <div className="store-alert error" role="alert">{managerFormError}</div>}
+                                    <div className="store-grid two">
+                                        <Field label="Full Name *"><input required disabled={savingManager} value={managerForm.name} onChange={(event) => setManagerForm((current) => ({ ...current, name: event.target.value }))} /></Field>
+                                        <Field label="Mobile Number *"><input required type="tel" disabled={savingManager} value={managerForm.mobile} onChange={(event) => setManagerForm((current) => ({ ...current, mobile: event.target.value }))} /></Field>
+                                        <Field label="Email *"><input required type="email" disabled={savingManager} value={managerForm.email} onChange={(event) => setManagerForm((current) => ({ ...current, email: event.target.value }))} /></Field>
+                                        <Field label="Temporary Password *"><input required type="password" autoComplete="new-password" disabled={savingManager} value={managerForm.password} onChange={(event) => setManagerForm((current) => ({ ...current, password: event.target.value }))} /></Field>
+                                        <Field label="Manager Role *">
+                                            <select disabled={savingManager} value={managerForm.role} onChange={(event) => setManagerForm((current) => ({ ...current, role: event.target.value }))}>
+                                                {managerRoles.map((role) => <option key={role} value={role}>{role.replace(/_/g, " ")}</option>)}
+                                            </select>
+                                        </Field>
+                                        <Field label="Department *"><input required disabled={savingManager} value={managerForm.department} onChange={(event) => setManagerForm((current) => ({ ...current, department: event.target.value }))} /></Field>
+                                        <Field label="Designation *"><input required disabled={savingManager} value={managerForm.designation} onChange={(event) => setManagerForm((current) => ({ ...current, designation: event.target.value }))} /></Field>
+                                    </div>
+                                    <footer>
+                                        <button className="store-secondary-button" type="button" disabled={savingManager} onClick={closeManagerForm}>Cancel</button>
+                                        <button className="store-primary-button" type="button" disabled={savingManager} onClick={createManagerAccount}>
+                                            <Plus size={15} /> {savingManager ? "Creating Account..." : "Create & Assign Manager"}
+                                        </button>
+                                    </footer>
+                                </div>
+                            </div>
+                        )}
+                        <p className="store-help-text">Manager accounts, role and department are read from User Management. Assignment and salary/incentive changes are recorded in history.</p>
                     </Section>
 
                     <Section active={activeSection === 4} title="4. Manager Incentive Policy" icon={Wallet}>
@@ -1467,7 +1634,9 @@ export default function DailyCashReport() {
                                 <h4><Users size={15} /> Manager Details &amp; Incentive</h4>
                                 <div className="store-detail-grid">
                                     {[
-                                        ["Employee ID", viewingStore.managerAssignment.employeeId],
+                                        ["User / Employee ID", viewingStore.managerAssignment.userId || viewingStore.managerAssignment.employeeId],
+                                        ["Role", viewingStore.managerAssignment.role || "—"],
+                                        ["Department", viewingStore.managerAssignment.department || "—"],
                                         ["Contact", viewingStore.managerAssignment.contactNumber],
                                         ["Email", viewingStore.managerAssignment.email],
                                         ["Designation", viewingStore.managerAssignment.designation],
@@ -1606,14 +1775,14 @@ export default function DailyCashReport() {
                                         cashierId: "",
                                     }));
                                 }}><option value="">Select store</option>{(storesByReportBranch[newReport.branch] || []).map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>
-                                <Field label="Store Manager"><input readOnly value={selectedReportStore?.managerAssignment?.name || selectedReportStore?.managerAssignment?.employee?.name || ""} placeholder="Auto-fetched from Store" /></Field>
+                                <Field label="Store Manager"><input readOnly value={selectedReportStore?.managerAssignment?.name || selectedReportStore?.managerAssignment?.user?.name || selectedReportStore?.managerAssignment?.employee?.name || ""} placeholder="Auto-fetched from Store" /></Field>
                                 <Field label="Assistant Manager"><input readOnly value={selectedReportStore?.employeeAssignmentDetails?.find((assignment) => assignment.employmentStatus === "ACTIVE" && /assistant\s*manager/i.test(assignment.designation || assignment.employee?.designation || ""))?.name || ""} placeholder="Optional; auto-fetched if assigned" /></Field>
                                 <Field label="Authorized cashier *"><input readOnly required value={resolveAssignedCashier(selectedReportStore, newReport.shift, reportOptions.employees).employeeName} placeholder="Assign a cashier to this Store first" /></Field>
                                 <Field label="Opening cash *"><input type="number" min="0" step="0.01" required value={newReport.openingCashBalance} onChange={(event) => setNewReport((current) => ({ ...current, openingCashBalance: event.target.value }))} /></Field>
                                 <Field label="Opening Store Photo"><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(event) => setNewReportPhotos((current) => ({ ...current, openingPhotoFile: event.target.files?.[0] || null }))} /></Field>
                                 <Field label="Closing Store Photo"><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(event) => setNewReportPhotos((current) => ({ ...current, closingPhotoFile: event.target.files?.[0] || null }))} /></Field>
                             </div>
-                            <p className="store-help-text">The previous approved closing cash is fetched automatically when available. Photos are uploaded after the draft is created.</p>
+                            <p className="store-help-text">The previous submitted closing cash is fetched automatically when available. Photos are uploaded after the draft is created.</p>
                             <button className="store-primary-button" type="submit" disabled={creatingReport || loadingReports}>{creatingReport ? "Creating..." : "Create Draft"}</button>
                         </form>
                     </details>}
@@ -1623,20 +1792,18 @@ export default function DailyCashReport() {
                         <Field label="Branch"><select value={reportFilters.branch} onChange={(event) => setReportFilters((current) => ({ ...current, branch: event.target.value, storeName: "" }))}><option value="">All branches</option>{reportBranches.map((branch) => <option key={branch.branchName}>{branch.branchName}</option>)}</select></Field>
                         <Field label="Store"><select value={reportFilters.storeName} onChange={(event) => setReportFilters((current) => ({ ...current, storeName: event.target.value }))}><option value="">All stores</option>{reportStoreFilters.map((name) => <option key={name}>{name}</option>)}</select></Field>
                         <Field label="Manager"><select value={reportFilters.managerName} onChange={(event) => setReportFilters((current) => ({ ...current, managerName: event.target.value }))}><option value="">All managers</option>{reportManagers.map((name) => <option key={name}>{name}</option>)}</select></Field>
-                        <Field label="Status"><select value={reportFilters.status} onChange={(event) => setReportFilters((current) => ({ ...current, status: event.target.value }))}><option value="">All statuses</option>{["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"].map((status) => <option key={status}>{status}</option>)}</select></Field>
                     </div>
                     {loadingReports ? <p>Loading daily reports...</p> : filteredReports.length === 0 ? (
                         <p className="store-help-text">No existing daily reports match these filters.</p>
                     ) : <div className="store-table-wrapper"><table className="store-table">
-                        <thead><tr><th>Report Date</th><th>Branch</th><th>Store</th><th>Manager</th><th>Net Sales</th><th>Closing Cash</th><th>Status</th><th>Action</th></tr></thead>
+                        <thead><tr><th>Report Date</th><th>Branch</th><th>Store</th><th>Manager</th><th>Net Sales</th><th>Closing Cash</th><th>Action</th></tr></thead>
                         <tbody>{filteredReports.map((report) => <tr key={report._id}>
                             <td>{String(report.reportDate).slice(0, 10)}</td><td>{report.branch}</td><td>{report.storeName}</td>
                             <td>{report.storeManagerName || "—"}</td><td>₹{Number(report.netSales || 0).toLocaleString("en-IN")}</td>
                             <td>₹{Number(report.actualClosingCash ?? report.closingBalance ?? 0).toLocaleString("en-IN")}</td>
-                            <td><span className={`store-status-badge ${String(report.status).toLowerCase()}`}>{report.status}</span></td>
                             <td><div className="store-row-actions">
                                 <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations?view=1`)}>View</button>
-                                {canEditReports && ["DRAFT", "REJECTED"].includes(report.status) && <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations`)}>Edit</button>}
+                                {canEditReports && <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations`)}>Edit</button>}
                                 <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations?view=1&download=1`)}>PDF</button>
                             </div></td>
                         </tr>)}</tbody>

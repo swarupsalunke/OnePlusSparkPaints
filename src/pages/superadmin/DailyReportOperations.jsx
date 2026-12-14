@@ -136,9 +136,7 @@ export default function DailyReportOperations() {
   }, []);
   const userRole = String(currentUser.role || "").toUpperCase();
   const canEditReports = ["SUPER_ADMIN", "DIRECTOR", "MANAGER"].includes(userRole);
-  const canApproveReports = ["SUPER_ADMIN", "DIRECTOR"].includes(userRole);
   const readOnly = searchParams.get("view") === "1" ||
-    ["SUBMITTED", "APPROVED"].includes(report?.status) ||
     !canEditReports;
   const sectionState = useMemo(() => new Map((report?.sectionProgress || []).map((item) => [item.key, item.status])), [report]);
   const completeCount = SECTION_LIST.filter(([key]) => sectionState.get(key) === "COMPLETE").length;
@@ -284,38 +282,9 @@ export default function DailyReportOperations() {
     try {
       const response = await axios.post(`${API}/${id}/submit`, {}, auth());
       setReport(response.data.report);
-      setSuccess("Report submitted for admin review.");
+      setSuccess("Report submitted successfully.");
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Unable to submit report");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const approveOpeningCash = async () => {
-    setSaving(true);
-    setError("");
-    try {
-      const response = await axios.post(`${API}/${id}/opening-balance/approve`, {}, auth());
-      setReport(response.data.report);
-      setSuccess("Opening cash approved. The report can now be submitted when all sections are complete.");
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || "Unable to approve opening cash");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const reviewReport = async (action) => {
-    const rejectionReason = action === "reject" ? window.prompt("Enter the rejection reason:") : "";
-    if (action === "reject" && !rejectionReason?.trim()) return;
-    setSaving(true);
-    try {
-      const response = await axios.post(`${API}/${id}/${action}`, action === "reject" ? { rejectionReason } : {}, auth());
-      setReport(response.data.report);
-      setSuccess(action === "approve" ? "Report approved and locked." : "Report rejected. The creator can edit and resubmit it.");
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || `Unable to ${action} report`);
     } finally {
       setSaving(false);
     }
@@ -332,7 +301,7 @@ export default function DailyReportOperations() {
       doc.setFontSize(18);
       doc.text("Daily Store Operations Report", 40, 45);
       doc.setFontSize(10);
-      doc.text(`${report.storeName} | ${new Date(report.reportDate).toLocaleDateString()} | ${report.shift} | ${report.status}`, 40, 65);
+      doc.text(`${report.storeName} | ${new Date(report.reportDate).toLocaleDateString()} | ${report.shift}`, 40, 65);
       autoTable(doc, {
         startY: 82,
         head: [["Report field", "Value"]],
@@ -399,7 +368,6 @@ export default function DailyReportOperations() {
         ["Assistant Manager", report.assistantManagerName || "Not assigned"],
         ["Authorized Cashier", report.cashierName],
         ["Opening Cash", money(report.openingCashBalance)],
-        ["Opening Cash Approval", report.openingBalanceStatus || "PENDING"],
       ].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value || "—"}</strong></div>)}
       <p className="daily-report-hint">Manager, assistant and cashier details are taken from the selected Store assignment.</p>
     </div>;
@@ -510,16 +478,13 @@ export default function DailyReportOperations() {
 
   return <main className="daily-report-page">
     <header className="daily-report-header">
-      <div><button className="daily-report-back" type="button" onClick={() => navigate(-1)}><ArrowLeft size={16} /> Daily Reports</button><h1>{readOnly ? "Daily Report Details" : "Daily Operations Entry"}</h1><p>{report.storeName} · {String(report.reportDate).slice(0, 10)} · {report.shift} · {report.status}</p></div>
+      <div><button className="daily-report-back" type="button" onClick={() => navigate(-1)}><ArrowLeft size={16} /> Daily Reports</button><h1>{readOnly ? "Daily Report Details" : "Daily Operations Entry"}</h1><p>{report.storeName} · {String(report.reportDate).slice(0, 10)} · {report.shift}</p></div>
       <div className="daily-report-header-actions">
         <button className="daily-report-secondary" type="button" onClick={downloadPdf}><Download size={16} /> Download PDF</button>
-        {canApproveReports && report.status === "SUBMITTED" && <>
-          <button className="daily-report-primary" type="button" disabled={saving} onClick={() => reviewReport("approve")}>Approve & Lock</button>
-          <button className="daily-report-secondary" type="button" disabled={saving} onClick={() => reviewReport("reject")}>Reject</button>
+        {!readOnly && <>
+          <button className="daily-report-primary" type="button" disabled={saving || completeCount < SECTION_LIST.length} onClick={submitReport}><Check size={16} /> Submit Report</button>
+          {completeCount < SECTION_LIST.length && <small>Complete all sections ({completeCount}/{SECTION_LIST.length})</small>}
         </>}
-        {canApproveReports &&
-          report.openingBalanceSource === "MANUAL" && report.openingBalanceStatus === "PENDING" &&
-          ["DRAFT", "SUBMITTED"].includes(report.status) && <button className="daily-report-primary" type="button" disabled={saving} onClick={approveOpeningCash}>Approve opening cash</button>}
       </div>
     </header>
     {error && <div className="daily-report-alert error" role="alert">{error}</div>}
@@ -545,10 +510,8 @@ export default function DailyReportOperations() {
           <span>{sectionState.get(activeKey) === "COMPLETE" ? "Completed" : "Pending"}</span>
           {saveable && editingKey === activeKey && <button className="daily-report-primary" type="button" onClick={() => saveSection()}><Save size={16} /> {saving ? "Saving..." : "Save section"}</button>}
         </footer>
-        {activeKey === "submission" && !readOnly && <div className="daily-report-final-submit">
-          <button className="daily-report-primary" type="button" disabled={saving || completeCount < 12} onClick={submitReport}><Check size={16} /> Submit Report</button>
-          {completeCount < 12 && <small>Complete all sections before submitting ({completeCount}/12).</small>}
-        </div>}
+        {activeKey === "submission" && !readOnly && completeCount < SECTION_LIST.length &&
+          <p className="daily-report-hint">Complete all sections before submitting ({completeCount}/{SECTION_LIST.length}).</p>}
       </section>
     </div>}
     {previewPhoto && <div className="daily-report-photo-modal" role="presentation" onClick={() => setPreviewPhoto("")}><button type="button" aria-label="Close preview" onClick={() => setPreviewPhoto("")}>×</button><img src={previewPhoto} alt="Store report photo preview" /></div>}
