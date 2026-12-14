@@ -209,6 +209,7 @@ const App = () => {
         <Route path="/users/edit/:id" element={<DashboardLayout><AddUser /></DashboardLayout>} />
         <Route path="/products" element={<DashboardLayout><ProductManagement /></DashboardLayout>} />
         <Route path="/prices" element={<DashboardLayout><PriceManagement /></DashboardLayout>} />
+        <Route path="/store-management" element={<DashboardLayout><DailyCashReport /></DashboardLayout>} />
         <Route path="/daily-cash-report" element={<DashboardLayout><DailyCashReport /></DashboardLayout>} />
         <Route path="/daily-cash-report/:id/operations" element={<DashboardLayout><DailyReportOperations /></DashboardLayout>} />
         <Route path="/order-management" element={<DashboardLayout><OrderManagement /></DashboardLayout>} />

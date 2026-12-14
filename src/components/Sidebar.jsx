@@ -80,6 +80,7 @@ const Sidebar = () => {
     "/product-sales": "Product Sales",
     "/prices": "Price Management",
     "/daily-cash-report": "Daily Multi Shop Operation Report",
+    "/store-management": "Centralized Daily Operations",
     "/order-management": "Order Management",
     "/leads": "Lead Management",
     "/qr-management": "QR Management",
@@ -227,7 +228,7 @@ const Sidebar = () => {
           </NavLink>
 
           <NavLink
-            to="/daily-cash-report"
+            to="/store-management"
             className="dashboard-nav-item"
           >
             <Store size={19} />

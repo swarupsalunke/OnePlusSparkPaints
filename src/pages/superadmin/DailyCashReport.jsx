@@ -6,6 +6,7 @@ import {
     Download,
     FileText,
     History,
+    LayoutDashboard,
     Pencil,
     Plus,
     Save,
@@ -18,7 +19,8 @@ import {
 } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
 import { getDownloadErrorMessage, saveBlob } from "../../utils/documentDownloads";
-import { useNavigate } from "react-router-dom";
+import CentralizedDailyOperationsDashboard from "./CentralizedDailyOperationsDashboard";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import "../../css/superadmin/storeManagement.css";
 
 const STORES_API = `${API_BASE_URL}/api/stores`;
@@ -309,6 +311,7 @@ function Section({ title, icon: Icon, children, className = "", active = true })
 
 export default function DailyCashReport() {
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
     const token = localStorage.getItem("token");
     const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
     const currentUser = useMemo(() => {
@@ -318,8 +321,15 @@ export default function DailyCashReport() {
             return {};
         }
     }, []);
-    const canEditReports = ["SUPER_ADMIN", "DIRECTOR", "MANAGER"].includes(String(currentUser.role || "").toUpperCase());
-    const [activeTab, setActiveTab] = useState("create");
+    const userRole = String(currentUser.role || "").toUpperCase();
+    const canEditReports = ["SUPER_ADMIN", "DIRECTOR", "MANAGER"].includes(userRole);
+    const canViewDashboard = ["SUPER_ADMIN", "DIRECTOR"].includes(userRole);
+    const requestedTab = searchParams.get("tab");
+    const [activeTab, setActiveTab] = useState(
+        canViewDashboard
+            ? ["dashboard", "create", "list", "reports"].includes(requestedTab) ? requestedTab : "dashboard"
+            : ["create", "list", "reports"].includes(requestedTab) ? requestedTab : "create"
+    );
     const [activeSection, setActiveSection] = useState(1);
     const [dailyReports, setDailyReports] = useState([]);
     const [loadingReports, setLoadingReports] = useState(false);
@@ -619,7 +629,7 @@ export default function DailyCashReport() {
         }
     };
 
-    const loadDailyReports = async () => {
+    const loadDailyReports = useCallback(async () => {
         setLoadingReports(true);
         setError("");
         try {
@@ -642,7 +652,11 @@ export default function DailyCashReport() {
         } finally {
             setLoadingReports(false);
         }
-    };
+    }, [headers]);
+
+    useEffect(() => {
+        if (activeTab === "reports") loadDailyReports();
+    }, [activeTab, loadDailyReports]);
 
     const createDailyReport = async (event) => {
         event.preventDefault();
@@ -868,12 +882,15 @@ export default function DailyCashReport() {
                     <h1>Daily Multi Shop Operation Report</h1>
                     <p className="store-page-subtitle">Create stores and manage store assignments.</p>
                 </div>
-                <button className="store-primary-button" type="button" onClick={beginCreate}>
+                {activeTab !== "dashboard" && <button className="store-primary-button" type="button" onClick={beginCreate}>
                     <Plus size={16} /> New Store
-                </button>
+                </button>}
             </header>
 
             <nav className="store-tabs" aria-label="Store management sections">
+                {canViewDashboard && <button className={activeTab === "dashboard" ? "active" : ""} type="button" onClick={() => setActiveTab("dashboard")}>
+                    <LayoutDashboard size={16} /> Dashboard
+                </button>}
                 <button className={activeTab === "create" ? "active" : ""} type="button" onClick={() => setActiveTab("create")}>
                     <Building2 size={16} /> {editingStoreId ? "Edit Store" : "Store Creation"}
                 </button>
@@ -882,7 +899,6 @@ export default function DailyCashReport() {
                 </button>
                 <button className={activeTab === "reports" ? "active" : ""} type="button" onClick={() => {
                     setActiveTab("reports");
-                    loadDailyReports();
                 }}>
                     <FileText size={16} /> Daily Reports
                 </button>
@@ -891,7 +907,9 @@ export default function DailyCashReport() {
             {error && <div className="store-alert error" role="alert">{error}</div>}
             {success && <div className="store-alert success" role="status">{success}</div>}
 
-            {activeTab === "create" ? (
+            {activeTab === "dashboard" ? (
+                <CentralizedDailyOperationsDashboard />
+            ) : activeTab === "create" ? (
                 <form className="store-form" onSubmit={submitStore}>
                     <div className="store-form-topline">
                         <div>

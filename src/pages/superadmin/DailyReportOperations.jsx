@@ -23,7 +23,7 @@ const SECTION_LIST = [
   ["submission", "Photos, Notes & Final Submission"],
 ];
 const ROW_FIELDS = {
-  sales: [["invoiceNo", "Invoice No."], ["customerName", "Customer"], ["amount", "Net amount", "number"], ["paymentMode", "Payment mode", "mode"]],
+  sales: [["invoiceNo", "Invoice No."], ["customerName", "Customer"], ["amount", "Net amount", "number"], ["paymentMode", "Sale mode", "salesMode"]],
   purchases: [["billNo", "Bill No."], ["vendorName", "Supplier"], ["amount", "Bill amount", "number"], ["paymentStatus", "Payment status", "purchaseStatus"], ["paidAmount", "Paid amount", "number"]],
   payments: [["classification", "Type", "classification"], ["customerName", "Customer"], ["receiptNo", "Receipt No."], ["invoiceNo", "Invoice No."], ["amount", "Amount", "number"], ["paymentMode", "Mode", "mode"]],
   expenses: [["referenceNo", "Reference No."], ["expenseHead", "Category"], ["payee", "Payee"], ["amount", "Amount", "number"], ["paymentMode", "Mode", "mode"], ["billAttachment", "Voucher URL"]],
@@ -64,6 +64,11 @@ function RowsEditor({ section, rows = [], onChange, disabled }) {
     if (type === "mode" || type === "refundMode") {
       return <select aria-label={label} disabled={disabled} value={row[field] || "CASH"} onChange={(event) => setRow(index, field, event.target.value)}>
         {["CASH", "UPI", "CARD", "NET_BANKING", "OTHER"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
+      </select>;
+    }
+    if (type === "salesMode") {
+      return <select aria-label={label} disabled={disabled} value={row[field] || "CASH"} onChange={(event) => setRow(index, field, event.target.value)}>
+        {["CASH", "UPI", "CARD", "NET_BANKING", "OTHER", "CREDIT"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
       </select>;
     }
     if (type === "purchaseStatus") {
@@ -149,8 +154,18 @@ export default function DailyReportOperations() {
         axios.get(`${API}/options`, auth()),
       ]);
       if (!reportResponse.data?.report || !sourcesResponse.data?.sources) throw new Error("Daily report data is incomplete");
-      setReport(reportResponse.data.report);
-      setSectionData(reportResponse.data.report.sectionData || {});
+      const loadedReport = reportResponse.data.report;
+      const actualStoreId = loadedReport.storeId?._id || loadedReport.storeId;
+      const expectedStoreId = searchParams.get("storeId");
+      const expectedStoreName = searchParams.get("locationName");
+      if (expectedStoreId && actualStoreId && String(actualStoreId) !== expectedStoreId) {
+        throw new Error("The selected Store does not match this Daily Report.");
+      }
+      if (expectedStoreName && loadedReport.storeName !== expectedStoreName) {
+        throw new Error("The selected location does not match this Daily Report.");
+      }
+      setReport(loadedReport);
+      setSectionData(loadedReport.sectionData || {});
       setEmployees(optionsResponse.data.employees || []);
       const rawSources = sourcesResponse.data.sources;
       setSources({
@@ -170,7 +185,7 @@ export default function DailyReportOperations() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, searchParams]);
 
   useEffect(() => { load(); }, [load]);
 
