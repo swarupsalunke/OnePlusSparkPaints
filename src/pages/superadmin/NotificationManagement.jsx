@@ -1631,14 +1631,6 @@ const NotificationManagement = () => {
                                     </th>
 
                                     <th>
-                                        Open Rate
-                                    </th>
-
-                                    <th>
-                                        Click Rate
-                                    </th>
-
-                                    <th>
                                         Actions
                                     </th>
 
@@ -1654,7 +1646,7 @@ const NotificationManagement = () => {
                                     <tr>
 
                                         <td
-                                            colSpan="10"
+                                            colSpan="8"
                                             className="notification-empty"
                                         >
                                             Loading notification data...
@@ -1667,7 +1659,7 @@ const NotificationManagement = () => {
                                     <tr>
 
                                         <td
-                                            colSpan="10"
+                                            colSpan="8"
                                             className="notification-empty"
                                         >
                                             No notification data available
@@ -1747,16 +1739,6 @@ const NotificationManagement = () => {
                                                         )}
                                                     </span>
 
-                                                </td>
-
-
-                                                <td>
-                                                    {item.openRate}
-                                                </td>
-
-
-                                                <td>
-                                                    {item.clickRate}
                                                 </td>
 
 

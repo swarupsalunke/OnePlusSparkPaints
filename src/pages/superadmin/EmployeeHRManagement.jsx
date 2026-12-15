@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     Plus,
     Search,
@@ -132,6 +132,11 @@ const EmployeeHRManagement = () => {
 
     const [employeeForm, setEmployeeForm] = useState(emptyEmployeeForm);
     const [formError, setFormError] = useState("");
+    const [employeeIdReservation, setEmployeeIdReservation] = useState(null);
+    const [employeeIdError, setEmployeeIdError] = useState("");
+    const [reservingEmployeeId, setReservingEmployeeId] = useState(false);
+    const [displayEmployeeId, setDisplayEmployeeId] = useState("");
+    const employeeIdRequest = useRef(0);
 
     const [search, setSearch] = useState("");
     const [departmentFilter, setDepartmentFilter] = useState("");
@@ -571,12 +576,36 @@ const EmployeeHRManagement = () => {
        ADD EMPLOYEE
     ========================================================= */
 
+    const reserveEmployeeId = async () => {
+        const request = ++employeeIdRequest.current;
+        setEmployeeIdReservation(null);
+        setEmployeeIdError("");
+        setReservingEmployeeId(true);
+        try {
+            const response = await fetch(`${EMPLOYEE_API}/reserve-id`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success || !data.employeeId || !data.reservationToken) {
+                throw new Error(data.message || "Failed to reserve employee ID");
+            }
+            if (request === employeeIdRequest.current) setEmployeeIdReservation(data);
+        } catch (error) {
+            if (request === employeeIdRequest.current) setEmployeeIdError(error.message || "Failed to reserve employee ID");
+        } finally {
+            if (request === employeeIdRequest.current) setReservingEmployeeId(false);
+        }
+    };
+
     const openAddEmployeeModal = () => {
         setModalMode("add");
         setEditingEmployeeId(null);
         setEmployeeForm(emptyEmployeeForm);
         setFormError("");
         setShowEmployeeModal(true);
+        setDisplayEmployeeId("");
+        reserveEmployeeId();
     };
 
     /* =========================================================
@@ -584,6 +613,11 @@ const EmployeeHRManagement = () => {
     ========================================================= */
 
     const openEditEmployeeModal = (employee) => {
+        employeeIdRequest.current += 1;
+        setEmployeeIdReservation(null);
+        setEmployeeIdError("");
+        setReservingEmployeeId(false);
+        setDisplayEmployeeId(employee.employeeId || "");
         setModalMode("edit");
         setEditingEmployeeId(employee._id);
         setEmployeeForm({
@@ -604,6 +638,7 @@ const EmployeeHRManagement = () => {
     const closeEmployeeModal = () => {
         if (savingEmployee) return;
 
+        employeeIdRequest.current += 1;
         setShowEmployeeModal(false);
         setEmployeeForm(emptyEmployeeForm);
         setFormError("");
@@ -642,6 +677,11 @@ const EmployeeHRManagement = () => {
         };
 
         const isEdit = modalMode === "edit" && editingEmployeeId;
+        if (!isEdit && !employeeIdReservation?.reservationToken) {
+            setEmployeeIdError("Reserve an employee ID before saving.");
+            return;
+        }
+        if (!isEdit) payload.reservationToken = employeeIdReservation.reservationToken;
 
         try {
             setSavingEmployee(true);
@@ -2399,6 +2439,22 @@ const EmployeeHRManagement = () => {
 
                             <div className="form-grid">
                                 <div className="form-group">
+                                    <label htmlFor="employee-id">Employee ID</label>
+                                    <input
+                                        id="employee-id"
+                                        type="text"
+                                        value={modalMode === "edit" ? displayEmployeeId : employeeIdReservation?.employeeId || ""}
+                                        placeholder={reservingEmployeeId ? "Generating ID..." : ""}
+                                        readOnly
+                                    />
+                                    {employeeIdError && (
+                                        <p role="alert">
+                                            {employeeIdError}{" "}
+                                            <button type="button" onClick={reserveEmployeeId}>Retry</button>
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="form-group">
                                     <label>
                                         Employee Name
                                         <span>*</span>
@@ -2527,7 +2583,7 @@ const EmployeeHRManagement = () => {
                                     Cancel
                                 </button>
 
-                                <button type="submit" className="save-employee-button" disabled={savingEmployee}>
+                                <button type="submit" className="save-employee-button" disabled={savingEmployee || (modalMode === "add" && !employeeIdReservation?.reservationToken)}>
                                     {savingEmployee ? (
                                         <>
                                             <span className="button-spinner" />

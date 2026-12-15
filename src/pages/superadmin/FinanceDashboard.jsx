@@ -138,6 +138,10 @@ const FinanceDashboard = () => {
   const [showIncomeModal, setShowIncomeModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [invoiceReservation, setInvoiceReservation] = useState(null);
+  const [invoiceReservationError, setInvoiceReservationError] = useState("");
+  const [reservingInvoice, setReservingInvoice] = useState(false);
+  const invoiceReservationRequest = useRef(0);
   const [showViewModal, setShowViewModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editForm, setEditForm] = useState({
@@ -570,12 +574,44 @@ const FinanceDashboard = () => {
     }
   };
 
+  const reserveInvoiceId = async () => {
+    const request = ++invoiceReservationRequest.current;
+    setInvoiceReservation(null);
+    setInvoiceReservationError("");
+    setReservingInvoice(true);
+    try {
+      const response = await axios.post(`${API_URL}/invoice/reserve-id`, {}, getAuthConfig());
+      if (!response.data?.invoiceId || !response.data?.reservationToken) {
+        throw new Error("Invalid invoice ID reservation response");
+      }
+      if (request === invoiceReservationRequest.current) setInvoiceReservation(response.data);
+    } catch (error) {
+      if (request === invoiceReservationRequest.current) {
+        setInvoiceReservationError(error.response?.data?.message || "Failed to reserve invoice ID");
+      }
+    } finally {
+      if (request === invoiceReservationRequest.current) setReservingInvoice(false);
+    }
+  };
+
+  const closeInvoiceModal = () => {
+    invoiceReservationRequest.current += 1;
+    setShowInvoiceModal(false);
+  };
+
   const handleInvoiceSubmit = async (e) => {
     e.preventDefault();
+    if (!invoiceReservation?.reservationToken) {
+      setInvoiceReservationError("Reserve an invoice ID before saving.");
+      return;
+    }
 
     try {
       setFormLoading(true);
-      const response = await axios.post(`${API_URL}/invoice`, invoiceForm, getAuthConfig());
+      const response = await axios.post(`${API_URL}/invoice`, {
+        ...invoiceForm,
+        reservationToken: invoiceReservation.reservationToken,
+      }, getAuthConfig());
       if (!response.data.success) {
         throw new Error(response.data.message || "Failed to create invoice");
       }
@@ -710,6 +746,7 @@ const FinanceDashboard = () => {
 
     if (action === "invoice") {
       setShowInvoiceModal(true);
+      reserveInvoiceId();
       return;
     }
 
@@ -1901,7 +1938,7 @@ const FinanceDashboard = () => {
       </div>
 
       {showInvoiceModal && (
-        <div className="finance-modal-overlay" onClick={() => setShowInvoiceModal(false)}>
+        <div className="finance-modal-overlay" onClick={closeInvoiceModal}>
           <div className="finance-modal" onClick={(event) => event.stopPropagation()}>
             <div className="finance-modal-header">
               <div>
@@ -1912,6 +1949,22 @@ const FinanceDashboard = () => {
 
             <form onSubmit={handleInvoiceSubmit} className="finance-form">
               <div className="form-grid">
+                <div className="form-group">
+                  <label htmlFor="invoice-id">Invoice ID</label>
+                  <input
+                    id="invoice-id"
+                    type="text"
+                    value={invoiceReservation?.invoiceId || ""}
+                    placeholder={reservingInvoice ? "Generating ID..." : ""}
+                    readOnly
+                  />
+                  {invoiceReservationError && (
+                    <p role="alert">
+                      {invoiceReservationError}{" "}
+                      <button type="button" onClick={reserveInvoiceId}>Retry</button>
+                    </p>
+                  )}
+                </div>
                 <div className="form-group">
                   <label>Date *</label>
                   <input
@@ -1970,7 +2023,7 @@ const FinanceDashboard = () => {
                 </div>
 
                 <div className="form-group">
-                  <label>Invoice No.</label>
+                  <label>External Invoice No.</label>
                   <input
                     type="text"
                     placeholder="Optional"
@@ -2009,11 +2062,11 @@ const FinanceDashboard = () => {
                 <button
                   type="button"
                   className="cancel-btn"
-                  onClick={() => setShowInvoiceModal(false)}
+                  onClick={closeInvoiceModal}
                 >
                   Cancel
                 </button>
-                <button type="submit" className="finance-primary-btn" disabled={formLoading}>
+                <button type="submit" className="finance-primary-btn" disabled={formLoading || !invoiceReservation?.reservationToken}>
                   {formLoading ? "Saving..." : "Create Invoice"}
                 </button>
               </div>
@@ -2409,10 +2462,7 @@ const FinanceDashboard = () => {
                   <input
                     type="text"
                     value={editForm.transactionId}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, transactionId: e.target.value })
-                    }
-                    required
+                    readOnly
                   />
                 </div>
 

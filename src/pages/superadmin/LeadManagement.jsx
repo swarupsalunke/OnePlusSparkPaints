@@ -53,6 +53,10 @@ const LeadManagement = () => {
     const [showViewModal, setShowViewModal] = useState(false);
     const [selectedLead, setSelectedLead] = useState(null);
     const [editingLead, setEditingLead] = useState(null);
+    const [leadIdReservation, setLeadIdReservation] = useState(null);
+    const [leadIdError, setLeadIdError] = useState("");
+    const [reservingLeadId, setReservingLeadId] = useState(false);
+    const leadIdRequest = useRef(0);
 
     const [formData, setFormData] = useState({
         leadName: "",
@@ -337,6 +341,31 @@ const LeadManagement = () => {
 
 
     // ADD / EDIT MODAL  //
+    const reserveLeadId = async () => {
+        const request = ++leadIdRequest.current;
+        setLeadIdReservation(null);
+        setLeadIdError("");
+        setReservingLeadId(true);
+        try {
+            const token = localStorage.getItem("token");
+            const response = await axios.post("https://oneplussparkpaintsserver.onrender.com/api/leads/reserve-id", {}, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!response.data?.leadNumber || !response.data?.reservationToken) {
+                throw new Error("Invalid lead ID reservation response");
+            }
+            if (request === leadIdRequest.current) {
+                setLeadIdReservation(response.data);
+            }
+        } catch (error) {
+            if (request === leadIdRequest.current) {
+                setLeadIdError(error.response?.data?.message || "Failed to reserve lead ID");
+            }
+        } finally {
+            if (request === leadIdRequest.current) setReservingLeadId(false);
+        }
+    };
+
     const openAddModal = () => {
         setEditingLead(null);
         setFormData({
@@ -349,9 +378,14 @@ const LeadManagement = () => {
             territory: "",
         });
         setShowAddModal(true);
+        reserveLeadId();
     };
 
     const openEditModal = (lead) => {
+        leadIdRequest.current += 1;
+        setLeadIdReservation(null);
+        setLeadIdError("");
+        setReservingLeadId(false);
         setEditingLead(lead);
         setFormData({
             leadName: lead.leadName || "",
@@ -373,6 +407,10 @@ const LeadManagement = () => {
     // CREATE / UPDATE LEAD //
     const handleSubmitLead = async (e) => {
         e.preventDefault();
+        if (!editingLead && !leadIdReservation?.reservationToken) {
+            setLeadIdError("Reserve a lead ID before saving.");
+            return;
+        }
 
         try {
             const token = localStorage.getItem("token");
@@ -385,7 +423,10 @@ const LeadManagement = () => {
                 );
                 alert("Lead updated successfully");
             } else {
-                await axios.post("https://oneplussparkpaintsserver.onrender.com/api/leads", formData, {
+                await axios.post("https://oneplussparkpaintsserver.onrender.com/api/leads", {
+                    ...formData,
+                    reservationToken: leadIdReservation.reservationToken,
+                }, {
                     headers: { Authorization: `Bearer ${token}` },
                 });
                 alert("Lead created successfully");
@@ -1092,6 +1133,22 @@ const LeadManagement = () => {
                         <form onSubmit={handleSubmitLead}>
                             <div className="lead-form-grid">
                                 <div className="lead-form-group">
+                                    <label htmlFor="lead-number">Lead ID</label>
+                                    <input
+                                        id="lead-number"
+                                        type="text"
+                                        value={editingLead?.leadNumber || leadIdReservation?.leadNumber || ""}
+                                        placeholder={reservingLeadId ? "Generating ID..." : ""}
+                                        readOnly
+                                    />
+                                    {leadIdError && (
+                                        <p role="alert">
+                                            {leadIdError}{" "}
+                                            <button type="button" onClick={reserveLeadId}>Retry</button>
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="lead-form-group">
                                     <label>Lead Name</label>
                                     <input
                                         type="text"
@@ -1176,12 +1233,15 @@ const LeadManagement = () => {
                                 <button
                                     type="button"
                                     className="lead-cancel-btn"
-                                    onClick={() => setShowAddModal(false)}
+                                    onClick={() => {
+                                        leadIdRequest.current += 1;
+                                        setShowAddModal(false);
+                                    }}
                                 >
                                     Cancel
                                 </button>
 
-                                <button type="submit" className="lead-save-btn">
+                                <button type="submit" className="lead-save-btn" disabled={!editingLead && !leadIdReservation?.reservationToken}>
                                     {editingLead ? "Update Lead" : "Create Lead"}
                                 </button>
                             </div>

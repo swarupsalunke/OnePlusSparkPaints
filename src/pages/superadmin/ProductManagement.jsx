@@ -104,6 +104,10 @@ const ProductManagement = () => {
 
     const [showAddModal, setShowAddModal] = useState(false);
     const [addLoading, setAddLoading] = useState(false);
+    const [productReservation, setProductReservation] = useState(null);
+    const [productReservationError, setProductReservationError] = useState("");
+    const [reservingProduct, setReservingProduct] = useState(false);
+    const productReservationRequest = useRef(0);
 
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("");
@@ -487,8 +491,42 @@ const ProductManagement = () => {
         }
     };
 
+    const reserveProductSku = async () => {
+        const request = ++productReservationRequest.current;
+        setProductReservation(null);
+        setProductReservationError("");
+        setReservingProduct(true);
+        try {
+            const token = localStorage.getItem("token");
+            const response = await axios.post(`${API_URL}/reserve-id`, {}, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!response.data?.sku || !response.data?.reservationToken) {
+                throw new Error("Invalid product SKU reservation response");
+            }
+            if (request === productReservationRequest.current) setProductReservation(response.data);
+        } catch (error) {
+            if (request === productReservationRequest.current) {
+                setProductReservationError(error.response?.data?.message || "Failed to reserve product SKU");
+            }
+        } finally {
+            if (request === productReservationRequest.current) setReservingProduct(false);
+        }
+    };
+
+    const closeAddProductModal = () => {
+        productReservationRequest.current += 1;
+        setShowAddModal(false);
+        setNewProductImage(null);
+        setNewProductImagePreview(null);
+    };
+
     const handleAddProduct = async (e) => {
         e.preventDefault();
+        if (!productReservation?.reservationToken) {
+            setProductReservationError("Reserve a product SKU before saving.");
+            return;
+        }
 
         try {
             setAddLoading(true);
@@ -502,6 +540,7 @@ const ProductManagement = () => {
                     formData.append(key, value);
                 }
             );
+            formData.append("reservationToken", productReservation.reservationToken);
 
             if (newProductImage) {
                 formData.append(
@@ -800,7 +839,10 @@ const ProductManagement = () => {
 
                     <button
                         type="button"
-                        onClick={() => setShowAddModal(true)}
+                        onClick={() => {
+                            setShowAddModal(true);
+                            reserveProductSku();
+                        }}
                     >
                         + Add Product
                     </button>
@@ -1528,12 +1570,7 @@ const ProductManagement = () => {
                                     <input
                                         type="text"
                                         value={editingProduct.sku || ""}
-                                        onChange={(e) =>
-                                            setEditingProduct({
-                                                ...editingProduct,
-                                                sku: e.target.value,
-                                            })
-                                        }
+                                        readOnly
                                     />
                                 </div>
 
@@ -1823,11 +1860,7 @@ const ProductManagement = () => {
                             <h2>Add Product</h2>
                             <button
                                 type="button"
-                                onClick={() => {
-                                    setShowAddModal(false);
-                                    setNewProductImage(null);
-                                    setNewProductImagePreview(null);
-                                }}
+                                onClick={closeAddProductModal}
                             >
                                 ×
                             </button>
@@ -1889,15 +1922,16 @@ const ProductManagement = () => {
                                     <label>SKU</label>
                                     <input
                                         type="text"
-                                        required
-                                        value={newProduct.sku}
-                                        onChange={(e) =>
-                                            setNewProduct({
-                                                ...newProduct,
-                                                sku: e.target.value,
-                                            })
-                                        }
+                                        value={productReservation?.sku || ""}
+                                        placeholder={reservingProduct ? "Generating SKU..." : ""}
+                                        readOnly
                                     />
+                                    {productReservationError && (
+                                        <p role="alert">
+                                            {productReservationError}{" "}
+                                            <button type="button" onClick={reserveProductSku}>Retry</button>
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -2124,11 +2158,7 @@ const ProductManagement = () => {
 
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setShowAddModal(false);
-                                        setNewProductImage(null);
-                                        setNewProductImagePreview(null);
-                                    }}
+                                    onClick={closeAddProductModal}
                                 >
                                     Cancel
                                 </button>
@@ -2136,7 +2166,7 @@ const ProductManagement = () => {
                                 <button
                                     type="submit"
                                     className="save-product-btn"
-                                    disabled={addLoading}
+                                    disabled={addLoading || !productReservation?.reservationToken}
                                 >
                                     {addLoading ? "Adding..." : "Add Product"}
                                 </button>

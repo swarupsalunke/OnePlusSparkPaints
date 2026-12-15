@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { Upload, Download, Filter, Search, Pencil, Eye, Trash2, X, ChevronRight, ChevronLeft, } from "lucide-react";
 import "../../css/superadmin/pricemanagement.css";
@@ -63,6 +63,10 @@ const PriceManagement = () => {
 
   const [editingPrice, setEditingPrice] =
     useState(null);
+  const [priceReservation, setPriceReservation] = useState(null);
+  const [priceReservationError, setPriceReservationError] = useState("");
+  const [reservingPrice, setReservingPrice] = useState(false);
+  const priceReservationRequest = useRef(0);
 
   const [viewingPrice, setViewingPrice] =
     useState(null);
@@ -600,6 +604,26 @@ const PriceManagement = () => {
     );
   };
 
+  const reservePriceCode = async () => {
+    const request = ++priceReservationRequest.current;
+    setPriceReservation(null);
+    setPriceReservationError("");
+    setReservingPrice(true);
+    try {
+      const response = await axios.post(`${API_BASE_URL}/prices/reserve-id`, {}, getAuthConfig());
+      if (!response.data?.listCode || !response.data?.reservationToken) {
+        throw new Error("Invalid price list reservation response");
+      }
+      if (request === priceReservationRequest.current) setPriceReservation(response.data);
+    } catch (error) {
+      if (request === priceReservationRequest.current) {
+        setPriceReservationError(error.response?.data?.message || "Failed to reserve price list code");
+      }
+    } finally {
+      if (request === priceReservationRequest.current) setReservingPrice(false);
+    }
+  };
+
   const handleCreatePrice = () => {
     fetchProductAttributes();
     axios.get(`${API_BASE_URL}/products`, getAuthConfig())
@@ -649,6 +673,7 @@ const PriceManagement = () => {
     setPriceListMenuOpen(false);
     setPriceListError("");
     setShowPriceModal(true);
+    reservePriceCode();
   };
 
   const handlePriceFormChange = (e) => {
@@ -691,6 +716,10 @@ const PriceManagement = () => {
   const handleSubmitPrice = async (e) => {
     e.preventDefault();
 
+    if (!editingPrice && !priceReservation?.reservationToken) {
+      setPriceReservationError("Reserve a price list code before saving.");
+      return;
+    }
     if (!priceForm.priceType && !priceForm.priceListType.length) {
       setPriceListError("Select at least one price list.");
       return;
@@ -699,6 +728,7 @@ const PriceManagement = () => {
     try {
       const payload = {
         ...priceForm,
+        ...(!editingPrice && { reservationToken: priceReservation.reservationToken }),
         action: priceSubmitAction,
         priceListType: priceForm.priceType ? [priceForm.priceType] : priceForm.priceListType,
         basePrice: Number(priceForm.packMrp || priceForm.basePrice || 0),
@@ -753,6 +783,10 @@ const PriceManagement = () => {
 
 
   const handleEditPrice = (price) => {
+    priceReservationRequest.current += 1;
+    setPriceReservation(null);
+    setPriceReservationError("");
+    setReservingPrice(false);
     setEditingPrice(price);
 
     setPriceForm({
@@ -877,6 +911,7 @@ const PriceManagement = () => {
   };
 
   const handleClosePriceModal = () => {
+    priceReservationRequest.current += 1;
     setShowPriceModal(false);
     setEditingPrice(null);
 
@@ -1416,6 +1451,7 @@ const PriceManagement = () => {
                                   "-"
                                 }
                               </strong>
+                              <span>Price List Code: {product.listCode || "-"}</span>
 
                             </div>
 
@@ -1738,6 +1774,11 @@ const PriceManagement = () => {
                 <div className="price-form-grid">
 
                   <div className="price-form-group">
+                    <label>Price List Code</label>
+                    <input type="text" value={viewingPrice.listCode || "-"} readOnly />
+                  </div>
+
+                  <div className="price-form-group">
                     <label>Product Name</label>
                     <input
                       type="text"
@@ -1925,7 +1966,18 @@ const PriceManagement = () => {
                   </div>
                   <div className="price-form-group">
                     <label>Price List Code</label>
-                    <input name="listCode" value={priceForm.listCode} onChange={handlePriceFormChange} placeholder="Auto-generated if blank" />
+                    <input
+                      name="listCode"
+                      value={editingPrice ? priceForm.listCode : priceReservation?.listCode || ""}
+                      placeholder={reservingPrice ? "Generating code..." : ""}
+                      readOnly
+                    />
+                    {!editingPrice && priceReservationError && (
+                      <p role="alert">
+                        {priceReservationError}{" "}
+                        <button type="button" onClick={reservePriceCode}>Retry</button>
+                      </p>
+                    )}
                   </div>
                   <div className="price-form-group">
                     <label>Company <span>*</span></label>
@@ -2427,6 +2479,7 @@ const PriceManagement = () => {
                   type="submit"
                   onClick={() => setPriceSubmitAction("DRAFT")}
                   className="price-modal-submit"
+                  disabled={!editingPrice && !priceReservation?.reservationToken}
                 >
                   Save Draft
                 </button>
@@ -2435,6 +2488,7 @@ const PriceManagement = () => {
                   type="submit"
                   onClick={() => setPriceSubmitAction("SUBMIT")}
                   className="price-modal-submit"
+                  disabled={!editingPrice && !priceReservation?.reservationToken}
                 >
                   Submit for Approval
                 </button>

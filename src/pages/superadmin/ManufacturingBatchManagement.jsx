@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import {
     Plus,
@@ -136,6 +136,10 @@ const ManufacturingBatchManagement = () => {
     };
 
     const [batchForm, setBatchForm] = useState(emptyBatchForm);
+    const [batchReservation, setBatchReservation] = useState(null);
+    const [batchReservationError, setBatchReservationError] = useState("");
+    const [reservingBatch, setReservingBatch] = useState(false);
+    const batchReservationRequest = useRef(0);
 
 
     // QC FORM
@@ -434,6 +438,26 @@ const ManufacturingBatchManagement = () => {
 
     // CREATE MODAL
 
+    const reserveBatchNumber = async () => {
+        const request = ++batchReservationRequest.current;
+        setBatchReservation(null);
+        setBatchReservationError("");
+        setReservingBatch(true);
+        try {
+            const response = await axios.post(`${API_BASE_URL}/batches/reserve-id`, {}, authConfig());
+            if (!response.data?.batchNumber || !response.data?.reservationToken) {
+                throw new Error("Invalid batch number reservation response");
+            }
+            if (request === batchReservationRequest.current) setBatchReservation(response.data);
+        } catch (error) {
+            if (request === batchReservationRequest.current) {
+                setBatchReservationError(error.response?.data?.message || "Failed to reserve batch number");
+            }
+        } finally {
+            if (request === batchReservationRequest.current) setReservingBatch(false);
+        }
+    };
+
     const openCreateModal = () => {
         setBatchForm({
             ...emptyBatchForm,
@@ -447,10 +471,12 @@ const ManufacturingBatchManagement = () => {
         });
 
         setShowCreateModal(true);
+        reserveBatchNumber();
     };
 
     const closeCreateModal = () => {
         if (savingBatch) return;
+        batchReservationRequest.current += 1;
         setShowCreateModal(false);
     };
 
@@ -510,12 +536,17 @@ const ManufacturingBatchManagement = () => {
 
     const handleCreateBatch = async (e) => {
         e.preventDefault();
+        if (!batchReservation?.reservationToken) {
+            setBatchReservationError("Reserve a batch number before saving.");
+            return;
+        }
 
         try {
             setSavingBatch(true);
 
             const payload = {
                 ...batchForm,
+                reservationToken: batchReservation.reservationToken,
                 batchQuantity: Number(
                     batchForm.batchQuantity
                 ),
@@ -1346,11 +1377,16 @@ const ManufacturingBatchManagement = () => {
                     <input
                         type="text"
                         name="batchNumber"
-                        value={batchForm.batchNumber}
-                        onChange={handleBatchChange}
-                        required
-                        disabled={showEditModal}
+                        value={showEditModal ? batchForm.batchNumber : batchReservation?.batchNumber || ""}
+                        placeholder={reservingBatch ? "Generating batch number..." : ""}
+                        readOnly
                     />
+                    {!showEditModal && batchReservationError && (
+                        <p role="alert">
+                            {batchReservationError}{" "}
+                            <button type="button" onClick={reserveBatchNumber}>Retry</button>
+                        </p>
+                    )}
                 </div>
 
                 <div className="manufacturing-form-group">
@@ -1870,7 +1906,7 @@ const ManufacturingBatchManagement = () => {
                 <button
                     type="submit"
                     className="manufacturing-primary-btn"
-                    disabled={savingBatch}
+                    disabled={savingBatch || (!showEditModal && !batchReservation?.reservationToken)}
                 >
                     <Save size={15} />
                     {savingBatch
