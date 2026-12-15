@@ -201,10 +201,6 @@ function SalesVisitPlanning() {
       if (!response.data.success || response.data[key] == null) {
         throw new Error(response.data.message || `Invalid ${label} response`);
       }
-      if (!assignForm.route || !assignForm.assignedTo.trim()) {
-        alert("Please select a route and enter the assigned user.");
-        return;
-      }
       setter(response.data[key]);
       setLoadErrors((prev) => {
         const next = { ...prev };
@@ -1060,6 +1056,11 @@ function SalesVisitPlanning() {
 
     if (!selectedVisit) {
       alert("Please select a visit first.");
+      return;
+    }
+
+    if (!assignForm.route || !assignForm.assignedTo.trim()) {
+      alert("Please select a route and enter the assigned user.");
       return;
     }
 
