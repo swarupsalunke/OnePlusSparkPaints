@@ -2026,7 +2026,7 @@ export default function DailyCashReport() {
                                 <Field label="Closing Store Photo"><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(event) => setNewReportPhotos((current) => ({ ...current, closingPhotoFile: event.target.files?.[0] || null }))} /></Field>
                             </div>
                             <p className="store-help-text">The previous submitted closing cash is fetched automatically when available. Photos are uploaded after the draft is created.</p>
-                            <button className="store-primary-button" type="submit" disabled={creatingReport || loadingReports}>{creatingReport ? "Creating..." : "Create Draft"}</button>
+                            <button className="store-primary-button" type="submit" disabled={creatingReport || loadingReports}>{creatingReport ? "Creating..." : "Next"}</button>
                         </form>
                     </details>}
                     <div className="store-grid two">
