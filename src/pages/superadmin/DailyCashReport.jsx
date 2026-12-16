@@ -1,4 +1,4 @@
-import { createElement, useCallback, useEffect, useMemo, useState } from "react";
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import {
     Building2,
@@ -61,7 +61,14 @@ const resolveAssignedCashier = (store, shift, employees) => {
 const emptyForm = () => ({
     storeName: "",
     ownerUsers: [],
+    ownerAssignments: [],
     storeType: "Retail Store",
+    ownershipType: "COMPANY_OWNED",
+    legalBusinessName: "",
+    gstin: "",
+    whatsappNumber: "",
+    storePhoto: null,
+    googleMapsLocation: { url: "", latitude: "", longitude: "" },
     address: "",
     city: "",
     district: "",
@@ -80,6 +87,12 @@ const emptyForm = () => ({
     managerAssignment: {
         user: "",
         employee: "",
+        assistantManagerUser: "",
+        alternateManagerUser: "",
+        reportingAuthority: "",
+        assignedStores: [],
+        joiningDate: "",
+        rolePermissions: [],
         effectiveDate: "",
         fixedMonthlySalary: "",
         monthlySalesTarget: "",
@@ -137,6 +150,37 @@ const emptyForm = () => ({
 });
 
 const getEmployeeId = (employee) => employee?._id || employee || "";
+const normalizeOwnerAssignments = (store) => {
+    const assignmentsByOwner = new Map(
+        (store.ownerAssignments || []).map((assignment) => [
+            getEmployeeId(assignment.owner),
+            assignment,
+        ])
+    );
+    return (store.ownerUsers || []).map((ownerValue) => {
+        const owner = getEmployeeId(ownerValue);
+        const assignment = assignmentsByOwner.get(owner) || {};
+        const agreement = assignment.agreement || {};
+        return {
+            ...assignment,
+            owner,
+            effectiveDate: assignment.effectiveDate
+                ? new Date(assignment.effectiveDate).toISOString().slice(0, 10)
+                : "",
+            agreement: {
+                agreementNumber: agreement.agreementNumber || "",
+                agreementType: agreement.agreementType || "",
+                startDate: agreement.startDate
+                    ? new Date(agreement.startDate).toISOString().slice(0, 10)
+                    : "",
+                endDate: agreement.endDate
+                    ? new Date(agreement.endDate).toISOString().slice(0, 10)
+                    : "",
+            },
+            permissions: assignment.permissions || [],
+        };
+    });
+};
 const emptyEmployeeAssignment = (employee) => ({
     employee: employee?._id || "",
     employeeId: employee?.employeeId || "",
@@ -154,6 +198,11 @@ const storeToForm = (store, employeeMaster = []) => ({
     ...emptyForm(),
     ...store,
     ownerUsers: (store.ownerUsers || []).map(getEmployeeId),
+    ownerAssignments: normalizeOwnerAssignments(store),
+    googleMapsLocation: {
+        ...emptyForm().googleMapsLocation,
+        ...(store.googleMapsLocation || {}),
+    },
     openingDate: store.openingDate ? new Date(store.openingDate).toISOString().slice(0, 10) : "",
     employeeAssignments: (store.employeeAssignmentDetails?.length
         ? store.employeeAssignmentDetails.map((assignment) => ({
@@ -162,6 +211,13 @@ const storeToForm = (store, employeeMaster = []) => ({
             joiningDate: assignment.joiningDate ? new Date(assignment.joiningDate).toISOString().slice(0, 10) : "",
             assignmentDate: assignment.assignmentDate ? new Date(assignment.assignmentDate).toISOString().slice(0, 10) : "",
         }))
+        : (store.employeeAssignments || []).some((assignment) => assignment && typeof assignment === "object" && assignment.employee)
+            ? store.employeeAssignments.map((assignment) => ({
+                ...assignment,
+                employee: getEmployeeId(assignment.employee),
+                joiningDate: assignment.joiningDate ? new Date(assignment.joiningDate).toISOString().slice(0, 10) : "",
+                assignmentDate: assignment.assignmentDate ? new Date(assignment.assignmentDate).toISOString().slice(0, 10) : "",
+            }))
         : (store.employeeAssignments || []).map((assignedEmployee) => {
             const employeeId = getEmployeeId(assignedEmployee);
             const employee = employeeMaster.find((item) => item._id === employeeId) ||
@@ -186,6 +242,12 @@ const storeToForm = (store, employeeMaster = []) => ({
         ...(store.managerAssignment || {}),
         user: getEmployeeId(store.managerAssignment?.user),
         employee: getEmployeeId(store.managerAssignment?.employee),
+        assistantManagerUser: getEmployeeId(store.managerAssignment?.assistantManagerUser),
+        alternateManagerUser: getEmployeeId(store.managerAssignment?.alternateManagerUser),
+        assignedStores: (store.managerAssignment?.assignedStores || []).map(getEmployeeId),
+        joiningDate: store.managerAssignment?.joiningDate
+            ? new Date(store.managerAssignment.joiningDate).toISOString().slice(0, 10)
+            : "",
         effectiveDate: store.managerAssignment?.effectiveDate
             ? new Date(store.managerAssignment.effectiveDate).toISOString().slice(0, 10)
             : "",
@@ -281,6 +343,9 @@ const isInvalidNonNegative = (value) =>
 const validateStoreForm = (form) => {
     if (!form.storeName.trim() || !form.storeType || !form.address.trim()) {
         return [1, "Complete the required Store Information fields before saving."];
+    }
+    if (form.gstin && !/^[0-9A-Z]{15}$/.test(form.gstin.trim().toUpperCase())) {
+        return [1, "Enter a valid 15-character GSTIN or leave the field blank if it does not apply."];
     }
     if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
         return [1, "Enter a valid store email address."];
@@ -385,6 +450,12 @@ export default function DailyCashReport() {
     const [approvingReportId, setApprovingReportId] = useState("");
     const [form, setForm] = useState(emptyForm);
     const [stores, setStores] = useState([]);
+    const [drafts, setDrafts] = useState([]);
+    const [draftId, setDraftId] = useState("");
+    const [draftSaveStatus, setDraftSaveStatus] = useState("");
+    const [draftEnabled, setDraftEnabled] = useState(false);
+    const draftIdRef = useRef("");
+    const draftSaveQueue = useRef(Promise.resolve());
     const [employees, setEmployees] = useState([]);
     const [managers, setManagers] = useState([]);
     const [owners, setOwners] = useState([]);
@@ -422,16 +493,20 @@ export default function DailyCashReport() {
         setLoading(true);
         setError("");
         try {
-            const [storeResponse, optionsResponse] = await Promise.all([
+            const [storeResponse, optionsResponse, draftsResponse] = await Promise.all([
                 axios.get(STORES_API, { headers }),
                 canManageStores
                     ? axios.get(`${STORES_API}/options`, { headers })
                     : Promise.resolve({ data: { success: true, employees: [], managers: [], owners: [] } }),
+                canManageStores
+                    ? axios.get(`${STORES_API}/drafts`, { headers })
+                    : Promise.resolve({ data: { success: true, drafts: [] } }),
             ]);
-            if (!storeResponse.data?.success || !optionsResponse.data?.success) {
-                throw new Error(storeResponse.data?.message || optionsResponse.data?.message || "Unable to load store data");
+            if (!storeResponse.data?.success || !optionsResponse.data?.success || !draftsResponse.data?.success) {
+                throw new Error(storeResponse.data?.message || optionsResponse.data?.message || draftsResponse.data?.message || "Unable to load store data");
             }
             setStores(storeResponse.data.stores || []);
+            setDrafts(draftsResponse.data.drafts || []);
             setEmployees(optionsResponse.data.employees || []);
             setManagers(optionsResponse.data.managers || []);
             setOwners(optionsResponse.data.owners || []);
@@ -446,6 +521,17 @@ export default function DailyCashReport() {
     useEffect(() => {
         loadData();
     }, [loadData]);
+
+    useEffect(() => {
+        if (
+            activeTab === "create" &&
+            !editingStoreId &&
+            !draftEnabled &&
+            JSON.stringify(form) !== JSON.stringify(emptyForm())
+        ) {
+            setDraftEnabled(true);
+        }
+    }, [activeTab, draftEnabled, editingStoreId, form]);
 
     useEffect(() => {
         if (!newReport.branch || !newReport.storeName || !newReport.reportDate || !newReport.reportTime) return undefined;
@@ -486,6 +572,57 @@ export default function DailyCashReport() {
         }));
     };
 
+    const saveStoreDraft = useCallback((data = form, step = activeSection) => {
+        setDraftSaveStatus("Saving draft...");
+        const request = draftSaveQueue.current.catch(() => {}).then(async () => {
+            const payload = { draftStep: step, draftData: data };
+            if (draftIdRef.current) payload.draftId = draftIdRef.current;
+            const response = await axios.post(`${STORES_API}/drafts`, payload, { headers });
+            if (!response.data?.success || !response.data?.draft?._id) {
+                throw new Error(response.data?.message || "Unable to save store draft");
+            }
+            const savedDraft = response.data.draft;
+            draftIdRef.current = savedDraft._id;
+            setDraftId(savedDraft._id);
+            setDrafts((current) => [
+                savedDraft,
+                ...current.filter((draft) => draft._id !== savedDraft._id),
+            ]);
+            setDraftSaveStatus(`Draft saved at Step ${savedDraft.draftStep}`);
+            return savedDraft;
+        });
+        draftSaveQueue.current = request;
+        return request.catch((requestError) => {
+            setDraftSaveStatus("Draft save failed");
+            throw requestError;
+        });
+    }, [activeSection, form, headers]);
+
+    const navigateStoreStep = async (targetStep) => {
+        setError("");
+        if (!editingStoreId && draftEnabled) {
+            try {
+                await saveStoreDraft(form, activeSection);
+            } catch (requestError) {
+                console.error("Save store step error:", requestError);
+                setError(requestError.response?.data?.message || requestError.message || "Unable to save this store step");
+                return;
+            }
+        }
+        setActiveSection(targetStep);
+    };
+
+    useEffect(() => {
+        if (!canCreateStore || activeTab !== "create" || editingStoreId || !draftEnabled) return undefined;
+        const timer = window.setTimeout(() => {
+            saveStoreDraft().catch((requestError) => {
+                console.error("Auto-save store draft error:", requestError);
+                setError(requestError.response?.data?.message || requestError.message || "Unable to auto-save store draft");
+            });
+        }, 800);
+        return () => window.clearTimeout(timer);
+    }, [activeTab, activeSection, canCreateStore, draftEnabled, editingStoreId, form, saveStoreDraft]);
+
     const updateIncentive = (field, value) => {
         setForm((current) => ({
             ...current,
@@ -496,6 +633,43 @@ export default function DailyCashReport() {
                     [field]: value,
                 },
             },
+        }));
+    };
+
+    const updateOwnerSelection = (ownerIds) => {
+        setForm((current) => ({
+            ...current,
+            ownerUsers: ownerIds,
+            ownerAssignments: ownerIds.map((owner) =>
+                current.ownerAssignments.find((assignment) => assignment.owner === owner) || {
+                    owner,
+                    businessEntityName: "",
+                    loginAccess: true,
+                    agreement: { agreementNumber: "", agreementType: "", startDate: "", endDate: "" },
+                    permissions: [],
+                    effectiveDate: "",
+                }
+            ),
+        }));
+    };
+
+    const updateOwnerAssignment = (ownerId, field, value) => {
+        setForm((current) => ({
+            ...current,
+            ownerAssignments: current.ownerAssignments.map((assignment) =>
+                assignment.owner === ownerId ? { ...assignment, [field]: value } : assignment
+            ),
+        }));
+    };
+
+    const updateOwnerAgreement = (ownerId, field, value) => {
+        setForm((current) => ({
+            ...current,
+            ownerAssignments: current.ownerAssignments.map((assignment) =>
+                assignment.owner === ownerId
+                    ? { ...assignment, agreement: { ...assignment.agreement, [field]: value } }
+                    : assignment
+            ),
         }));
     };
 
@@ -816,6 +990,10 @@ export default function DailyCashReport() {
     }, [form.employeeAssignments, form.managerAssignment.user, form.managerAssignment.employee, form.managerAssignment.fixedMonthlySalary]);
 
     const beginCreate = () => {
+        draftIdRef.current = "";
+        setDraftId("");
+        setDraftSaveStatus("");
+        setDraftEnabled(true);
         setEditingStoreId("");
         setForm(emptyForm());
         setActiveSection(1);
@@ -826,6 +1004,9 @@ export default function DailyCashReport() {
     };
 
     const beginEdit = (store) => {
+        draftIdRef.current = "";
+        setDraftId("");
+        setDraftEnabled(false);
         setEditingStoreId(store._id);
         setForm(storeToForm(store, employees));
         setActiveSection(1);
@@ -836,9 +1017,36 @@ export default function DailyCashReport() {
         window.scrollTo({ top: 0, behavior: "smooth" });
     };
 
+    const resumeStoreDraft = (draft) => {
+        draftIdRef.current = draft._id;
+        setDraftId(draft._id);
+        setDraftSaveStatus(`Draft saved at Step ${draft.draftStep}`);
+        setDraftEnabled(true);
+        setEditingStoreId("");
+        setForm(storeToForm({
+            ...(draft.draftData || {}),
+            storeId: draft.storeId,
+            storeCode: draft.storeCode,
+        }, employees));
+        setActiveSection(draft.draftStep || 1);
+        setError("");
+        setSuccess("");
+        setActiveTab("create");
+        setViewingStore(null);
+    };
+
     const submitStore = async (event) => {
         event.preventDefault();
         if (activeSection !== storeSectionTabs.length) return;
+        if (!editingStoreId && canCreateStore) {
+            try {
+                await saveStoreDraft(form, storeSectionTabs.length);
+            } catch (requestError) {
+                console.error("Save final store draft error:", requestError);
+                setError(requestError.response?.data?.message || requestError.message || "Unable to save store draft");
+                return;
+            }
+        }
         const validationError = validateStoreForm(form);
         if (validationError) {
             setActiveSection(validationError[0]);
@@ -850,9 +1058,10 @@ export default function DailyCashReport() {
         setSuccess("");
         const payload = {
             ...form,
-            managerAssignment: form.managerAssignment.user || form.managerAssignment.employee ? form.managerAssignment : null,
+            managerAssignment: form.managerAssignment,
             employeeAssignmentDetails: form.employeeAssignments,
         };
+        if (draftIdRef.current) payload.draftId = draftIdRef.current;
         delete payload.openingPhoto;
         delete payload.closingPhoto;
         try {
@@ -861,6 +1070,13 @@ export default function DailyCashReport() {
                 : await axios.post(STORES_API, payload, { headers });
             if (!response.data?.success) throw new Error(response.data?.message || "Unable to save store");
             setSuccess(response.data.message || (editingStoreId ? "Store updated successfully" : "Store created successfully"));
+            const completedDraftId = draftIdRef.current;
+            if (completedDraftId) {
+                setDrafts((current) => current.filter((draft) => draft._id !== completedDraftId));
+            }
+            draftIdRef.current = "";
+            setDraftId("");
+            setDraftEnabled(false);
             setEditingStoreId("");
             setForm(emptyForm());
             setActiveSection(1);
@@ -892,6 +1108,33 @@ export default function DailyCashReport() {
         } catch (requestError) {
             console.error("Upload store document error:", requestError);
             setError(requestError.response?.data?.message || requestError.message || "Unable to upload document");
+        } finally {
+            setUploading(false);
+        }
+    };
+
+    const uploadStorePhoto = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        const data = new FormData();
+        data.append("file", file);
+        setUploading(true);
+        setError("");
+        try {
+            const response = await axios.post(`${STORES_API}/documents/upload`, data, {
+                headers: { ...headers, "Content-Type": "multipart/form-data" },
+            });
+            if (!response.data?.success || !response.data?.document?.url) {
+                throw new Error(response.data?.message || "Unable to upload store photo");
+            }
+            updateForm("storePhoto", {
+                ...response.data.document,
+                uploadedAt: new Date().toISOString(),
+            });
+        } catch (requestError) {
+            console.error("Upload store photo error:", requestError);
+            setError(requestError.response?.data?.message || requestError.message || "Unable to upload store photo");
         } finally {
             setUploading(false);
         }
@@ -1222,11 +1465,35 @@ export default function DailyCashReport() {
                     <div className="store-form-topline">
                         <div>
                             <h2>{editingStoreId ? "Edit Store" : "Create New Store"}</h2>
-                            <p>Store ID and Store Code are generated automatically after saving.</p>
-                            <p>Store details are saved on the final step. Employee and User records and uploaded files are created separately when added.</p>
+                            <p>Store ID and Store Code are generated automatically when your draft is first saved.</p>
+                            <p>Draft changes are auto-saved as you work and can be resumed before completing all 11 steps.</p>
+                            {canCreateStore && !editingStoreId && drafts.length > 0 && (
+                                <label className="store-resume-draft">
+                                    <span>Resume a saved draft</span>
+                                    <select value={draftId} onChange={(event) => {
+                                        const selectedDraft = drafts.find((draft) => draft._id === event.target.value);
+                                        if (selectedDraft) resumeStoreDraft(selectedDraft);
+                                    }}>
+                                        <option value="">Start a new store draft</option>
+                                        {drafts.map((draft) => (
+                                            <option key={draft._id} value={draft._id}>
+                                                {draft.draftData?.storeName || "Untitled Store"} · {draft.storeId} · Step {draft.draftStep}/11
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            )}
                         </div>
-                        {editingStoreId && <span className="store-code-badge">{stores.find((store) => store._id === editingStoreId)?.storeCode || ""}</span>}
+                        {(editingStoreId || draftId) && (
+                            <span className="store-code-badge">
+                                {stores.find((store) => store._id === editingStoreId)?.storeCode ||
+                                    drafts.find((draft) => draft._id === draftId)?.storeCode ||
+                                    drafts.find((draft) => draft._id === draftId)?.storeId ||
+                                    ""}
+                            </span>
+                        )}
                     </div>
+                    {!editingStoreId && draftSaveStatus && <p className="store-draft-status" role="status">{draftSaveStatus}</p>}
 
                     <nav className="store-section-tabs" role="tablist" aria-label="Store setup steps">
                         {storeSectionTabs.map((tab) => (
@@ -1238,10 +1505,7 @@ export default function DailyCashReport() {
                                 role="tab"
                                 aria-selected={activeSection === tab.id}
                                 aria-controls="store-step-panel"
-                                onClick={() => {
-                                    setActiveSection(tab.id);
-                                    setError("");
-                                }}
+                                onClick={() => navigateStoreStep(tab.id)}
                             >
                                 <span>{String(tab.id).padStart(2, "0")}</span>{tab.label}
                             </button>
@@ -1256,25 +1520,50 @@ export default function DailyCashReport() {
                     >
                     <Section active={activeSection === 1} title="1. Store Basic Information" icon={Building2}>
                         <div className="store-grid two">
-                            <Field label="Store ID"><input value={stores.find((store) => store._id === editingStoreId)?.storeId || (editingStoreId ? "Loading..." : "Auto generated")} readOnly /></Field>
+                            <Field label="Store ID"><input value={stores.find((store) => store._id === editingStoreId)?.storeId || drafts.find((draft) => draft._id === draftId)?.storeId || (editingStoreId ? "Loading..." : "Auto generated")} readOnly /></Field>
+                            <Field label="Store Code"><input value={stores.find((store) => store._id === editingStoreId)?.storeCode || drafts.find((draft) => draft._id === draftId)?.storeCode || (editingStoreId ? "Loading..." : "Auto generated")} readOnly /></Field>
                             <Field label="Store Type *">
                                 <select required value={form.storeType} onChange={(event) => updateForm("storeType", event.target.value)}>
                                     {["Retail Store", "Warehouse", "Showroom", "Other"].map((type) => <option key={type}>{type}</option>)}
                                 </select>
                             </Field>
+                            <Field label="Store Ownership Type *">
+                                <select required value={form.ownershipType} onChange={(event) => updateForm("ownershipType", event.target.value)}>
+                                    <option value="COMPANY_OWNED">Company Owned</option>
+                                    <option value="FRANCHISE_OWNED">Franchise Owned</option>
+                                    <option value="DEALER_OUTLET">Dealer Outlet</option>
+                                    <option value="DISTRIBUTOR_OUTLET">Distributor Outlet</option>
+                                </select>
+                            </Field>
                             <Field label="Store Name *" className="span-two"><input required value={form.storeName} onChange={(event) => updateForm("storeName", event.target.value)} placeholder="Enter store name" /></Field>
+                            <Field label="Legal Business Name"><input value={form.legalBusinessName} onChange={(event) => updateForm("legalBusinessName", event.target.value)} /></Field>
+                            <Field label="GSTIN"><input maxLength="15" value={form.gstin} onChange={(event) => updateForm("gstin", event.target.value.toUpperCase())} placeholder="15-character GSTIN, if applicable" /></Field>
                             <Field label="Complete Store Address *" className="span-two"><textarea required rows="3" value={form.address} onChange={(event) => updateForm("address", event.target.value)} placeholder="Enter complete address" /></Field>
                             <Field label="City"><input value={form.city} onChange={(event) => updateForm("city", event.target.value)} /></Field>
                             <Field label="District"><input value={form.district} onChange={(event) => updateForm("district", event.target.value)} /></Field>
                             <Field label="State"><input value={form.state} onChange={(event) => updateForm("state", event.target.value)} /></Field>
                             <Field label="PIN Code"><input inputMode="numeric" maxLength="10" value={form.pinCode} onChange={(event) => updateForm("pinCode", event.target.value)} /></Field>
                             <Field label="Store Contact Number"><input type="tel" value={form.contactNumber} onChange={(event) => updateForm("contactNumber", event.target.value)} /></Field>
+                            <Field label="WhatsApp Number"><input type="tel" value={form.whatsappNumber} onChange={(event) => updateForm("whatsappNumber", event.target.value)} /></Field>
                             <Field label="Store Email ID"><input type="email" value={form.email} onChange={(event) => updateForm("email", event.target.value)} /></Field>
                             <Field label="Store Establishment Date"><input type="date" value={form.openingDate} onChange={(event) => updateForm("openingDate", event.target.value)} /></Field>
                             <Field label="Store Status">
                                 <select value={form.status} onChange={(event) => updateForm("status", event.target.value)}>
                                     <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
                                 </select>
+                            </Field>
+                            <Field label="Google Maps Location URL" className="span-two"><input type="url" value={form.googleMapsLocation.url} onChange={(event) => updateNested("googleMapsLocation", "url", event.target.value)} placeholder="https://maps.google.com/..." /></Field>
+                            <Field label="Google Maps Latitude"><input type="number" min="-90" max="90" step="any" value={form.googleMapsLocation.latitude} onChange={(event) => updateNested("googleMapsLocation", "latitude", event.target.value)} /></Field>
+                            <Field label="Google Maps Longitude"><input type="number" min="-180" max="180" step="any" value={form.googleMapsLocation.longitude} onChange={(event) => updateNested("googleMapsLocation", "longitude", event.target.value)} /></Field>
+                            <Field label="Store Photo" className="span-two">
+                                <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={uploadStorePhoto} />
+                                {form.storePhoto?.url && (
+                                    <div className="store-working-photo-preview">
+                                        <img src={form.storePhoto.url} alt="Store preview" />
+                                        <span>{form.storePhoto.name || "Store photo"}</span>
+                                        <button type="button" onClick={() => updateForm("storePhoto", null)}>Remove</button>
+                                    </div>
+                                )}
                             </Field>
                         </div>
                     </Section>
@@ -1294,22 +1583,79 @@ export default function DailyCashReport() {
 
                     <Section active={activeSection === 3} title="3. Store Manager Assignment" icon={Users}>
                         <div className="store-grid">
+                            <h3 className="store-subsection-heading">Store Owner Information</h3>
                             <Field label="Store Owner(s)">
                                 <select
                                     multiple
                                     size={Math.max(3, Math.min(owners.length || 3, 6))}
                                     value={form.ownerUsers}
-                                    onChange={(event) => updateForm(
-                                        "ownerUsers",
+                                    onChange={(event) => updateOwnerSelection(
                                         Array.from(event.target.selectedOptions, (option) => option.value)
                                     )}
                                 >
                                     {owners.map((owner) => (
-                                        <option key={owner._id} value={owner._id}>{owner.name} · {owner.userId}</option>
+                                        <option key={owner._id} value={owner._id}>{owner.name} · {owner.userId} · {owner.mobile}</option>
                                     ))}
                                 </select>
                             </Field>
-                            <p className="store-help-text">A store can have multiple owners. Only selected owners can access this store.</p>
+                            <p className="store-help-text">A store can have multiple owners. Owner account identity is read from User Management; access and agreement details below apply to this store.</p>
+                            {form.ownerAssignments.map((assignment) => {
+                                const owner = owners.find((item) => item._id === assignment.owner);
+                                const assignedStoreNames = stores
+                                    .filter((store) => (store.ownerUsers || []).some((linkedOwner) => getEmployeeId(linkedOwner) === assignment.owner))
+                                    .map((store) => store.storeName);
+                                const ownerPermissionChoices = [
+                                    ["store:read", "View assigned store"],
+                                    ["store:update", "Update assigned store"],
+                                    ["daily-report:create", "Create daily reports"],
+                                    ["daily-report:approve", "Approve daily reports"],
+                                    ["store:financial:view", "View financial information"],
+                                ];
+                                return (
+                                    <div className="store-owner-card" key={assignment.owner}>
+                                        <h4>{owner?.name || assignment.name || "Store Owner"} · {owner?.userId || assignment.ownerId || ""}</h4>
+                                        <div className="store-grid two">
+                                            <Field label="Owner ID"><input readOnly value={owner?.userId || assignment.ownerId || ""} /></Field>
+                                            <Field label="Owner Name"><input readOnly value={owner?.name || assignment.name || ""} /></Field>
+                                            <Field label="Mobile Number"><input readOnly value={owner?.mobile || assignment.mobile || ""} /></Field>
+                                            <Field label="Email ID"><input readOnly value={owner?.email || assignment.email || ""} /></Field>
+                                            <Field label="Business Entity Name"><input value={assignment.businessEntityName || ""} onChange={(event) => updateOwnerAssignment(assignment.owner, "businessEntityName", event.target.value)} /></Field>
+                                            <Field label="Effective Date"><input type="date" value={assignment.effectiveDate || ""} onChange={(event) => updateOwnerAssignment(assignment.owner, "effectiveDate", event.target.value)} /></Field>
+                                            <Field label="Agreement Number"><input value={assignment.agreement?.agreementNumber || ""} onChange={(event) => updateOwnerAgreement(assignment.owner, "agreementNumber", event.target.value)} /></Field>
+                                            <Field label="Agreement Type"><input value={assignment.agreement?.agreementType || ""} onChange={(event) => updateOwnerAgreement(assignment.owner, "agreementType", event.target.value)} /></Field>
+                                            <Field label="Agreement Start Date"><input type="date" value={assignment.agreement?.startDate || ""} onChange={(event) => updateOwnerAgreement(assignment.owner, "startDate", event.target.value)} /></Field>
+                                            <Field label="Agreement End Date"><input type="date" value={assignment.agreement?.endDate || ""} onChange={(event) => updateOwnerAgreement(assignment.owner, "endDate", event.target.value)} /></Field>
+                                            <Field label="Assigned Stores">
+                                                <input readOnly value={assignedStoreNames.join(", ") || "This store"} />
+                                            </Field>
+                                        </div>
+                                        <label className="store-inline-checkbox">
+                                            <input type="checkbox" checked={assignment.loginAccess !== false} onChange={(event) => updateOwnerAssignment(assignment.owner, "loginAccess", event.target.checked)} />
+                                            Allow this owner to access this store
+                                        </label>
+                                        <div className="store-owner-permissions">
+                                            <strong>Owner-specific Permissions</strong>
+                                            {ownerPermissionChoices.map(([value, label]) => (
+                                                <label key={value}>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={(assignment.permissions || []).includes(value)}
+                                                        onChange={(event) => updateOwnerAssignment(
+                                                            assignment.owner,
+                                                            "permissions",
+                                                            event.target.checked
+                                                                ? [...(assignment.permissions || []), value]
+                                                                : (assignment.permissions || []).filter((permission) => permission !== value)
+                                                        )}
+                                                    />
+                                                    {label}
+                                                </label>
+                                            ))}
+                                            <small>When any permissions are selected, they further restrict this owner’s account-level permissions for this store.</small>
+                                        </div>
+                                    </div>
+                                );
+                            })}
                         </div>
                         <div className="store-employee-add">
                             <p>Select an active manager account from User Management, or create one here.</p>
@@ -1379,6 +1725,49 @@ export default function DailyCashReport() {
                                     <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
                                 </select>
                             </Field>
+                            <Field label="Assistant Store Manager">
+                                <select value={form.managerAssignment.assistantManagerUser} onChange={(event) => updateNested("managerAssignment", "assistantManagerUser", event.target.value)}>
+                                    <option value="">Not assigned</option>
+                                    {managers.map((manager) => <option key={manager._id} value={manager._id}>{manager.name} · {manager.role}</option>)}
+                                </select>
+                            </Field>
+                            <Field label="Alternate Store Manager">
+                                <select value={form.managerAssignment.alternateManagerUser} onChange={(event) => updateNested("managerAssignment", "alternateManagerUser", event.target.value)}>
+                                    <option value="">Not assigned</option>
+                                    {managers.map((manager) => <option key={manager._id} value={manager._id}>{manager.name} · {manager.role}</option>)}
+                                </select>
+                            </Field>
+                            <Field label="Reporting Authority"><input value={form.managerAssignment.reportingAuthority} onChange={(event) => updateNested("managerAssignment", "reportingAuthority", event.target.value)} placeholder="Name, role or department" /></Field>
+                            <Field label="Manager Joining Date"><input type="date" value={form.managerAssignment.joiningDate} onChange={(event) => updateNested("managerAssignment", "joiningDate", event.target.value)} /></Field>
+                            <Field label="Assigned Stores">
+                                <select multiple size={Math.max(3, Math.min(stores.length || 3, 5))} value={form.managerAssignment.assignedStores} onChange={(event) => updateNested("managerAssignment", "assignedStores", Array.from(event.target.selectedOptions, (option) => option.value))}>
+                                    {stores.map((store) => <option key={store._id} value={store._id}>{store.storeName} · {store.storeCode}</option>)}
+                                </select>
+                            </Field>
+                            <div className="store-owner-permissions">
+                                <strong>Role-specific Access</strong>
+                                {[
+                                    ["store:read", "View assigned stores"],
+                                    ["store:update", "Update store information"],
+                                    ["daily-report:create", "Create daily reports"],
+                                    ["store:financial:view", "View financial information"],
+                                ].map(([value, label]) => (
+                                    <label key={value}>
+                                        <input
+                                            type="checkbox"
+                                            checked={form.managerAssignment.rolePermissions.includes(value)}
+                                            onChange={(event) => updateNested(
+                                                "managerAssignment",
+                                                "rolePermissions",
+                                                event.target.checked
+                                                    ? [...form.managerAssignment.rolePermissions, value]
+                                                    : form.managerAssignment.rolePermissions.filter((permission) => permission !== value)
+                                            )}
+                                        />
+                                        {label}
+                                    </label>
+                                ))}
+                            </div>
                         </div>
                         {managerFormOpen && (
                             <div className="store-employee-modal-backdrop" role="presentation">
@@ -1782,7 +2171,7 @@ export default function DailyCashReport() {
                                 </table>
                             </div>
                         ) : <div className="store-empty-state">No bank details added for this store.</div>}
-                        <p className="store-help-text">Account numbers are encrypted when you save the store. Only the last four digits are shown here.</p>
+                        <p className="store-help-text">Account numbers are encrypted when you save the store. Only the last four digits are shown here. For security, account numbers are not retained in drafts; re-enter them before finalizing a saved draft.</p>
                     </Section>
 
                     <Section active={activeSection === 9} title="9. Tally Store Integration" icon={Building2}>
@@ -1870,18 +2259,19 @@ export default function DailyCashReport() {
                                 className="store-secondary-button"
                                 type="button"
                                 disabled={activeSection === 1}
-                                onClick={() => setActiveSection((section) => Math.max(1, section - 1))}
+                                onClick={() => navigateStoreStep(Math.max(1, activeSection - 1))}
                             >
                                 Previous
                             </button>
                             <span>Step {activeSection} of {storeSectionTabs.length}</span>
                         </div>
+                        {canCreateStore && !editingStoreId && <button className="store-secondary-button" type="button" disabled={draftSaveStatus === "Saving draft..."} onClick={() => saveStoreDraft().catch((requestError) => {
+                            console.error("Save store draft error:", requestError);
+                            setError(requestError.response?.data?.message || requestError.message || "Unable to save store draft");
+                        })}>Save Draft</button>}
                         <button className="store-secondary-button" type="button" onClick={beginCreate}>Clear</button>
                         {activeSection < storeSectionTabs.length ? (
-                            <button key="continue" className="store-primary-button" type="button" disabled={uploading} onClick={() => {
-                                setError("");
-                                setActiveSection((section) => section + 1);
-                            }}>
+                            <button key="continue" className="store-primary-button" type="button" disabled={uploading || draftSaveStatus === "Saving draft..."} onClick={() => navigateStoreStep(activeSection + 1)}>
                                 <Save size={16} /> Save &amp; Continue
                             </button>
                         ) : (
