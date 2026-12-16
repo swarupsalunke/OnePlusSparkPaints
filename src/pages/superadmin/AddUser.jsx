@@ -19,8 +19,9 @@ import {
 } from "lucide-react";
 
 import "../../css/superadmin/addUser.css";
+import { API_BASE_URL as SERVER_URL } from "../../config/api";
 
-const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com/api";
+const API_BASE_URL = `${SERVER_URL}/api`;
 
 const AddUser = () => {
   const navigate = useNavigate();
@@ -299,7 +300,7 @@ const AddUser = () => {
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        `https://oneplussparkpaintsserver.onrender.com/api/users/${id}`,
+        `${API_BASE_URL}/users/${id}`,
         {
           method: "GET",
           headers: {
@@ -410,7 +411,7 @@ const AddUser = () => {
         setProfilePreview(
           user.profilePicture.startsWith("http")
             ? user.profilePicture
-            : `https://oneplussparkpaintsserver.onrender.com${user.profilePicture}`
+            : `${SERVER_URL}${user.profilePicture}`
         );
       }
 
@@ -631,7 +632,7 @@ const AddUser = () => {
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        "https://oneplussparkpaintsserver.onrender.com/api/users",
+        `${API_BASE_URL}/users`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -672,7 +673,7 @@ const AddUser = () => {
   const fetchDealerUsers = async () => {
     try {
       const response = await axios.get(
-        "https://oneplussparkpaintsserver.onrender.com/api/users"
+        `${API_BASE_URL}/users`
       );
 
       const users = response.data.users || response.data;
@@ -948,8 +949,8 @@ const AddUser = () => {
       // ==========================================
 
       const url = isEditMode
-        ? `https://oneplussparkpaintsserver.onrender.com/api/users/${id}`
-        : "https://oneplussparkpaintsserver.onrender.com/api/users";
+        ? `${API_BASE_URL}/users/${id}`
+        : `${API_BASE_URL}/users`;
 
       const method = isEditMode
         ? "PUT"

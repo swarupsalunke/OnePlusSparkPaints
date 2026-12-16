@@ -22,8 +22,9 @@ import "../../css/superadmin/usermanagement.css";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
+import { API_BASE_URL as SERVER_URL } from "../../config/api";
 
-const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com/api";
+const API_BASE_URL = `${SERVER_URL}/api`;
 
 const QUICK_ACTIVITY_OPTIONS = [
     "Interested",
@@ -69,6 +70,7 @@ const UserManagement = () => {
     const navigate = useNavigate();
 
     const [users, setUsers] = useState([]);
+    const [storeStaff, setStoreStaff] = useState([]);
     const [loading, setLoading] = useState(true);
 
     const [currentPage, setCurrentPage] = useState(1);
@@ -170,7 +172,7 @@ const UserManagement = () => {
             const token = localStorage.getItem("token");
 
             const response = await axios.get(
-                "https://oneplussparkpaintsserver.onrender.com/api/users",
+                `${API_BASE_URL}/users`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,
@@ -181,11 +183,30 @@ const UserManagement = () => {
             if (response.data.success) {
                 setUsers(response.data.users || []);
             }
+            const storedUser = localStorage.getItem("user");
+            const currentUser = storedUser ? JSON.parse(storedUser) : null;
+            if (["SUPER_ADMIN", "DIRECTOR"].includes(currentUser?.role)) {
+                const staffResponse = await axios.get(`${API_BASE_URL}/users/store-staff`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                if (!staffResponse.data?.success || !Array.isArray(staffResponse.data.staff)) {
+                    throw new Error(staffResponse.data?.message || "Failed to load store staff");
+                }
+                setStoreStaff(staffResponse.data.staff.map((staff) => ({
+                    ...staff,
+                    _id: `store-staff:${staff.employeeId}`,
+                    userId: staff.employeeCode,
+                    status: "NO_ACCOUNT",
+                    isStoreStaffWithoutAccount: true,
+                })));
+            } else {
+                setStoreStaff([]);
+            }
         } catch (error) {
             console.error("Users fetch error:", error);
 
             alert(
-                error.response?.data?.message ||
+                error.response?.data?.message || error.message ||
                 "Failed to load users"
             );
         } finally {
@@ -202,7 +223,7 @@ const UserManagement = () => {
             const token = localStorage.getItem("token");
 
             const response = await axios.get(
-                "https://oneplussparkpaintsserver.onrender.com/api/users/export",
+                `${API_BASE_URL}/users/export`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,
@@ -242,7 +263,7 @@ const UserManagement = () => {
             const token = localStorage.getItem("token");
 
             const response = await axios.get(
-                "https://oneplussparkpaintsserver.onrender.com/api/users/import-template",
+                `${API_BASE_URL}/users/import-template`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,
@@ -288,7 +309,7 @@ const UserManagement = () => {
             formData.append("file", file);
 
             const response = await axios.post(
-                "https://oneplussparkpaintsserver.onrender.com/api/users/import-preview",
+                `${API_BASE_URL}/users/import-preview`,
                 // "http://localhost:5000/api/users/import-preview",
                 formData,
                 {
@@ -355,7 +376,7 @@ const UserManagement = () => {
             }));
 
             const response = await axios.post(
-                "https://oneplussparkpaintsserver.onrender.com/api/users/import-confirm",
+                `${API_BASE_URL}/users/import-confirm`,
                 { users },
                 {
                     headers: {
@@ -392,7 +413,7 @@ const UserManagement = () => {
     // FILTER
     // ==========================================
 
-    const filteredUsers = users.filter((user) => {
+    const filteredUsers = [...users, ...storeStaff].filter((user) => {
         const searchValue = search.toLowerCase();
 
         const matchesSearch =
@@ -488,7 +509,7 @@ const UserManagement = () => {
             return imagePath;
         }
 
-        return `https://oneplussparkpaintsserver.onrender.com/${imagePath.replace(/^\/+/, "")}`;
+        return `${SERVER_URL}/${imagePath.replace(/^\/+/, "")}`;
     };
 
     const getInitials = (name = "") => {
@@ -580,7 +601,7 @@ const UserManagement = () => {
             const token = localStorage.getItem("token");
 
             const response = await axios.get(
-                `https://oneplussparkpaintsserver.onrender.com/api/users/${userId}`,
+                `${API_BASE_URL}/users/${userId}`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,
@@ -861,8 +882,8 @@ const UserManagement = () => {
 
             const endpoint =
                 registrationType === "DEALER"
-                    ? `https://oneplussparkpaintsserver.onrender.com/api/superadmin/dealer-registrations/${user._id}/review`
-                    : `https://oneplussparkpaintsserver.onrender.com/api/superadmin/painter-registrations/${user._id}/review`;
+                    ? `${API_BASE_URL}/superadmin/dealer-registrations/${user._id}/review`
+                    : `${API_BASE_URL}/superadmin/painter-registrations/${user._id}/review`;
 
             const response = await axios.patch(
                 endpoint,
@@ -880,7 +901,7 @@ const UserManagement = () => {
                 await fetchUsers();
 
                 const updatedUserResponse = await axios.get(
-                    `https://oneplussparkpaintsserver.onrender.com/api/users/${user._id}`,
+                    `${API_BASE_URL}/users/${user._id}`,
                     {
                         headers: {
                             Authorization: `Bearer ${token}`,
@@ -933,7 +954,7 @@ const UserManagement = () => {
             const token = localStorage.getItem("token");
 
             const response = await axios.delete(
-                `https://oneplussparkpaintsserver.onrender.com/api/users/${userId}`,
+                `${API_BASE_URL}/users/${userId}`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,
@@ -984,7 +1005,7 @@ const UserManagement = () => {
             const token = localStorage.getItem("token");
 
             const response = await axios.put(
-                `https://oneplussparkpaintsserver.onrender.com/api/users/${userId}/kyc/approve`,
+                `${API_BASE_URL}/users/${userId}/kyc/approve`,
                 {},
                 {
                     headers: {
@@ -999,7 +1020,7 @@ const UserManagement = () => {
                 await fetchUsers();
 
                 const userResponse = await axios.get(
-                    `https://oneplussparkpaintsserver.onrender.com/api/users/${userId}`,
+                    `${API_BASE_URL}/users/${userId}`,
                     {
                         headers: {
                             Authorization: `Bearer ${token}`,
@@ -1054,7 +1075,7 @@ const UserManagement = () => {
             const token = localStorage.getItem("token");
 
             const response = await axios.put(
-                `https://oneplussparkpaintsserver.onrender.com/api/users/${userId}/kyc/reject`,
+                `${API_BASE_URL}/users/${userId}/kyc/reject`,
                 {
                     remarks: remarks.trim(),
                 },
@@ -1071,7 +1092,7 @@ const UserManagement = () => {
                 await fetchUsers();
 
                 const userResponse = await axios.get(
-                    `https://oneplussparkpaintsserver.onrender.com/api/users/${userId}`,
+                    `${API_BASE_URL}/users/${userId}`,
                     {
                         headers: {
                             Authorization: `Bearer ${token}`,
@@ -1128,7 +1149,7 @@ const UserManagement = () => {
             const token = localStorage.getItem("token");
 
             const response = await axios.put(
-                `https://oneplussparkpaintsserver.onrender.com/api/users/${userId}/kyc/correction`,
+                `${API_BASE_URL}/users/${userId}/kyc/correction`,
                 {
                     remarks: remarks.trim(),
                 },
@@ -1147,7 +1168,7 @@ const UserManagement = () => {
                 await fetchUsers();
 
                 const userResponse = await axios.get(
-                    `https://oneplussparkpaintsserver.onrender.com/api/users/${userId}`,
+                    `${API_BASE_URL}/users/${userId}`,
                     {
                         headers: {
                             Authorization: `Bearer ${token}`,
@@ -1181,7 +1202,7 @@ const UserManagement = () => {
     const handleSelectAll = (e) => {
         if (e.target.checked) {
             setSelectedUsers(
-                filteredUsers.map((user) => user._id)
+                filteredUsers.filter((user) => !user.isStoreStaffWithoutAccount).map((user) => user._id)
             );
         } else {
             setSelectedUsers([]);
@@ -1471,6 +1492,7 @@ const UserManagement = () => {
                             <option>INACTIVE</option>
                             <option>PENDING</option>
                             <option>BLOCKED</option>
+                            <option value="NO_ACCOUNT">No user account</option>
 
                         </select>
 
@@ -1500,6 +1522,17 @@ const UserManagement = () => {
 
                 {/* ================= TABLE ================= */}
 
+                {storeStaff.length > 0 && (
+                    <p className="table-text">
+                        {storeStaff.length} saved store employee(s)/cashier(s) do not have a linked user account.{" "}
+                        <button type="button" className="reset-filter-btn" onClick={() => {
+                            setSearch("");
+                            setRole("All Roles");
+                            setDepartment("All Departments");
+                            setStatus("NO_ACCOUNT");
+                        }}>Show unlinked store staff</button>
+                    </p>
+                )}
                 <div className="users-table-wrapper">
 
                     <table className="users-table">
@@ -1513,9 +1546,9 @@ const UserManagement = () => {
                                     <input
                                         type="checkbox"
                                         checked={
-                                            filteredUsers.length > 0 &&
+                                            filteredUsers.some((user) => !user.isStoreStaffWithoutAccount) &&
                                             selectedUsers.length ===
-                                            filteredUsers.length
+                                            filteredUsers.filter((user) => !user.isStoreStaffWithoutAccount).length
                                         }
                                         onChange={handleSelectAll}
                                     />
@@ -1575,6 +1608,7 @@ const UserManagement = () => {
 
                                             <input
                                                 type="checkbox"
+                                                disabled={user.isStoreStaffWithoutAccount}
                                                 checked={selectedUsers.includes(
                                                     user._id
                                                 )}
@@ -1614,6 +1648,7 @@ const UserManagement = () => {
                                                     <small>
                                                         {user.userId || user._id?.slice(-8)}
                                                     </small>
+                                                    {user.isStoreStaffWithoutAccount && <small>{user.stores?.join(", ")}</small>}
 
                                                 </div>
 
@@ -1677,7 +1712,7 @@ const UserManagement = () => {
                                                     user.status
                                                 )}`}
                                             >
-                                                {user.status}
+                                                {user.isStoreStaffWithoutAccount ? "No user account" : user.status}
                                             </span>
 
                                         </td>
@@ -1732,7 +1767,7 @@ const UserManagement = () => {
 
                                                 {/* VIEW */}
 
-                                                <button
+                                                {!user.isStoreStaffWithoutAccount && <button
                                                     className="user-action-view"
                                                     title="View User"
                                                     onClick={() =>
@@ -1742,12 +1777,21 @@ const UserManagement = () => {
                                                     }
                                                 >
                                                     <Eye size={17} />
-                                                </button>
+                                                </button>}
+                                                {user.isStoreStaffWithoutAccount && (
+                                                    <button
+                                                        type="button"
+                                                        className="store-secondary-button"
+                                                        onClick={() => navigate("/store-management?tab=list")}
+                                                    >
+                                                        {user.employeeStatus === "ACTIVE" ? "Create User in Store" : "View Store"}
+                                                    </button>
+                                                )}
 
                                                 {/* EDIT */}
 
 
-                                                {!user.isRegistrationRequest && (
+                                                {!user.isRegistrationRequest && !user.isStoreStaffWithoutAccount && (
                                                     <button
                                                         className="user-action-edit"
                                                         title="Edit User"
@@ -1761,7 +1805,7 @@ const UserManagement = () => {
                                                 {/* DELETE */}
 
 
-                                                {!user.isRegistrationRequest && (
+                                                {!user.isRegistrationRequest && !user.isStoreStaffWithoutAccount && (
                                                     <button
                                                         className="user-action-delete"
                                                         title="Delete User"
@@ -1775,7 +1819,7 @@ const UserManagement = () => {
                                                 )}
 
 
-                                                {!user.isRegistrationRequest && (
+                                                {!user.isRegistrationRequest && !user.isStoreStaffWithoutAccount && (
                                                     <>
                                                         <button
                                                             type="button"
@@ -2719,7 +2763,7 @@ const UserManagement = () => {
                                                     <label>{label}</label>
                                                     {filePath ? (
                                                         <a
-                                                            href={`https://oneplussparkpaintsserver.onrender.com/${String(filePath).replace(/^\/+/, "")}`}
+                                                            href={`${SERVER_URL}/${String(filePath).replace(/^\/+/, "")}`}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                         >
