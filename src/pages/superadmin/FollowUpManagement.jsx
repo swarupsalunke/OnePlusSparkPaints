@@ -31,6 +31,10 @@ import {
 import "../../css/superadmin/followUpManagement.css";
 
 const API_BASE_URL = "https://oneplussparkpaintsserver.onrender.com/api/follow-ups";
+const STORES_API_URL = API_BASE_URL.replace(/\/follow-ups$/, "/stores");
+const authConfig = () => ({
+    headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
+});
 
 const TRIGGER_OPTIONS = [
     {
@@ -82,6 +86,7 @@ const emptyForm = {
     customerName: "",
     customerMobile: "",
     customerId: "",
+    storeId: "",
     triggerType: "",
     lastActivity: "",
     dueDate: "",
@@ -228,7 +233,17 @@ const getTriggerIcon = (triggerType) => {
 };
 
 const FollowUpManagement = () => {
+    const [currentUser] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem("user") || "{}");
+        } catch {
+            return {};
+        }
+    });
+    const userRole = String(currentUser.role || "").toUpperCase();
+    const storeScopedRole = ["STORE_OWNER", "STORE_MANAGER", "MANAGER"].includes(userRole);
     const [followUps, setFollowUps] = useState([]);
+    const [stores, setStores] = useState([]);
     const [stats, setStats] = useState({
         total: 0,
         pending: 0,
@@ -310,6 +325,7 @@ const FollowUpManagement = () => {
 
             const response = await axios.get(API_BASE_URL, {
                 params,
+                ...authConfig(),
             });
 
             if (response.data.success) {
@@ -334,7 +350,8 @@ const FollowUpManagement = () => {
     const fetchStats = async () => {
         try {
             const response = await axios.get(
-                `${API_BASE_URL}/stats`
+                `${API_BASE_URL}/stats`,
+                authConfig()
             );
 
             if (response.data.success) {
@@ -361,6 +378,12 @@ const FollowUpManagement = () => {
     useEffect(() => {
         fetchFollowUps();
         fetchStats();
+        axios.get(STORES_API_URL, authConfig())
+            .then((response) => setStores(response.data.stores || []))
+            .catch((err) => {
+                console.error("Get assigned stores for follow-ups error:", err);
+                setError(err.response?.data?.message || "Failed to fetch assigned stores.");
+            });
     }, []);
 
     // =====================================================
@@ -507,6 +530,7 @@ const FollowUpManagement = () => {
                 customerName: form.customerName.trim(),
                 customerMobile: form.customerMobile.trim(),
                 customerId: form.customerId.trim(),
+                storeId: form.storeId || null,
                 triggerType: form.triggerType,
                 lastActivity: form.lastActivity
                     ? new Date(form.lastActivity).toISOString()
@@ -522,7 +546,8 @@ const FollowUpManagement = () => {
 
             const response = await axios.post(
                 API_BASE_URL,
-                payload
+                payload,
+                authConfig()
             );
 
             if (!response.data.success) {
@@ -581,6 +606,7 @@ const FollowUpManagement = () => {
             customerName: followUp.customerName || "",
             customerMobile: followUp.customerMobile || "",
             customerId: followUp.customerId || "",
+            storeId: followUp.storeId || "",
             triggerType: followUp.triggerType || "",
             lastActivity: toInputDate(
                 followUp.lastActivity
@@ -634,6 +660,7 @@ const FollowUpManagement = () => {
                 customerName: form.customerName.trim(),
                 customerMobile: form.customerMobile.trim(),
                 customerId: form.customerId.trim(),
+                storeId: form.storeId || null,
                 triggerType: form.triggerType,
                 lastActivity: form.lastActivity
                     ? new Date(
@@ -651,7 +678,8 @@ const FollowUpManagement = () => {
 
             const response = await axios.put(
                 `${API_BASE_URL}/${selectedFollowUp._id}`,
-                payload
+                payload,
+                authConfig()
             );
 
             if (!response.data.success) {
@@ -704,7 +732,8 @@ const FollowUpManagement = () => {
             setActionLoading(true);
 
             const response = await axios.delete(
-                `${API_BASE_URL}/${selectedFollowUp._id}`
+                `${API_BASE_URL}/${selectedFollowUp._id}`,
+                authConfig()
             );
 
             if (!response.data.success) {
@@ -769,7 +798,8 @@ const FollowUpManagement = () => {
                 `${API_BASE_URL}/${selectedFollowUp._id}/remarks`,
                 {
                     remarks: remarks.trim(),
-                }
+                },
+                authConfig()
             );
 
             if (!response.data.success) {
@@ -846,7 +876,8 @@ const FollowUpManagement = () => {
                     ).toISOString(),
                     scheduledTime:
                         scheduleForm.scheduledTime,
-                }
+                },
+                authConfig()
             );
 
             if (!response.data.success) {
@@ -914,7 +945,8 @@ const FollowUpManagement = () => {
                 `${API_BASE_URL}/${selectedFollowUp._id}/assign`,
                 {
                     assignedTo: assignedTo.trim(),
-                }
+                },
+                authConfig()
             );
 
             if (!response.data.success) {
@@ -965,7 +997,9 @@ const FollowUpManagement = () => {
             setActionLoading(true);
 
             const response = await axios.patch(
-                `${API_BASE_URL}/${followUp._id}/close`
+                `${API_BASE_URL}/${followUp._id}/close`,
+                {},
+                authConfig()
             );
 
             if (!response.data.success) {
@@ -2427,6 +2461,21 @@ const FollowUpManagement = () => {
                                     />
                                 </div>
 
+                                <div className="form-group">
+                                    <label>Store {storeScopedRole ? "*" : "(optional)"}</label>
+                                    <select
+                                        name="storeId"
+                                        value={form.storeId}
+                                        onChange={handleFormChange}
+                                        required={storeScopedRole}
+                                    >
+                                        <option value="">{storeScopedRole ? "Select assigned store" : "Unassigned"}</option>
+                                        {stores.map((store) => (
+                                            <option key={store._id} value={store._id}>{store.storeName}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
 
                                 <div className="form-group">
                                     <label>
@@ -2869,6 +2918,21 @@ const FollowUpManagement = () => {
                                             onChange={handleFormChange}
                                             required
                                         />
+                                    </div>
+
+                                    <div className="form-group">
+                                        <label>Store {storeScopedRole ? "*" : "(optional)"}</label>
+                                        <select
+                                            name="storeId"
+                                            value={form.storeId}
+                                            onChange={handleFormChange}
+                                            required={storeScopedRole}
+                                        >
+                                            <option value="">{storeScopedRole ? "Select assigned store" : "Unassigned"}</option>
+                                            {stores.map((store) => (
+                                                <option key={store._id} value={store._id}>{store.storeName}</option>
+                                            ))}
+                                        </select>
                                     </div>
 
 

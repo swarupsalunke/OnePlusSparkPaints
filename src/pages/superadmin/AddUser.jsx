@@ -146,11 +146,18 @@ const AddUser = () => {
     "Commission Management",
     "Reward Management",
     "Scheme Management",
+    "store:create",
+    "store:update",
+    "store:financial:view",
+    "daily-report:create",
+    "daily-report:approve",
+    "incentive:update",
   ];
 
   const roleOptions = [
     "SUPER_ADMIN",
     "DIRECTOR",
+    "STORE_OWNER",
     "SALES_MANAGER",
     "PRODUCTION_MANAGER",
     "ACCOUNT_MANAGER",
@@ -649,6 +656,7 @@ const AddUser = () => {
       const seniorRoles = [
         "SUPER_ADMIN",
         "DIRECTOR",
+        "STORE_OWNER",
         "SALES_MANAGER",
         "PRODUCTION_MANAGER",
         "ACCOUNT_MANAGER",

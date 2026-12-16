@@ -533,6 +533,9 @@ const UserManagement = () => {
             case "DIRECTOR":
                 return "role-director";
 
+            case "STORE_OWNER":
+                return "role-manager";
+
             case "MANAGER":
             case "SALES_MANAGER":
             case "PRODUCTION_MANAGER":
@@ -1432,6 +1435,7 @@ const UserManagement = () => {
                             <option>All Roles</option>
                             <option>SUPER_ADMIN</option>
                             <option>DIRECTOR</option>
+                            <option>STORE_OWNER</option>
                             <option>SALES_MANAGER</option>
                             <option>PRODUCTION_MANAGER</option>
                             <option>ACCOUNT_MANAGER</option>
@@ -3079,6 +3083,7 @@ const getDepartment = (role) => {
             return "Marketing";
 
         case "STORE_MANAGER":
+        case "STORE_OWNER":
         case "STORE_CASHIER":
         case "STORE_EMPLOYEE":
             return "Store";

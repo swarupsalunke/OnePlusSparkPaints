@@ -43,21 +43,24 @@ const localDateTime = () => {
 };
 const resolveAssignedCashier = (store, shift, employees) => {
     const assignment = store?.cashierAssignment || {};
-    if (assignment.dailyReportPermission === false) return { employeeId: "", employeeName: "" };
+    if (assignment.dailyReportPermission === false) return { employeeId: "", userId: "", employeeName: "" };
     const shiftKey = String(shift || "").toUpperCase().replace(/\s+/g, "_");
     const matchesShift = assignment.assignedShift === "FULL_DAY" || assignment.assignedShift === shiftKey;
-    const assigned = matchesShift
-        ? assignment.primary || assignment.alternate
-        : assignment.alternate || assignment.primary;
+    const primary = assignment.primary || assignment.primaryUser;
+    const alternate = assignment.alternate || assignment.alternateUser;
+    const usePrimary = matchesShift ? Boolean(primary) : !alternate;
+    const user = usePrimary ? assignment.primaryUser : assignment.alternateUser;
+    const assigned = usePrimary ? primary : alternate;
     const employeeId = typeof assigned === "object" ? assigned?._id : assigned;
     const employee = typeof assigned === "object"
         ? assigned
         : employees.find((item) => item._id === employeeId);
-    return { employeeId: employeeId || "", employeeName: employee?.name || "" };
+    return { employeeId: user ? "" : employeeId || "", userId: user ? employeeId || "" : "", employeeName: employee?.name || "" };
 };
 
 const emptyForm = () => ({
     storeName: "",
+    ownerUsers: [],
     storeType: "Retail Store",
     address: "",
     city: "",
@@ -101,6 +104,8 @@ const emptyForm = () => ({
     cashierAssignment: {
         primary: "",
         alternate: "",
+        primaryUser: "",
+        alternateUser: "",
         assignedShift: "FULL_DAY",
         effectiveDate: "",
         cashHandlingPermission: true,
@@ -148,6 +153,7 @@ const emptyEmployeeAssignment = (employee) => ({
 const storeToForm = (store, employeeMaster = []) => ({
     ...emptyForm(),
     ...store,
+    ownerUsers: (store.ownerUsers || []).map(getEmployeeId),
     openingDate: store.openingDate ? new Date(store.openingDate).toISOString().slice(0, 10) : "",
     employeeAssignments: (store.employeeAssignmentDetails?.length
         ? store.employeeAssignmentDetails.map((assignment) => ({
@@ -167,6 +173,8 @@ const storeToForm = (store, employeeMaster = []) => ({
         ...(store.cashierAssignment || {}),
         primary: getEmployeeId(store.cashierAssignment?.primary || store.cashier),
         alternate: getEmployeeId(store.cashierAssignment?.alternate),
+        primaryUser: getEmployeeId(store.cashierAssignment?.primaryUser),
+        alternateUser: getEmployeeId(store.cashierAssignment?.alternateUser),
         effectiveDate: store.cashierAssignment?.effectiveDate
             ? new Date(store.cashierAssignment.effectiveDate).toISOString().slice(0, 10)
             : "",
@@ -298,8 +306,12 @@ const validateStoreForm = (form) => {
     )) {
         return [5, "Enter valid employee assignments, dates, salaries and incentives."];
     }
-    if ((form.cashierAssignment.primary || form.cashierAssignment.alternate) && !form.cashierAssignment.effectiveDate) {
+    if ((form.cashierAssignment.primary || form.cashierAssignment.alternate || form.cashierAssignment.primaryUser || form.cashierAssignment.alternateUser) && !form.cashierAssignment.effectiveDate) {
         return [6, "Enter the cashier assignment effective date before saving."];
+    }
+    if ((form.cashierAssignment.alternate || form.cashierAssignment.alternateUser) &&
+        !(form.cashierAssignment.primary || form.cashierAssignment.primaryUser)) {
+        return [6, "Assign a primary cashier before adding an alternate cashier."];
     }
     if (["minimumOpeningCash", "maximumClosingCashLimit", "dailyExpenseLimit", "singleExpenseApprovalLimit", "customerCreditApprovalLimit"].some((field) => isInvalidNonNegative(form.financialSettings[field]))) {
         return [7, "Enter valid non-negative financial limits."];
@@ -343,14 +355,25 @@ export default function DailyCashReport() {
         }
     }, []);
     const userRole = String(currentUser.role || "").toUpperCase();
-    const canEditReports = ["SUPER_ADMIN", "DIRECTOR", "MANAGER"].includes(userRole);
+    const userPermissions = Array.isArray(currentUser.permissions) ? currentUser.permissions : [];
+    const isAdmin = ["SUPER_ADMIN", "DIRECTOR"].includes(userRole);
+    const canCreateStore = isAdmin || (userRole === "STORE_OWNER" && userPermissions.includes("store:create"));
+    const canEditStore = isAdmin || (userRole === "STORE_OWNER" && userPermissions.includes("store:update"));
+    const canManageStores = canCreateStore || canEditStore;
+    const canEditReports = ["SUPER_ADMIN", "DIRECTOR", "MANAGER", "STORE_MANAGER"].includes(userRole) ||
+        (userRole === "STORE_OWNER" && userPermissions.includes("daily-report:create"));
+    const canApproveReports = isAdmin ||
+        (userRole === "STORE_OWNER" && userPermissions.includes("daily-report:approve"));
     const canViewDashboard = ["SUPER_ADMIN", "DIRECTOR"].includes(userRole);
+    const canViewStoreFinancials = isAdmin || userRole === "STORE_OWNER" ||
+        userRole === "ACCOUNTANT" || userPermissions.includes("store:financial:view");
     const requestedTab = searchParams.get("tab");
-    const [activeTab, setActiveTab] = useState(
-        canViewDashboard
-            ? ["dashboard", "create", "list", "reports"].includes(requestedTab) ? requestedTab : "dashboard"
-            : ["create", "list", "reports"].includes(requestedTab) ? requestedTab : "create"
-    );
+    const initialTab = canViewDashboard
+        ? ["dashboard", "create", "list", "reports"].includes(requestedTab) ? requestedTab : "dashboard"
+        : canManageStores
+            ? ["create", "list", "reports"].includes(requestedTab) ? requestedTab : (canCreateStore ? "create" : "list")
+            : userRole === "STORE_OWNER" ? "list" : "reports";
+    const [activeTab, setActiveTab] = useState(initialTab);
     const [activeSection, setActiveSection] = useState(1);
     const [dailyReports, setDailyReports] = useState([]);
     const [loadingReports, setLoadingReports] = useState(false);
@@ -359,10 +382,12 @@ export default function DailyCashReport() {
     const [newReportPhotos, setNewReportPhotos] = useState({ openingPhotoFile: null, closingPhotoFile: null });
     const [reportFilters, setReportFilters] = useState({ startDate: "", endDate: "", branch: "", storeName: "", managerName: "" });
     const [creatingReport, setCreatingReport] = useState(false);
+    const [approvingReportId, setApprovingReportId] = useState("");
     const [form, setForm] = useState(emptyForm);
     const [stores, setStores] = useState([]);
     const [employees, setEmployees] = useState([]);
     const [managers, setManagers] = useState([]);
+    const [owners, setOwners] = useState([]);
     const [editingStoreId, setEditingStoreId] = useState("");
     const [viewingStore, setViewingStore] = useState(null);
     const [managerFormOpen, setManagerFormOpen] = useState(false);
@@ -399,7 +424,9 @@ export default function DailyCashReport() {
         try {
             const [storeResponse, optionsResponse] = await Promise.all([
                 axios.get(STORES_API, { headers }),
-                axios.get(`${STORES_API}/options`, { headers }),
+                canManageStores
+                    ? axios.get(`${STORES_API}/options`, { headers })
+                    : Promise.resolve({ data: { success: true, employees: [], managers: [], owners: [] } }),
             ]);
             if (!storeResponse.data?.success || !optionsResponse.data?.success) {
                 throw new Error(storeResponse.data?.message || optionsResponse.data?.message || "Unable to load store data");
@@ -407,13 +434,14 @@ export default function DailyCashReport() {
             setStores(storeResponse.data.stores || []);
             setEmployees(optionsResponse.data.employees || []);
             setManagers(optionsResponse.data.managers || []);
+            setOwners(optionsResponse.data.owners || []);
         } catch (requestError) {
             console.error("Load store management data error:", requestError);
             setError(requestError.response?.data?.message || requestError.message || "Unable to load store data");
         } finally {
             setLoading(false);
         }
-    }, [headers]);
+    }, [canManageStores, headers]);
 
     useEffect(() => {
         loadData();
@@ -589,7 +617,7 @@ export default function DailyCashReport() {
             setCashierFormError("This email already exists in Employee Master. Use a unique email address.");
             return;
         }
-        if (cashierForm.cashierType === "ALTERNATE" && !form.cashierAssignment.primary) {
+        if (cashierForm.cashierType === "ALTERNATE" && !form.cashierAssignment.primary && !form.cashierAssignment.primaryUser) {
             setCashierFormError("Create or assign the Primary Cashier before adding an Alternate Cashier.");
             return;
         }
@@ -616,6 +644,7 @@ export default function DailyCashReport() {
                 cashierAssignment: {
                     ...current.cashierAssignment,
                     [cashierForm.cashierType === "PRIMARY" ? "primary" : "alternate"]: employee._id,
+                    [cashierForm.cashierType === "PRIMARY" ? "primaryUser" : "alternateUser"]: "",
                     effectiveDate: cashierForm.assignmentDate,
                 },
             }));
@@ -904,7 +933,7 @@ export default function DailyCashReport() {
         setError("");
         setSuccess("");
         try {
-            if (!newReport.storeId || !newReport.cashierEmployeeId) {
+            if (!newReport.storeId || (!newReport.cashierEmployeeId && !newReport.cashierId)) {
                 throw new Error("Select a Store with an assigned daily-report cashier before creating the draft.");
             }
             const response = await axios.post(DAILY_REPORTS_API, {
@@ -924,6 +953,23 @@ export default function DailyCashReport() {
             setError(requestError.response?.data?.message || requestError.message || "Unable to create daily report");
         } finally {
             setCreatingReport(false);
+        }
+    };
+
+    const approveDailyReport = async (reportId) => {
+        setApprovingReportId(reportId);
+        setError("");
+        setSuccess("");
+        try {
+            const response = await axios.post(`${DAILY_REPORTS_API}/${reportId}/approve`, {}, { headers });
+            if (!response.data?.success) throw new Error(response.data?.message || "Unable to approve report");
+            setSuccess(response.data.message || "Daily report approved");
+            await loadDailyReports();
+        } catch (requestError) {
+            console.error("Approve daily report error:", requestError);
+            setError(requestError.response?.data?.message || requestError.message || "Unable to approve report");
+        } finally {
+            setApprovingReportId("");
         }
     };
 
@@ -1063,8 +1109,30 @@ export default function DailyCashReport() {
     const managerAssignmentId = form.managerAssignment.user || form.managerAssignment.employee;
     const selectedManager = managers.find((manager) => manager._id === form.managerAssignment.user) ||
         employees.find((employee) => employee._id === form.managerAssignment.employee);
-    const selectedPrimaryCashier = employees.find((employee) => employee._id === form.cashierAssignment.primary);
-    const selectedAlternateCashier = employees.find((employee) => employee._id === form.cashierAssignment.alternate);
+    const selectedPrimaryCashier = employees.find((employee) => employee._id === form.cashierAssignment.primary) ||
+        managers.find((manager) => manager._id === form.cashierAssignment.primaryUser);
+    const selectedAlternateCashier = employees.find((employee) => employee._id === form.cashierAssignment.alternate) ||
+        managers.find((manager) => manager._id === form.cashierAssignment.alternateUser);
+    const cashierEmployees = employees.filter((employee) =>
+        form.employeeAssignments.some((row) => row.employee === employee._id) ||
+        employee._id === form.managerAssignment.employee ||
+        employee._id === form.cashierAssignment.primary || employee._id === form.cashierAssignment.alternate
+    );
+    const cashierManagers = managers.filter((manager) =>
+        manager._id === form.managerAssignment.user ||
+        manager._id === form.cashierAssignment.primaryUser || manager._id === form.cashierAssignment.alternateUser
+    );
+    const selectCashier = (slot, value) => {
+        const [type, id] = value.split(":");
+        setForm((current) => ({
+            ...current,
+            cashierAssignment: {
+                ...current.cashierAssignment,
+                [slot]: type === "employee" ? id : "",
+                [`${slot}User`]: type === "user" ? id : "",
+            },
+        }));
+    };
     const assignedEmployeeCount = form.employeeAssignments.length +
         (managerAssignmentId && !form.employeeAssignments.some((item) => item.employee === managerAssignmentId) ? 1 : 0);
     const selectedStoreManager = (store) => store.managerAssignment?.name || store.managerAssignment?.user?.name || store.managerAssignment?.employee?.name || "Not assigned";
@@ -1122,7 +1190,7 @@ export default function DailyCashReport() {
                     <h1>Daily Multi Shop Operation Report</h1>
                     <p className="store-page-subtitle">Create stores and manage store assignments.</p>
                 </div>
-                {activeTab !== "dashboard" && <button className="store-primary-button" type="button" onClick={beginCreate}>
+                {canCreateStore && activeTab !== "dashboard" && <button className="store-primary-button" type="button" onClick={beginCreate}>
                     <Plus size={16} /> New Store
                 </button>}
             </header>
@@ -1131,9 +1199,9 @@ export default function DailyCashReport() {
                 {canViewDashboard && <button className={activeTab === "dashboard" ? "active" : ""} type="button" onClick={() => setActiveTab("dashboard")}>
                     <LayoutDashboard size={16} /> Dashboard
                 </button>}
-                <button className={activeTab === "create" ? "active" : ""} type="button" onClick={() => setActiveTab("create")}>
+                {canCreateStore && <button className={activeTab === "create" ? "active" : ""} type="button" onClick={() => setActiveTab("create")}>
                     <Building2 size={16} /> {editingStoreId ? "Edit Store" : "Store Creation"}
-                </button>
+                </button>}
                 <button className={activeTab === "list" ? "active" : ""} type="button" onClick={() => setActiveTab("list")}>
                     <Store size={16} /> View Stores <span>{stores.length}</span>
                 </button>
@@ -1225,6 +1293,24 @@ export default function DailyCashReport() {
                     </Section>
 
                     <Section active={activeSection === 3} title="3. Store Manager Assignment" icon={Users}>
+                        <div className="store-grid">
+                            <Field label="Store Owner(s)">
+                                <select
+                                    multiple
+                                    size={Math.max(3, Math.min(owners.length || 3, 6))}
+                                    value={form.ownerUsers}
+                                    onChange={(event) => updateForm(
+                                        "ownerUsers",
+                                        Array.from(event.target.selectedOptions, (option) => option.value)
+                                    )}
+                                >
+                                    {owners.map((owner) => (
+                                        <option key={owner._id} value={owner._id}>{owner.name} · {owner.userId}</option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <p className="store-help-text">A store can have multiple owners. Only selected owners can access this store.</p>
+                        </div>
                         <div className="store-employee-add">
                             <p>Select an active manager account from User Management, or create one here.</p>
                             {userRole === "SUPER_ADMIN" && (
@@ -1504,7 +1590,7 @@ export default function DailyCashReport() {
 
                     <Section active={activeSection === 6} title="6. Authorized Cashier Management" icon={Wallet}>
                         <div className="store-employee-add">
-                            <p>Add a cashier with an Employee Master record and a linked User Management account.</p>
+                            <p>Select the assigned manager or an employee, or create a new cashier.</p>
                             <button className="store-secondary-button" type="button" onClick={openCashierForm} disabled={userRole !== "SUPER_ADMIN"}>
                                 <Plus size={15} /> Add Cashier
                             </button>
@@ -1512,13 +1598,21 @@ export default function DailyCashReport() {
                         {userRole !== "SUPER_ADMIN" && <p className="store-help-text">Only Super Admin can create User Management accounts.</p>}
                         <div className="store-grid two">
                             <Field label="Primary Cashier">
-                                <input readOnly value={selectedPrimaryCashier?.name || "Not assigned"} />
+                                <select value={form.cashierAssignment.primary ? `employee:${form.cashierAssignment.primary}` : form.cashierAssignment.primaryUser ? `user:${form.cashierAssignment.primaryUser}` : ""} onChange={(event) => selectCashier("primary", event.target.value)}>
+                                    <option value="">Not assigned</option>
+                                    {cashierManagers.map((manager) => <option key={`user:${manager._id}`} value={`user:${manager._id}`}>{manager.name} (Manager)</option>)}
+                                    {cashierEmployees.map((employee) => <option key={`employee:${employee._id}`} value={`employee:${employee._id}`}>{employee.name} (Employee)</option>)}
+                                </select>
                             </Field>
                             <Field label="Primary Cashier Contact Number">
                                 <input readOnly value={selectedPrimaryCashier?.mobile || ""} />
                             </Field>
                             <Field label="Alternate Cashier">
-                                <input readOnly value={selectedAlternateCashier?.name || "Not assigned"} />
+                                <select value={form.cashierAssignment.alternate ? `employee:${form.cashierAssignment.alternate}` : form.cashierAssignment.alternateUser ? `user:${form.cashierAssignment.alternateUser}` : ""} onChange={(event) => selectCashier("alternate", event.target.value)}>
+                                    <option value="">Not assigned</option>
+                                    {cashierManagers.map((manager) => <option key={`user:${manager._id}`} value={`user:${manager._id}`}>{manager.name} (Manager)</option>)}
+                                    {cashierEmployees.map((employee) => <option key={`employee:${employee._id}`} value={`employee:${employee._id}`}>{employee.name} (Employee)</option>)}
+                                </select>
                             </Field>
                             <Field label="Alternate Cashier Contact Number">
                                 <input readOnly value={selectedAlternateCashier?.mobile || ""} />
@@ -1528,9 +1622,9 @@ export default function DailyCashReport() {
                                     <option value="FULL_DAY">Full Day</option><option value="MORNING">Morning</option><option value="EVENING">Evening</option><option value="NIGHT">Night</option>
                                 </select>
                             </Field>
-                            <Field label="Assignment Effective Date"><input type="date" required={Boolean(form.cashierAssignment.primary || form.cashierAssignment.alternate)} value={form.cashierAssignment.effectiveDate || ""} onChange={(event) => updateNested("cashierAssignment", "effectiveDate", event.target.value)} /></Field>
+                            <Field label="Assignment Effective Date"><input type="date" required={Boolean(form.cashierAssignment.primary || form.cashierAssignment.alternate || form.cashierAssignment.primaryUser || form.cashierAssignment.alternateUser)} value={form.cashierAssignment.effectiveDate || ""} onChange={(event) => updateNested("cashierAssignment", "effectiveDate", event.target.value)} /></Field>
                         </div>
-                        {userRole === "SUPER_ADMIN" && [selectedPrimaryCashier, selectedAlternateCashier].filter((cashier) => cashier && !cashier.hasUserAccount).map((cashier) => (
+                        {userRole === "SUPER_ADMIN" && [selectedPrimaryCashier, selectedAlternateCashier].filter((cashier) => cashier && employees.some((employee) => employee._id === cashier._id) && !cashier.hasUserAccount).map((cashier) => (
                             <button key={cashier._id} className="store-secondary-button" type="button" onClick={() => openEmployeeUserForm(cashier, "STORE_CASHIER")}>
                                 Create User for {cashier.name}
                             </button>
@@ -1801,7 +1895,7 @@ export default function DailyCashReport() {
                 <section className="store-list-section">
                     <div className="store-list-heading">
                         <div><h2>Store Master</h2><p>View, edit and manage active status for all stores.</p></div>
-                        <button className="store-primary-button" type="button" onClick={beginCreate}><Plus size={16} /> Create Store</button>
+                        {canCreateStore && <button className="store-primary-button" type="button" onClick={beginCreate}><Plus size={16} /> Create Store</button>}
                     </div>
                     {loading ? <div className="store-empty-state">Loading stores...</div> : stores.length === 0 ? (
                         <div className="store-empty-state">No stores created yet.</div>
@@ -1815,12 +1909,12 @@ export default function DailyCashReport() {
                                             <td><strong>{store.storeName}</strong><small>{store.storeId} · {store.storeCode}</small></td>
                                             <td>{[store.city, store.state].filter(Boolean).join(", ") || "—"}</td>
                                             <td>{selectedStoreManager(store)}</td>
-                                            <td>{store.cashier?.name || "Not assigned"}</td>
+                                            <td>{store.cashierAssignment?.primaryUser?.name || store.cashier?.name || "Not assigned"}</td>
                                             <td><span className={`store-status ${store.status.toLowerCase()}`}>{store.status}</span></td>
                                             <td className="store-actions-cell">
                                                 <button type="button" onClick={() => setViewingStore(viewingStore?._id === store._id ? null : store)}>View</button>
-                                                <button type="button" onClick={() => beginEdit(store)}><Pencil size={14} /> Edit</button>
-                                                <button type="button" onClick={() => changeStatus(store)}>{store.status === "ACTIVE" ? "Deactivate" : "Activate"}</button>
+                                                {canEditStore && <button type="button" onClick={() => beginEdit(store)}><Pencil size={14} /> Edit</button>}
+                                                {isAdmin && <button type="button" onClick={() => changeStatus(store)}>{store.status === "ACTIVE" ? "Deactivate" : "Activate"}</button>}
                                             </td>
                                         </tr>
                                     ))}
@@ -1846,10 +1940,10 @@ export default function DailyCashReport() {
                                 <span><b>Weekly holiday</b>{viewingStore.weeklyHoliday || "—"}</span>
                                 <span><b>Manager</b>{selectedStoreManager(viewingStore)}</span>
                                 <span><b>Assigned employees</b>{viewingStore.employeeAssignmentDetails?.length || viewingStore.employeeAssignments?.length || 0}{viewingStore.managerAssignment ? " + manager" : ""}</span>
-                                <span><b>Primary cashier</b>{viewingStore.cashierAssignment?.primary?.name || viewingStore.cashier?.name || "Not assigned"}</span>
-                                <span><b>Primary cashier ID / contact</b>{[viewingStore.cashierAssignment?.primary?.employeeId, viewingStore.cashierAssignment?.primary?.mobile].filter(Boolean).join(" · ") || "—"}</span>
-                                <span><b>Alternate cashier</b>{viewingStore.cashierAssignment?.alternate?.name || "Not assigned"}</span>
-                                <span><b>Alternate cashier ID / contact</b>{[viewingStore.cashierAssignment?.alternate?.employeeId, viewingStore.cashierAssignment?.alternate?.mobile].filter(Boolean).join(" · ") || "—"}</span>
+                                <span><b>Primary cashier</b>{viewingStore.cashierAssignment?.primary?.name || viewingStore.cashierAssignment?.primaryUser?.name || viewingStore.cashier?.name || "Not assigned"}</span>
+                                <span><b>Primary cashier ID / contact</b>{[viewingStore.cashierAssignment?.primary?.employeeId || viewingStore.cashierAssignment?.primaryUser?.userId, viewingStore.cashierAssignment?.primary?.mobile || viewingStore.cashierAssignment?.primaryUser?.mobile].filter(Boolean).join(" · ") || "—"}</span>
+                                <span><b>Alternate cashier</b>{viewingStore.cashierAssignment?.alternate?.name || viewingStore.cashierAssignment?.alternateUser?.name || "Not assigned"}</span>
+                                <span><b>Alternate cashier ID / contact</b>{[viewingStore.cashierAssignment?.alternate?.employeeId || viewingStore.cashierAssignment?.alternateUser?.userId, viewingStore.cashierAssignment?.alternate?.mobile || viewingStore.cashierAssignment?.alternateUser?.mobile].filter(Boolean).join(" · ") || "—"}</span>
                                 <span><b>Cash limit</b>₹{Number(viewingStore.financialSettings?.maximumClosingCashLimit || 0).toLocaleString("en-IN")}</span>
                                 <span><b>Minimum opening cash</b>₹{Number(viewingStore.financialSettings?.minimumOpeningCash || 0).toLocaleString("en-IN")}</span>
                                 <span><b>Daily expense limit</b>₹{Number(viewingStore.financialSettings?.dailyExpenseLimit || 0).toLocaleString("en-IN")}</span>
@@ -1979,7 +2073,7 @@ export default function DailyCashReport() {
                             <h4><History size={15} /> Cashier Handover History</h4>
                             {viewingStore.cashierAssignmentHistory?.length ? viewingStore.cashierAssignmentHistory.map((entry) => (
                                 <div className="store-history-entry" key={entry._id}>
-                                    <strong>{entry.assignment?.primary?.name || "No primary"} / {entry.assignment?.alternate?.name || "No alternate"}</strong>
+                                    <strong>{entry.assignment?.primary?.name || entry.assignment?.primaryUser?.name || "No primary"} / {entry.assignment?.alternate?.name || entry.assignment?.alternateUser?.name || "No alternate"}</strong>
                                     <span>{entry.assignment?.assignedShift || "Full Day"} · {entry.effectiveFrom ? new Date(entry.effectiveFrom).toLocaleDateString() : "—"}</span>
                                     <small>Handover {entry.handoverVerified ? "verified" : "not verified"} · Takeover {entry.takeoverVerified ? "verified" : "not verified"}</small>
                                 </div>
@@ -2002,7 +2096,7 @@ export default function DailyCashReport() {
                                 <Field label="Shift *"><select required value={newReport.shift} onChange={(event) => {
                                     const shift = event.target.value;
                                     const cashier = resolveAssignedCashier(selectedReportStore, shift, reportOptions.employees);
-                                    setNewReport((current) => ({ ...current, shift, cashierEmployeeId: cashier.employeeId }));
+                                    setNewReport((current) => ({ ...current, shift, cashierEmployeeId: cashier.employeeId, cashierId: cashier.userId }));
                                 }}><option value="Morning">Morning</option><option value="Evening">Evening</option><option value="Full Day">Full Day</option></select></Field>
                                 <Field label="Branch *"><select required value={newReport.branch} onChange={(event) => setNewReport((current) => ({ ...current, branch: event.target.value, storeName: "", storeId: "", cashierId: "", cashierEmployeeId: "" }))}><option value="">Select branch</option>{reportBranches.map((branch) => <option key={branch.branchName} value={branch.branchName}>{branch.branchName}</option>)}</select></Field>
                                 <Field label="Store *"><select required value={newReport.storeName} onChange={(event) => {
@@ -2015,7 +2109,7 @@ export default function DailyCashReport() {
                                         storeName: name,
                                         storeId: store?._id || "",
                                         cashierEmployeeId: cashier.employeeId,
-                                        cashierId: "",
+                                        cashierId: cashier.userId,
                                     }));
                                 }}><option value="">Select store</option>{(storesByReportBranch[newReport.branch] || []).map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>
                                 <Field label="Store Manager"><input readOnly value={selectedReportStore?.managerAssignment?.name || selectedReportStore?.managerAssignment?.user?.name || selectedReportStore?.managerAssignment?.employee?.name || ""} placeholder="Auto-fetched from Store" /></Field>
@@ -2039,14 +2133,16 @@ export default function DailyCashReport() {
                     {loadingReports ? <p>Loading daily reports...</p> : filteredReports.length === 0 ? (
                         <p className="store-help-text">No existing daily reports match these filters.</p>
                     ) : <div className="store-table-wrapper"><table className="store-table">
-                        <thead><tr><th>Report Date</th><th>Branch</th><th>Store</th><th>Manager</th><th>Net Sales</th><th>Closing Cash</th><th>Action</th></tr></thead>
+                        <thead><tr><th>Report Date</th><th>Branch</th><th>Store</th><th>Manager</th><th>Status</th>{canViewStoreFinancials && <><th>Net Sales</th><th>Closing Cash</th></>}<th>Action</th></tr></thead>
                         <tbody>{filteredReports.map((report) => <tr key={report._id}>
                             <td>{String(report.reportDate).slice(0, 10)}</td><td>{report.branch}</td><td>{report.storeName}</td>
-                            <td>{report.storeManagerName || "—"}</td><td>₹{Number(report.netSales || 0).toLocaleString("en-IN")}</td>
-                            <td>₹{Number(report.actualClosingCash ?? report.closingBalance ?? 0).toLocaleString("en-IN")}</td>
+                            <td>{report.storeManagerName || "—"}</td><td>{report.status || "DRAFT"}</td>
+                            {canViewStoreFinancials && <><td>₹{Number(report.netSales || 0).toLocaleString("en-IN")}</td>
+                            <td>₹{Number(report.actualClosingCash ?? report.closingBalance ?? 0).toLocaleString("en-IN")}</td></>}
                             <td><div className="store-row-actions">
                                 <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations?view=1`)}>View</button>
                                 {canEditReports && <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations`)}>Edit</button>}
+                                {canApproveReports && report.status === "SUBMITTED" && <button type="button" className="store-secondary-button" disabled={approvingReportId === report._id} onClick={() => approveDailyReport(report._id)}>{approvingReportId === report._id ? "Approving..." : "Approve"}</button>}
                                 <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations?view=1&download=1`)}>PDF</button>
                             </div></td>
                         </tr>)}</tbody>
