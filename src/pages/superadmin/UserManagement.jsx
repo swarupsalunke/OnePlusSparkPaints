@@ -530,6 +530,9 @@ const UserManagement = () => {
             case "STORE_CASHIER":
                 return "role-cashier";
 
+            case "STORE_EMPLOYEE":
+                return "role-default";
+
             case "DEALER":
                 return "role-dealer";
 
@@ -1417,6 +1420,7 @@ const UserManagement = () => {
                             <option>SALES_EXECUTIVE</option>
                             <option>ACCOUNTANT</option>
                             <option>STORE_CASHIER</option>
+                            <option>STORE_EMPLOYEE</option>
                             <option>DEALER</option>
                             <option>PAINTER</option>
                             <option>MANAGER</option>
@@ -3032,6 +3036,7 @@ const getDepartment = (role) => {
 
         case "STORE_MANAGER":
         case "STORE_CASHIER":
+        case "STORE_EMPLOYEE":
             return "Store";
 
         case "HR_ADMIN_EXECUTIVE":

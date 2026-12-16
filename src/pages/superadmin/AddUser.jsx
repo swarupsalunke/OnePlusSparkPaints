@@ -159,6 +159,7 @@ const AddUser = () => {
     "SALES_EXECUTIVE",
     "ACCOUNTANT",
     "STORE_CASHIER",
+    "STORE_EMPLOYEE",
     "DEALER",
     "PAINTER",
   ]

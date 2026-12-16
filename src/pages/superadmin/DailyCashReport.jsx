@@ -234,6 +234,7 @@ const employeeAssignmentForm = () => ({
     email: "",
     mobile: "",
     designation: "Store Assistant",
+    password: "",
     monthlySalary: "",
     incentivePercent: "1",
     joiningDate: "",
@@ -246,6 +247,7 @@ const cashierAssignmentForm = () => ({
     email: "",
     mobile: "",
     designation: "Cashier",
+    password: "",
     cashierType: "PRIMARY",
     assignmentDate: localDateTime().slice(0, 10),
 });
@@ -375,6 +377,10 @@ export default function DailyCashReport() {
     const [cashierForm, setCashierForm] = useState(cashierAssignmentForm);
     const [cashierFormError, setCashierFormError] = useState("");
     const [savingCashier, setSavingCashier] = useState(false);
+    const [accountTarget, setAccountTarget] = useState(null);
+    const [accountPassword, setAccountPassword] = useState("");
+    const [accountError, setAccountError] = useState("");
+    const [savingAccount, setSavingAccount] = useState(false);
     const [bankDetailsOpen, setBankDetailsOpen] = useState(false);
     const [bankDetailsForm, setBankDetailsForm] = useState(emptyStoreBankDetailsForm);
     const [editingBankDetailsId, setEditingBankDetailsId] = useState("");
@@ -496,7 +502,61 @@ export default function DailyCashReport() {
 
     const closeEmployeeForm = () => {
         setEmployeeFormOpen(false);
+        setEmployeeForm(employeeAssignmentForm());
         setEmployeeFormError("");
+    };
+
+    const createEmployeeUser = async (employee, role, password) => {
+        const response = await axios.post(USERS_API, {
+            employee: employee._id,
+            name: employee.name,
+            email: employee.email,
+            mobile: employee.mobile,
+            designation: employee.designation,
+            department: employee.department || "Store",
+            branch: form.storeName.trim(),
+            password,
+            role,
+            status: "ACTIVE",
+        }, { headers });
+        if (!response.data?.success || !response.data?.user?._id) {
+            throw new Error(response.data?.message || "User account was not created");
+        }
+        setEmployees((current) => current.map((item) =>
+            item._id === employee._id ? { ...item, hasUserAccount: true } : item
+        ));
+    };
+
+    const openEmployeeUserForm = (employee, role) => {
+        setAccountTarget({ employee, role });
+        setAccountPassword("");
+        setAccountError("");
+    };
+
+    const closeEmployeeUserForm = () => {
+        setAccountTarget(null);
+        setAccountPassword("");
+        setAccountError("");
+    };
+
+    const saveEmployeeUser = async () => {
+        if (savingAccount || !accountTarget) return;
+        if (!accountPassword.trim()) {
+            setAccountError("Enter a temporary password.");
+            return;
+        }
+        setSavingAccount(true);
+        setAccountError("");
+        try {
+            await createEmployeeUser(accountTarget.employee, accountTarget.role, accountPassword);
+            setSuccess(`${accountTarget.employee.name} was added to User Management.`);
+            closeEmployeeUserForm();
+        } catch (requestError) {
+            console.error("Create employee user error:", requestError);
+            setAccountError(requestError.response?.data?.message || requestError.message || "Unable to create user account");
+        } finally {
+            setSavingAccount(false);
+        }
     };
 
     const openCashierForm = () => {
@@ -517,8 +577,8 @@ export default function DailyCashReport() {
         const email = cashierForm.email.trim().toLowerCase();
         const mobile = cashierForm.mobile.trim();
         const designation = cashierForm.designation.trim();
-        if (!name || !email || !mobile || !designation || !cashierForm.assignmentDate) {
-            setCashierFormError("Complete the cashier name, mobile, email, designation and assignment date.");
+        if (!name || !email || !mobile || !designation || !cashierForm.assignmentDate || !cashierForm.password.trim()) {
+            setCashierFormError("Complete the cashier details and temporary password.");
             return;
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -560,7 +620,13 @@ export default function DailyCashReport() {
                 },
             }));
             closeCashierForm();
-            setSuccess(`${employee.name} was added to Employee Master and assigned as ${cashierForm.cashierType === "PRIMARY" ? "Primary" : "Alternate"} Cashier. Save the store to persist the assignment.`);
+            try {
+                await createEmployeeUser(employee, "STORE_CASHIER", cashierForm.password);
+                setSuccess(`${employee.name} was added to Employee Master and User Management. Save the store to persist the cashier assignment.`);
+            } catch (accountRequestError) {
+                console.error("Create cashier user error:", accountRequestError);
+                setError(`Cashier ${employee.employeeId} was created, but the User account was not: ${accountRequestError.response?.data?.message || accountRequestError.message}. Use Create User to retry, and save the store assignment.`);
+            }
         } catch (requestError) {
             console.error("Create store cashier error:", requestError);
             setCashierFormError(requestError.response?.data?.message || requestError.message || "Unable to create cashier");
@@ -646,11 +712,11 @@ export default function DailyCashReport() {
         const monthlySalary = Number(employeeForm.monthlySalary);
         const incentivePercent = Number(employeeForm.incentivePercent);
         if (!name || !email || !mobile || !designation ||
-            !employeeForm.joiningDate || !employeeForm.assignmentDate ||
+            !employeeForm.joiningDate || !employeeForm.assignmentDate || !employeeForm.password.trim() ||
             employeeForm.monthlySalary === "" || employeeForm.incentivePercent === "" ||
             !Number.isFinite(monthlySalary) || monthlySalary < 0 ||
             !Number.isFinite(incentivePercent) || incentivePercent < 0) {
-            setEmployeeFormError("Complete all employee details, salary, incentive and both dates.");
+            setEmployeeFormError("Complete all employee details, temporary password, salary, incentive and both dates.");
             return;
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -696,7 +762,13 @@ export default function DailyCashReport() {
             }));
             closeEmployeeForm();
             setError("");
-            setSuccess(`Employee ${employee.employeeId} created. Save the store to persist the assignment.`);
+            try {
+                await createEmployeeUser(employee, "STORE_EMPLOYEE", employeeForm.password);
+                setSuccess(`Employee ${employee.employeeId} was added to Employee Master and User Management. Save the store to persist the assignment.`);
+            } catch (accountRequestError) {
+                console.error("Create employee user error:", accountRequestError);
+                setError(`Employee ${employee.employeeId} was created, but the User account was not: ${accountRequestError.response?.data?.message || accountRequestError.message}. Use Create User to retry, and save the store assignment.`);
+            }
         } catch (requestError) {
             console.error("Create store employee error:", requestError);
             setEmployeeFormError(requestError.response?.data?.message || requestError.message || "Unable to create employee");
@@ -1083,7 +1155,7 @@ export default function DailyCashReport() {
                         <div>
                             <h2>{editingStoreId ? "Edit Store" : "Create New Store"}</h2>
                             <p>Store ID and Store Code are generated automatically after saving.</p>
-                            <p>Store details are saved on the final step. Employee Master records and uploaded files are created separately when added.</p>
+                            <p>Store details are saved on the final step. Employee and User records and uploaded files are created separately when added.</p>
                         </div>
                         {editingStoreId && <span className="store-code-badge">{stores.find((store) => store._id === editingStoreId)?.storeCode || ""}</span>}
                     </div>
@@ -1294,11 +1366,12 @@ export default function DailyCashReport() {
 
                     <Section active={activeSection === 5} title="5. Store Employee Management" icon={Users}>
                         <div className="store-employee-add">
-                            <p>Create a new employee directly and assign the generated Employee ID to this store.</p>
-                            <button className="store-secondary-button" type="button" onClick={openEmployeeForm}>
+                            <p>Create an Employee Master record and a linked User Management account.</p>
+                            <button className="store-secondary-button" type="button" onClick={openEmployeeForm} disabled={userRole !== "SUPER_ADMIN"}>
                                 <Plus size={15} /> Add Employee
                             </button>
                         </div>
+                        {userRole !== "SUPER_ADMIN" && <p className="store-help-text">Only Super Admin can create User Management accounts.</p>}
                         {employeeFormOpen && (
                             <div className="store-employee-modal-backdrop" role="presentation">
                                 <div
@@ -1324,6 +1397,9 @@ export default function DailyCashReport() {
                                         </Field>
                                         <Field label="Email (required by Employee Master)">
                                             <input required type="email" disabled={savingEmployee} value={employeeForm.email} onChange={(event) => setEmployeeForm((current) => ({ ...current, email: event.target.value }))} />
+                                        </Field>
+                                        <Field label="Temporary Password *">
+                                            <input required type="password" autoComplete="new-password" disabled={savingEmployee} value={employeeForm.password} onChange={(event) => setEmployeeForm((current) => ({ ...current, password: event.target.value }))} />
                                         </Field>
                                     </div>
                                     <div className="store-table-wrap employee-assignment-entry-wrap">
@@ -1406,7 +1482,12 @@ export default function DailyCashReport() {
                                                 <td><input aria-label={`Joining date for ${employee?.name || "employee"}`} type="date" value={assignment.joiningDate || (employee?.joiningDate ? new Date(employee.joiningDate).toISOString().slice(0, 10) : "")} onChange={(event) => updateEmployeeAssignment(index, "joiningDate", event.target.value)} /></td>
                                                 <td><input aria-label={`Assignment date for ${employee?.name || "employee"}`} type="date" value={assignment.assignmentDate || ""} onChange={(event) => updateEmployeeAssignment(index, "assignmentDate", event.target.value)} /></td>
                                                 <td><select value={assignment.employmentStatus || "ACTIVE"} onChange={(event) => updateEmployeeAssignment(index, "employmentStatus", event.target.value)}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></td>
-                                                <td><button className="store-remove-row" type="button" onClick={() => updateForm("employeeAssignments", form.employeeAssignments.filter((_, rowIndex) => rowIndex !== index))} aria-label={`Remove ${employee?.name || "employee"} assignment`}><X size={15} /></button></td>
+                                                <td>
+                                                    {userRole === "SUPER_ADMIN" && employee && !employee.hasUserAccount && (
+                                                        <button className="store-secondary-button" type="button" onClick={() => openEmployeeUserForm(employee, "STORE_EMPLOYEE")}>Create User</button>
+                                                    )}
+                                                    <button className="store-remove-row" type="button" onClick={() => updateForm("employeeAssignments", form.employeeAssignments.filter((_, rowIndex) => rowIndex !== index))} aria-label={`Remove ${employee?.name || "employee"} assignment`}><X size={15} /></button>
+                                                </td>
                                             </tr>
                                         );
                                     })}
@@ -1418,16 +1499,17 @@ export default function DailyCashReport() {
                             <article><span>Total Assigned Staff Including Manager</span><strong>{assignedEmployeeCount}</strong></article>
                             <article><span>Total Monthly Fixed Payroll</span><strong>₹{totalMonthlyPayroll.toLocaleString("en-IN")}</strong></article>
                         </div>
-                        <p className="store-help-text">New employees are created in Employee Master and receive an automatic Employee ID. Save the store to persist the assignment; salary revisions update HR Payroll Master and assignment changes are recorded in history.</p>
+                        <p className="store-help-text">Save the store to persist assignments. Existing employees can be added to User Management individually using Create User; salary revisions continue to update HR Payroll Master.</p>
                     </Section>
 
                     <Section active={activeSection === 6} title="6. Authorized Cashier Management" icon={Wallet}>
                         <div className="store-employee-add">
-                            <p>Add a cashier here. Cashier accounts are saved in Employee Master only and are not added to User Management.</p>
-                            <button className="store-secondary-button" type="button" onClick={openCashierForm}>
+                            <p>Add a cashier with an Employee Master record and a linked User Management account.</p>
+                            <button className="store-secondary-button" type="button" onClick={openCashierForm} disabled={userRole !== "SUPER_ADMIN"}>
                                 <Plus size={15} /> Add Cashier
                             </button>
                         </div>
+                        {userRole !== "SUPER_ADMIN" && <p className="store-help-text">Only Super Admin can create User Management accounts.</p>}
                         <div className="store-grid two">
                             <Field label="Primary Cashier">
                                 <input readOnly value={selectedPrimaryCashier?.name || "Not assigned"} />
@@ -1448,13 +1530,18 @@ export default function DailyCashReport() {
                             </Field>
                             <Field label="Assignment Effective Date"><input type="date" required={Boolean(form.cashierAssignment.primary || form.cashierAssignment.alternate)} value={form.cashierAssignment.effectiveDate || ""} onChange={(event) => updateNested("cashierAssignment", "effectiveDate", event.target.value)} /></Field>
                         </div>
+                        {userRole === "SUPER_ADMIN" && [selectedPrimaryCashier, selectedAlternateCashier].filter((cashier) => cashier && !cashier.hasUserAccount).map((cashier) => (
+                            <button key={cashier._id} className="store-secondary-button" type="button" onClick={() => openEmployeeUserForm(cashier, "STORE_CASHIER")}>
+                                Create User for {cashier.name}
+                            </button>
+                        ))}
                         {cashierFormOpen && (
                             <div className="store-employee-modal-backdrop" role="presentation">
                                 <div className="store-employee-modal" role="dialog" aria-modal="true" aria-labelledby="store-cashier-modal-title">
                                     <header>
                                         <div>
                                             <h3 id="store-cashier-modal-title">Add Cashier</h3>
-                                            <p>This creates a non-login Employee Master record, not a User Management account.</p>
+                                            <p>This creates an Employee Master record and a STORE_CASHIER user account.</p>
                                         </div>
                                         <button type="button" aria-label="Close cashier form" disabled={savingCashier} onClick={closeCashierForm}><X size={18} /></button>
                                     </header>
@@ -1474,6 +1561,9 @@ export default function DailyCashReport() {
                                         </Field>
                                         <Field label="Email *">
                                             <input required type="email" disabled={savingCashier} value={cashierForm.email} onChange={(event) => setCashierForm((current) => ({ ...current, email: event.target.value }))} />
+                                        </Field>
+                                        <Field label="Temporary Password *">
+                                            <input required type="password" autoComplete="new-password" disabled={savingCashier} value={cashierForm.password} onChange={(event) => setCashierForm((current) => ({ ...current, password: event.target.value }))} />
                                         </Field>
                                         <Field label="Designation *">
                                             <input required disabled={savingCashier} value={cashierForm.designation} onChange={(event) => setCashierForm((current) => ({ ...current, designation: event.target.value }))} />
@@ -1507,6 +1597,27 @@ export default function DailyCashReport() {
                             <label><input type="checkbox" checked={form.cashierAssignment.takeoverVerified} onChange={(event) => updateNested("cashierAssignment", "takeoverVerified", event.target.checked)} /> Incoming cashier takeover verified</label>
                         </div>}
                     </Section>
+                    {accountTarget && (
+                        <div className="store-employee-modal-backdrop" role="presentation">
+                            <div className="store-employee-modal" role="dialog" aria-modal="true" aria-labelledby="store-employee-user-title">
+                                <header>
+                                    <div>
+                                        <h3 id="store-employee-user-title">Create User for {accountTarget.employee.name}</h3>
+                                        <p>{accountTarget.employee.email} · {accountTarget.role}</p>
+                                    </div>
+                                    <button type="button" aria-label="Close user form" disabled={savingAccount} onClick={closeEmployeeUserForm}><X size={18} /></button>
+                                </header>
+                                {accountError && <div className="store-alert error" role="alert">{accountError}</div>}
+                                <Field label="Temporary Password *">
+                                    <input type="password" autoComplete="new-password" value={accountPassword} disabled={savingAccount} onChange={(event) => setAccountPassword(event.target.value)} />
+                                </Field>
+                                <footer>
+                                    <button className="store-secondary-button" type="button" disabled={savingAccount} onClick={closeEmployeeUserForm}>Cancel</button>
+                                    <button className="store-primary-button" type="button" disabled={savingAccount} onClick={saveEmployeeUser}>{savingAccount ? "Creating User..." : "Create User"}</button>
+                                </footer>
+                            </div>
+                        </div>
+                    )}
 
                     <Section active={activeSection === 7} title="7. Store-wise Financial Configuration" icon={Wallet}>
                         <div className="store-grid two">
