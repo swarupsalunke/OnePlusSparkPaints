@@ -1274,3 +1274,32 @@
     padding: 14px 16px;
   }
 }
+.dashboard-recovery-alert {
+  align-items: center;
+  background: #fff7e6;
+  border: 1px solid #f3d18a;
+  border-radius: 10px;
+  color: #854d0e;
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  padding: 14px 18px;
+  text-align: left;
+  width: 100%;
+}
+
+.dashboard-recovery-alert > span:nth-child(2) {
+  display: grid;
+  gap: 4px;
+}
+
+.dashboard-recovery-alert small {
+  color: #9a6b22;
+}
+
+.dashboard-recovery-alert-link {
+  font-size: 13px;
+  font-weight: 700;
+  margin-left: auto;
+  white-space: nowrap;
+}

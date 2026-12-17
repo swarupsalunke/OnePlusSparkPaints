@@ -98,6 +98,7 @@ const Sidebar = () => {
     "/birthday-management": "Birthday Management",
     "/feedback-management": "Feedback Management",
     "/follow-up-management": "Follow-up Management",
+    "/recovery-management": "Recovery Management",
     "/bank-payment-sheet": "Bank Payment Sheet",
     "/approval-workflow": "Approval Workflow",
     "/directory": "Directory",
@@ -419,6 +420,16 @@ const Sidebar = () => {
           >
             <Users size={19} />
             <span>Follow-up Management</span>
+          </NavLink>
+
+          <NavLink
+            to="/recovery-management"
+            className={({ isActive }) =>
+              `dashboard-nav-item ${isActive ? "active" : ""}`
+            }
+          >
+            <WalletCards size={19} />
+            <span>Recovery Management</span>
           </NavLink>
 
 

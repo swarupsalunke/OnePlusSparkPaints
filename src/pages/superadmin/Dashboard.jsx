@@ -114,6 +114,8 @@ const Dashboard = () => {
     recentActivities: [],
     systemOverview: [],
   });
+  const [recoveryAlerts, setRecoveryAlerts] = useState([]);
+  const [recoveryAlertsLoaded, setRecoveryAlertsLoaded] = useState(false);
 
 
   const fetchDashboardPreferences = async () => {
@@ -245,6 +247,41 @@ const Dashboard = () => {
     fetchDashboardStats(false, INITIAL_DATE_RANGE);
     fetchDashboardPreferences();
   }, [fetchDashboardStats]);
+
+  useEffect(() => {
+    let active = true;
+    let user = {};
+    try {
+      user = JSON.parse(localStorage.getItem("user") || "{}");
+    } catch (error) {
+      console.error("Recovery dashboard user data error:", error);
+    }
+    const role = String(user.role || "").toUpperCase();
+    const managerHasFinancialAccess = user.permissions?.includes("store:financial:view");
+    const canViewRecovery = ["SUPER_ADMIN", "DIRECTOR", "STORE_OWNER"].includes(role) ||
+      (["STORE_MANAGER", "MANAGER"].includes(role) && managerHasFinancialAccess);
+    if (!canViewRecovery) {
+      setRecoveryAlertsLoaded(true);
+      return () => { active = false; };
+    }
+    const fetchRecoveryAlerts = () => axios.get(`${API_BASE_URL}/recovery/dashboard`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
+    }).then((response) => {
+      if (active && response.data.success) {
+        setRecoveryAlerts(response.data.dueFollowUps || []);
+      }
+    }).catch((error) => {
+      if (active) console.error("Recovery follow-up alert error:", error?.response?.data || error);
+    }).finally(() => {
+      if (active) setRecoveryAlertsLoaded(true);
+    });
+    fetchRecoveryAlerts();
+    const alertRefresh = window.setInterval(fetchRecoveryAlerts, 15 * 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(alertRefresh);
+    };
+  }, []);
 
   const isNumber = (v) => typeof v === "number" && Number.isFinite(v);
   const formatNumber = (v) => (isNumber(v) ? new Intl.NumberFormat("en-IN").format(v) : "—");
@@ -400,6 +437,21 @@ const Dashboard = () => {
 
         </div>
       </div>
+
+      {recoveryAlertsLoaded && recoveryAlerts.length > 0 && (
+        <button
+          type="button"
+          className="dashboard-recovery-alert"
+          onClick={() => navigate("/recovery-management")}
+        >
+          <Bell size={20} />
+          <span>
+            <strong>{recoveryAlerts.length} recovery follow-up{recoveryAlerts.length === 1 ? "" : "s"} due</strong>
+            <small>{recoveryAlerts.slice(0, 3).map((item) => item.customerName).join(" · ")}</small>
+          </span>
+          <span className="dashboard-recovery-alert-link">Review follow-ups</span>
+        </button>
+      )}
 
       {visibleViews.includes("statistics") && (
         <div className="dashboard-stats-grid">

@@ -8,39 +8,66 @@ import "../../css/superadmin/dailyReportOperations.css";
 const API = `${API_BASE_URL}/api/daily-cash-reports`;
 const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const localDateTimeInput = (date = new Date()) =>
+  new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const SECTION_LIST = [
   ["opening", "Opening & Store Details"],
+  ["transactions", "Day-to-Day Transactions"],
   ["sales", "Sales Details"],
   ["purchases", "Purchase Details"],
   ["payments", "Payment & Collections"],
   ["expenses", "Expenses"],
+  ["bankTransactions", "Bank Transactions"],
   ["attendance", "Attendance & Salary"],
   ["stock", "Stock Inward & Outward"],
   ["returns", "Sales Return"],
   ["commission", "Commission & Incentive"],
+  ["customerActivity", "Customer Activity"],
+  ["painterActivity", "Painter Activity"],
   ["cash", "Closing Cash Summary"],
-  ["tally", "Closing Stock & Tally"],
+  ["tally", "Closing Stock / Tally"],
   ["submission", "Photos, Notes & Final Submission"],
+];
+const TRANSACTION_TYPES = [
+  ["CASH_SALE", "Cash Sale", "INFLOW"],
+  ["ONLINE_SALE", "Online Sale", "INFLOW"],
+  ["CREDIT_SALE", "Credit Sale", "INFLOW"],
+  ["CREDIT_RECOVERY", "Credit Recovery", "INFLOW"],
+  ["ADVANCE_RECEIVED", "Advance Received", "INFLOW"],
+  ["CASH_RECEIVED_FROM_COMPANY", "Cash Received from Company", "INFLOW"],
+  ["BANK_WITHDRAWAL", "Bank Withdrawal", "INFLOW"],
+  ["CASH_EXPENSE", "Cash Expense", "OUTFLOW"],
+  ["CASH_DEPOSIT", "Cash Deposited in Bank", "OUTFLOW"],
+  ["CUSTOMER_REFUND", "Customer Refund", "OUTFLOW"],
+  ["SUPPLIER_PAYMENT", "Supplier Payment", "OUTFLOW"],
+  ["PAINTER_CASHBACK_PAID", "Painter Cashback Paid", "OUTFLOW"],
+  ["CASH_TRANSFER_TO_COMPANY", "Cash Transfer to Company", "OUTFLOW"],
 ];
 const ROW_FIELDS = {
   sales: [["invoiceNo", "Invoice No."], ["customerName", "Customer"], ["amount", "Net amount", "number"], ["paymentMode", "Sale mode", "salesMode"]],
   purchases: [["billNo", "Bill No."], ["vendorName", "Supplier"], ["amount", "Bill amount", "number"], ["paymentStatus", "Payment status", "purchaseStatus"], ["paidAmount", "Paid amount", "number"]],
   payments: [["classification", "Type", "classification"], ["customerName", "Customer"], ["receiptNo", "Receipt No."], ["invoiceNo", "Invoice No."], ["amount", "Amount", "number"], ["paymentMode", "Mode", "mode"]],
   expenses: [["referenceNo", "Reference No."], ["expenseHead", "Category"], ["payee", "Payee"], ["amount", "Amount", "number"], ["paymentMode", "Mode", "mode"], ["billAttachment", "Voucher URL"]],
+  bankTransactions: [["transactionType", "Type", "bankTransactionType"], ["amount", "Amount", "number"], ["referenceNo", "Reference No."], ["bankName", "Bank / Account"], ["remarks", "Remarks"]],
   attendance: [["employeeName", "Employee"], ["status", "Attendance", "attendance"], ["checkIn", "Check-in"], ["checkOut", "Check-out"], ["remarks", "Notes"]],
   stock: [["productName", "Item"], ["movementType", "Movement", "movement"], ["quantity", "Quantity", "number"], ["unit", "Unit"], ["value", "Value", "number"]],
   returns: [["returnNo", "Return No."], ["invoiceNo", "Invoice No."], ["customerName", "Customer"], ["amount", "Refund amount", "number"], ["refundMode", "Refund mode", "mode"]],
   commission: [["payee", "Painter / Staff"], ["commissionType", "Type"], ["amount", "Amount", "number"], ["remarks", "Notes"]],
+  customerActivity: [["activityType", "Activity", "customerActivity"], ["customerName", "Customer"], ["contactNumber", "Contact"], ["referenceNo", "Quotation / Order No."], ["followUpDate", "Follow-up Date", "date"], ["comments", "Comments"]],
+  painterActivity: [["activityType", "Activity", "painterActivity"], ["painterName", "Painter"], ["contactNumber", "Contact"], ["registrationNo", "Registration No."], ["activityDetails", "Details"]],
 };
 const DEFAULT_ROWS = {
   sales: { invoiceNo: "", customerName: "", amount: "", paymentMode: "CASH" },
   purchases: { billNo: "", vendorName: "", amount: "", paymentStatus: "CREDIT", paidAmount: "", paymentMode: "CASH" },
-  payments: { classification: "TODAYS_SALE", customerName: "", receiptNo: "", invoiceNo: "", amount: "", paymentMode: "CASH" },
+  payments: { classification: "OLD_RECOVERY", customerName: "", receiptNo: "", invoiceNo: "", amount: "", paymentMode: "CASH" },
   expenses: { referenceNo: "", expenseHead: "", payee: "", amount: "", paymentMode: "CASH", billAttachment: "" },
+  bankTransactions: { transactionType: "DEPOSIT", amount: "", referenceNo: "", bankName: "", remarks: "" },
   attendance: { employeeName: "", status: "PRESENT", checkIn: "", checkOut: "", remarks: "" },
   stock: { productName: "", movementType: "INWARD", quantity: "", unit: "", value: "" },
   returns: { returnNo: "", invoiceNo: "", customerName: "", amount: "", refundMode: "CASH" },
   commission: { payee: "", commissionType: "PAINTER", amount: "", remarks: "" },
+  customerActivity: { activityType: "ENQUIRY", customerName: "", contactNumber: "", referenceNo: "", followUpDate: "", comments: "" },
+  painterActivity: { activityType: "PAINTER_VISIT", painterName: "", contactNumber: "", registrationNo: "", activityDetails: "" },
 };
 
 const linkedRowsFor = (key, sources) => {
@@ -63,12 +90,12 @@ function RowsEditor({ section, rows = [], onChange, disabled }) {
     }
     if (type === "mode" || type === "refundMode") {
       return <select aria-label={label} disabled={disabled} value={row[field] || "CASH"} onChange={(event) => setRow(index, field, event.target.value)}>
-        {["CASH", "UPI", "CARD", "NET_BANKING", "OTHER"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
+        {["CASH", "UPI", "CARD", "NET_BANKING", "CHEQUE", "OTHER"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
       </select>;
     }
     if (type === "salesMode") {
       return <select aria-label={label} disabled={disabled} value={row[field] || "CASH"} onChange={(event) => setRow(index, field, event.target.value)}>
-        {["CASH", "UPI", "CARD", "NET_BANKING", "OTHER", "CREDIT"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
+        {["CASH", "UPI", "CARD", "NET_BANKING", "CHEQUE", "OTHER", "CREDIT"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
       </select>;
     }
     if (type === "purchaseStatus") {
@@ -77,21 +104,36 @@ function RowsEditor({ section, rows = [], onChange, disabled }) {
       </select>;
     }
     if (type === "classification") {
-      return <select aria-label={label} disabled={disabled} value={row[field] || "TODAYS_SALE"} onChange={(event) => setRow(index, field, event.target.value)}>
+      return <select aria-label={label} disabled={disabled} value={row[field] || "OLD_RECOVERY"} onChange={(event) => setRow(index, field, event.target.value)}>
         {["TODAYS_SALE", "OLD_RECOVERY", "CUSTOMER_ADVANCE"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
       </select>;
     }
     if (type === "attendance") {
       return <select aria-label={label} disabled={disabled} value={row[field] || "PRESENT"} onChange={(event) => setRow(index, field, event.target.value)}>
-        {["PRESENT", "HALF_DAY", "LEAVE"].map((item) => <option key={item}>{item}</option>)}
+        {["PRESENT", "ABSENT", "HALF_DAY", "LEAVE", "WEEKLY_OFF"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
       </select>;
     }
     if (type === "movement") {
       return <select aria-label={label} disabled={disabled} value={row[field] || "INWARD"} onChange={(event) => setRow(index, field, event.target.value)}>
-        {["INWARD", "OUTWARD"].map((item) => <option key={item}>{item}</option>)}
+        {["INWARD", "OUTWARD", "TRANSFER", "DAMAGE", "CLOSING"].map((item) => <option key={item}>{item}</option>)}
       </select>;
     }
-    return <input aria-label={label} type={type === "number" ? "number" : "text"} min={type === "number" ? "0" : undefined} step={type === "number" ? "0.01" : undefined} disabled={disabled} value={row[field] ?? ""} placeholder={label} onChange={(event) => setRow(index, field, event.target.value)} />;
+    if (type === "bankTransactionType") {
+      return <select aria-label={label} disabled={disabled} value={row[field] || "DEPOSIT"} onChange={(event) => setRow(index, field, event.target.value)}>
+        <option value="DEPOSIT">Cash deposit</option><option value="WITHDRAWAL">Cash withdrawal</option>
+      </select>;
+    }
+    if (type === "customerActivity") {
+      return <select aria-label={label} disabled={disabled} value={row[field] || "ENQUIRY"} onChange={(event) => setRow(index, field, event.target.value)}>
+        {["ENQUIRY", "QUOTATION", "ORDER", "FOLLOW_UP", "SITE_VISIT"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
+      </select>;
+    }
+    if (type === "painterActivity") {
+      return <select aria-label={label} disabled={disabled} value={row[field] || "PAINTER_VISIT"} onChange={(event) => setRow(index, field, event.target.value)}>
+        {["NEW_REGISTRATION", "PAINTER_VISIT", "SPARK_CLUB"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
+      </select>;
+    }
+    return <input aria-label={label} type={type === "number" || type === "date" ? type : "text"} min={type === "number" ? "0" : undefined} step={type === "number" ? "0.01" : undefined} disabled={disabled} value={row[field] ?? ""} placeholder={label} onChange={(event) => setRow(index, field, event.target.value)} />;
   };
   if (!fields.length) return null;
   return <div className="daily-report-row-editor">
@@ -128,6 +170,20 @@ export default function DailyReportOperations() {
   const [success, setSuccess] = useState("");
   const [previewPhoto, setPreviewPhoto] = useState("");
   const [uploading, setUploading] = useState("");
+  const [resubmittingOpening, setResubmittingOpening] = useState(false);
+  const [savingTransaction, setSavingTransaction] = useState(false);
+  const [uploadingTransactionDocument, setUploadingTransactionDocument] = useState(false);
+  const [transactionForm, setTransactionForm] = useState({
+    transactionDate: localDateTimeInput(),
+    transactionType: "CASH_SALE",
+    counterpartyName: "",
+    invoiceNumber: "",
+    amount: "",
+    paymentMode: "CASH",
+    bankReferenceNumber: "",
+    description: "",
+    supportingDocument: null,
+  });
   const initialPhotosHandled = useRef(false);
   const automaticPdfHandled = useRef(false);
 
@@ -135,9 +191,13 @@ export default function DailyReportOperations() {
     try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; }
   }, []);
   const userRole = String(currentUser.role || "").toUpperCase();
-  const canEditReports = ["SUPER_ADMIN", "DIRECTOR", "MANAGER"].includes(userRole);
+  const canEditReports = ["SUPER_ADMIN", "DIRECTOR", "MANAGER", "STORE_MANAGER"].includes(userRole) ||
+    (userRole === "STORE_OWNER" && currentUser.permissions?.includes("daily-report:create"));
+  const canApproveTransactions = ["SUPER_ADMIN", "DIRECTOR"].includes(userRole) ||
+    (userRole === "STORE_OWNER" && currentUser.permissions?.includes("daily-report:approve"));
   const readOnly = searchParams.get("view") === "1" ||
-    !canEditReports;
+    !canEditReports ||
+    report?.status === "APPROVED";
   const sectionState = useMemo(() => new Map((report?.sectionProgress || []).map((item) => [item.key, item.status])), [report]);
   const completeCount = SECTION_LIST.filter(([key]) => sectionState.get(key) === "COMPLETE").length;
   const linkedRows = linkedRowsFor(activeKey, sources);
@@ -164,6 +224,10 @@ export default function DailyReportOperations() {
       }
       setReport(loadedReport);
       setSectionData(loadedReport.sectionData || {});
+      setTransactionForm((current) => ({
+        ...current,
+        transactionDate: `${String(loadedReport.reportDate).slice(0, 10)}T${loadedReport.reportTime || "09:00"}`,
+      }));
       setEmployees(optionsResponse.data.employees || []);
       const rawSources = sourcesResponse.data.sources;
       setSources({
@@ -222,6 +286,110 @@ export default function DailyReportOperations() {
     [key]: { ...(current[key] || {}), ...patch },
   }));
   const updateRows = (key, rows) => updateData(key, { manualRows: rows });
+
+  const updateTransactionType = (transactionType) => {
+    const suggestedMode = {
+      CASH_SALE: "CASH",
+      ONLINE_SALE: "UPI",
+      CREDIT_SALE: "CREDIT",
+    }[transactionType];
+    setTransactionForm((current) => ({
+      ...current,
+      transactionType,
+      paymentMode: suggestedMode || (current.paymentMode === "CREDIT" ? "CASH" : current.paymentMode),
+    }));
+  };
+
+  const createTransaction = async (event) => {
+    event.preventDefault();
+    if (savingTransaction || readOnly) return;
+    setSavingTransaction(true);
+    setError("");
+    setSuccess("");
+    try {
+      const response = await axios.post(`${API}/${id}/transactions`, transactionForm, auth());
+      if (!response.data?.success || !response.data?.report) {
+        throw new Error(response.data?.message || "Unable to save transaction");
+      }
+      setReport(response.data.report);
+      setTransactionForm((current) => ({
+        ...current,
+        counterpartyName: "",
+        invoiceNumber: "",
+        amount: "",
+        bankReferenceNumber: "",
+        description: "",
+        supportingDocument: null,
+      }));
+      setSuccess(`Transaction ${response.data.transaction.transactionId} saved.`);
+    } catch (requestError) {
+      console.error("Create daily transaction error:", requestError);
+      setError(requestError.response?.data?.message || requestError.message || "Unable to save transaction");
+    } finally {
+      setSavingTransaction(false);
+    }
+  };
+
+  const uploadTransactionDocument = async (file) => {
+    if (!file) return;
+    setUploadingTransactionDocument(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("category", "transaction-document");
+      const response = await axios.post(`${API}/upload`, form, {
+        headers: { ...auth().headers, "Content-Type": "multipart/form-data" },
+      });
+      if (!response.data?.success || !response.data.file?.fileUrl) {
+        throw new Error(response.data?.message || "Unable to upload transaction document");
+      }
+      setTransactionForm((current) => ({ ...current, supportingDocument: response.data.file }));
+    } catch (requestError) {
+      console.error("Upload transaction document error:", requestError);
+      setError(requestError.response?.data?.message || requestError.message || "Unable to upload transaction document");
+    } finally {
+      setUploadingTransactionDocument(false);
+    }
+  };
+
+  const deleteTransaction = async (transactionId) => {
+    if (!window.confirm("Delete this pending transaction?")) return;
+    setError("");
+    try {
+      const response = await axios.delete(`${API}/${id}/transactions/${transactionId}`, auth());
+      if (!response.data?.success || !response.data?.report) {
+        throw new Error(response.data?.message || "Unable to delete transaction");
+      }
+      setReport(response.data.report);
+      setSuccess("Transaction deleted.");
+    } catch (requestError) {
+      console.error("Delete daily transaction error:", requestError);
+      setError(requestError.response?.data?.message || requestError.message || "Unable to delete transaction");
+    }
+  };
+
+  const reviewTransaction = async (transactionId, approvalStatus) => {
+    const rejectionReason = approvalStatus === "REJECTED"
+      ? window.prompt("Enter the reason for rejecting this transaction:")
+      : "";
+    if (approvalStatus === "REJECTED" && !rejectionReason?.trim()) return;
+    setError("");
+    try {
+      const response = await axios.post(`${API}/${id}/transactions/${transactionId}/review`, {
+        approvalStatus,
+        rejectionReason,
+      }, auth());
+      if (!response.data?.success || !response.data?.report) {
+        throw new Error(response.data?.message || "Unable to review transaction");
+      }
+      setReport(response.data.report);
+      setSuccess(`Transaction ${approvalStatus.toLowerCase()}.`);
+    } catch (requestError) {
+      console.error("Review daily transaction error:", requestError);
+      setError(requestError.response?.data?.message || requestError.message || "Unable to review transaction");
+    }
+  };
 
   const saveSection = async (key = activeKey) => {
     if (saving || readOnly) return;
@@ -287,6 +455,28 @@ export default function DailyReportOperations() {
       setError(requestError.response?.data?.message || "Unable to submit report");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const resubmitOpeningCash = async () => {
+    if (resubmittingOpening) return;
+    setResubmittingOpening(true);
+    setError("");
+    try {
+      const opening = sectionData.opening || {};
+      const response = await axios.post(`${API}/${id}/opening-balance/resubmit`, {
+        openingCashBalance: opening.openingCashBalance ?? report.openingCashBalance,
+        openingBalanceReason: opening.openingBalanceReason ?? report.openingBalanceReason,
+      }, auth());
+      if (!response.data?.success || !response.data.report) {
+        throw new Error(response.data?.message || "Unable to resubmit opening cash");
+      }
+      setReport(response.data.report);
+      setSuccess("Opening cash resubmitted for approval.");
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || requestError.message || "Unable to resubmit opening cash");
+    } finally {
+      setResubmittingOpening(false);
     }
   };
 
@@ -360,7 +550,7 @@ export default function DailyReportOperations() {
     if (key === "opening") return <div className="daily-report-info-grid">
       {[
         ["Report date", String(report.reportDate || "").slice(0, 10)],
-        ["Report time", report.reportTime],
+        ["Opening time", report.reportTime],
         ["Shift", report.shift],
         ["Branch", report.branch],
         ["Store", report.storeName],
@@ -368,9 +558,117 @@ export default function DailyReportOperations() {
         ["Assistant Manager", report.assistantManagerName || "Not assigned"],
         ["Authorized Cashier", report.cashierName],
         ["Opening Cash", money(report.openingCashBalance)],
+        ["Opening Cash Source", report.openingBalanceSource === "PREVIOUS_CLOSING" ? "Previous verified closing" : "Manual"],
+        ["Opening Cash Approval", report.openingBalanceStatus],
+        ["Opening Cash Reason", report.openingBalanceReason || "—"],
       ].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value || "—"}</strong></div>)}
       <p className="daily-report-hint">Manager, assistant and cashier details are taken from the selected Store assignment.</p>
+      <label className="daily-report-notes">Daily tasks<textarea rows="3" disabled={disabled} value={data.dailyTasks ?? ""} onChange={(event) => updateData(key, { dailyTasks: event.target.value })} /></label>
+      <label className="daily-report-check"><input type="checkbox" disabled={disabled} checked={Boolean(data.noDailyTasks)} onChange={(event) => updateData(key, { noDailyTasks: event.target.checked })} /> No opening tasks today</label>
+      <div className="daily-report-photo">
+        <strong>Opening Store Photo</strong>
+        {report.openingPhoto?.fileUrl ? <button className="daily-report-photo-preview" type="button" onClick={() => setPreviewPhoto(report.openingPhoto.fileUrl)}><img src={report.openingPhoto.fileUrl} alt="Opening Store" /><span>Click to preview</span></button> : <p className="daily-report-muted">No opening photo uploaded.</p>}
+        {!disabled && <label className="daily-report-secondary"><Upload size={15} /> {uploading === "openingPhoto" ? "Uploading..." : "Upload opening photo"}
+          <input hidden type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={Boolean(uploading)} onChange={(event) => uploadFile(event.target.files?.[0], "opening-photo", "openingPhoto")} />
+        </label>}
+      </div>
+      {report.openingBalanceStatus === "REJECTED" && <>
+        <label>Corrected opening cash<input type="number" min="0" step="0.01" disabled={disabled} value={data.openingCashBalance ?? report.openingCashBalance} onChange={(event) => updateData(key, { openingCashBalance: event.target.value })} /></label>
+        <label className="daily-report-notes">Reason<textarea rows="3" disabled={disabled} value={data.openingBalanceReason ?? report.openingBalanceReason ?? ""} onChange={(event) => updateData(key, { openingBalanceReason: event.target.value })} /></label>
+        {!disabled && <button className="daily-report-primary" type="button" disabled={resubmittingOpening} onClick={resubmitOpeningCash}>{resubmittingOpening ? "Resubmitting..." : "Resubmit opening cash for approval"}</button>}
+      </>}
     </div>;
+    if (key === "transactions") {
+      const transactions = report.transactions || [];
+      const cashInTypes = new Set([
+        "CASH_SALE", "CREDIT_RECOVERY", "ADVANCE_RECEIVED",
+        "CASH_RECEIVED_FROM_COMPANY", "BANK_WITHDRAWAL",
+      ]);
+      const cashOutTypes = new Set([
+        "CASH_EXPENSE", "CASH_DEPOSIT", "CUSTOMER_REFUND", "SUPPLIER_PAYMENT",
+        "PAINTER_CASHBACK_PAID", "CASH_TRANSFER_TO_COMPANY",
+      ]);
+      const cashImpact = transactions.reduce((total, transaction) => {
+        if (transaction.approvalStatus === "REJECTED" || transaction.paymentMode !== "CASH") return total;
+        if (cashInTypes.has(transaction.transactionType)) return total + Number(transaction.amount || 0);
+        if (cashOutTypes.has(transaction.transactionType)) return total - Number(transaction.amount || 0);
+        return total;
+      }, 0);
+      const selectedType = TRANSACTION_TYPES.find(([value]) => value === transactionForm.transactionType);
+      const needsInvoice = ["CASH_SALE", "ONLINE_SALE", "CREDIT_SALE", "CREDIT_RECOVERY"].includes(transactionForm.transactionType);
+      const needsBankReference = ["UPI", "CARD", "NET_BANKING", "OTHER", "CHEQUE"].includes(transactionForm.paymentMode);
+      const counterpartLabel = ["SUPPLIER_PAYMENT"].includes(transactionForm.transactionType)
+        ? "Supplier Name"
+        : ["PAINTER_CASHBACK_PAID"].includes(transactionForm.transactionType)
+          ? "Painter Name"
+          : "Customer / Counterparty Name";
+      const transactionPaymentModes = transactionForm.transactionType === "CASH_SALE"
+        ? ["CASH"]
+        : transactionForm.transactionType === "ONLINE_SALE"
+          ? ["UPI", "CARD", "NET_BANKING", "OTHER"]
+          : transactionForm.transactionType === "CREDIT_SALE"
+            ? ["CREDIT"]
+            : ["CASH", "UPI", "CARD", "NET_BANKING", "CHEQUE", "OTHER"];
+      return <>
+        <div className="daily-report-info-grid">
+          <div><span>Store Name · auto-fetched</span><strong>{report.storeName}</strong></div>
+          <div><span>Transactions recorded</span><strong>{transactions.length}</strong></div>
+          <div><span>Net transaction cash effect</span><strong>{money(cashImpact)}</strong></div>
+        </div>
+        {!disabled && <form className="daily-report-transaction-form" onSubmit={createTransaction}>
+          <h3>Record transaction</h3>
+          <div className="daily-report-info-grid">
+            <label>Transaction date &amp; time<input type="datetime-local" required disabled={savingTransaction} value={transactionForm.transactionDate} onChange={(event) => setTransactionForm((current) => ({ ...current, transactionDate: event.target.value }))} /></label>
+            <label>Transaction type<select required disabled={savingTransaction} value={transactionForm.transactionType} onChange={(event) => updateTransactionType(event.target.value)}>
+              <optgroup label="Inflow">{TRANSACTION_TYPES.filter(([, , direction]) => direction === "INFLOW").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
+              <optgroup label="Outflow">{TRANSACTION_TYPES.filter(([, , direction]) => direction === "OUTFLOW").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
+            </select></label>
+            <label>{counterpartLabel}<input disabled={savingTransaction} value={transactionForm.counterpartyName} onChange={(event) => setTransactionForm((current) => ({ ...current, counterpartyName: event.target.value }))} /></label>
+            <label>Invoice / Voucher Number<input required={needsInvoice || !transactionForm.bankReferenceNumber} disabled={savingTransaction} value={transactionForm.invoiceNumber} onChange={(event) => setTransactionForm((current) => ({ ...current, invoiceNumber: event.target.value }))} /></label>
+            <label>Amount<input type="number" min="0.01" step="0.01" required disabled={savingTransaction} value={transactionForm.amount} onChange={(event) => setTransactionForm((current) => ({ ...current, amount: event.target.value }))} /></label>
+            <label>Payment Mode<select required disabled={savingTransaction} value={transactionForm.paymentMode} onChange={(event) => setTransactionForm((current) => ({ ...current, paymentMode: event.target.value }))}>
+              {transactionPaymentModes.map((mode) => <option key={mode} value={mode}>{mode.replaceAll("_", " ")}</option>)}
+            </select></label>
+            <label>Bank / UPI Reference Number<input required={needsBankReference} disabled={savingTransaction} value={transactionForm.bankReferenceNumber} onChange={(event) => setTransactionForm((current) => ({ ...current, bankReferenceNumber: event.target.value }))} /></label>
+            <label>Transaction Description<input required disabled={savingTransaction} value={transactionForm.description} onChange={(event) => setTransactionForm((current) => ({ ...current, description: event.target.value }))} /></label>
+            <label>Supporting Document<input type="file" accept=".pdf,image/jpeg,image/png,image/webp" disabled={uploadingTransactionDocument || savingTransaction} onChange={(event) => uploadTransactionDocument(event.target.files?.[0])} />
+              {transactionForm.supportingDocument?.fileUrl && <a href={transactionForm.supportingDocument.fileUrl} target="_blank" rel="noreferrer">{transactionForm.supportingDocument.fileName || "View uploaded document"}</a>}
+              {uploadingTransactionDocument && <small>Uploading document…</small>}
+            </label>
+          </div>
+          <p className="daily-report-hint">{selectedType?.[1]} is saved as a separate transaction. Credit sales do not affect cash until a recovery is recorded. ERP-linked invoice/reference numbers cannot be entered again.</p>
+          <button className="daily-report-primary" type="submit" disabled={savingTransaction || uploadingTransactionDocument}>{savingTransaction ? "Saving transaction..." : "Save transaction"}</button>
+        </form>}
+        <h3>Transaction register · {report.storeName}</h3>
+        {transactions.length ? <div className="daily-report-table-wrap"><table className="daily-report-table">
+          <thead><tr><th>Transaction ID / Date</th><th>Type</th><th>Customer / Supplier</th><th>Invoice / Voucher</th><th>Amount / Mode</th><th>Reference / Description</th><th>Created By</th><th>Approval</th><th>Actions</th></tr></thead>
+          <tbody>{transactions.map((transaction) => {
+            const typeLabel = TRANSACTION_TYPES.find(([value]) => value === transaction.transactionType)?.[1] || transaction.transactionType;
+            const creator = transaction.createdBy?.name || transaction.createdBy?.userId || transaction.createdBy || "—";
+            return <tr key={transaction._id}>
+              <td>{transaction.transactionId}<br />{new Date(transaction.transactionDate).toLocaleString()}</td>
+              <td>{typeLabel}</td>
+              <td>{transaction.counterpartyName || "—"}</td>
+              <td>{transaction.invoiceNumber || "—"}</td>
+              <td>{money(transaction.amount)}<br />{transaction.paymentMode}</td>
+              <td>{transaction.bankReferenceNumber || "—"}<br />{transaction.description || "—"}
+                {transaction.supportingDocument?.fileUrl && <><br /><a href={transaction.supportingDocument.fileUrl} target="_blank" rel="noreferrer">Supporting document</a></>}
+              </td>
+              <td>{typeof creator === "object" ? creator.name || "—" : creator}</td>
+              <td>{transaction.approvalStatus}{transaction.rejectionReason ? <><br />{transaction.rejectionReason}</> : null}</td>
+              <td><div className="daily-report-header-actions">
+                {!disabled && transaction.approvalStatus !== "APPROVED" && <button className="daily-report-icon-button danger" type="button" onClick={() => deleteTransaction(transaction._id)}>Delete</button>}
+                {canApproveTransactions && transaction.approvalStatus === "PENDING" && <>
+                  <button className="daily-report-secondary" type="button" onClick={() => reviewTransaction(transaction._id, "APPROVED")}>Approve</button>
+                  <button className="daily-report-icon-button danger" type="button" onClick={() => reviewTransaction(transaction._id, "REJECTED")}>Reject</button>
+                </>}
+              </div></td>
+            </tr>;
+          })}</tbody>
+        </table></div> : <p className="daily-report-muted">No transactions recorded for this report.</p>}
+        <label className="daily-report-check"><input type="checkbox" disabled={disabled || transactions.length > 0} checked={Boolean(data.noActivity && transactions.length === 0)} onChange={(event) => updateData(key, { noActivity: event.target.checked })} /> No transactions to record today</label>
+      </>;
+    }
     if (key === "sales") return <>
       <h3>ERP-linked sales</h3>
       <SourceTable rows={sources.sales} columns={[["orderNumber", "Order / Invoice"], ["orderDate", "Date"], ["customerName", "Customer"], ["amount", "Amount"], ["status", "Status"]]} />
@@ -388,7 +686,7 @@ export default function DailyReportOperations() {
     </>;
     if (key === "payments") return <>
       <h3>ERP-linked receipts</h3><SourceTable rows={sources.receipts} columns={[["transactionId", "Transaction"], ["date", "Date"], ["description", "Details"], ["amount", "Amount"], ["paymentMode", "Mode"]]} />
-      <h3>Manual collections not present in ERP</h3><RowsEditor section={key} rows={data.manualRows || []} onChange={setRows} disabled={disabled} />
+      <h3>Manual recoveries and collections not present in ERP</h3><p className="daily-report-hint">Cash sales are recorded in Sales; classify sale receipts as Today’s Sale so they are not double-counted in expected cash.</p><RowsEditor section={key} rows={data.manualRows || []} onChange={setRows} disabled={disabled} />
       <label className="daily-report-check"><input type="checkbox" disabled={disabled} checked={Boolean(data.noActivity)} onChange={(event) => updateData(key, { noActivity: event.target.checked })} /> No collections today</label>
     </>;
     if (key === "expenses") return <>
@@ -399,6 +697,11 @@ export default function DailyReportOperations() {
         {row.billAttachment && <a href={row.billAttachment} target="_blank" rel="noreferrer">View uploaded voucher</a>}
       </label>)}
       <label className="daily-report-check"><input type="checkbox" disabled={disabled} checked={Boolean(data.noActivity)} onChange={(event) => updateData(key, { noActivity: event.target.checked })} /> No expenses today</label>
+    </>;
+    if (key === "bankTransactions") return <>
+      <h3>Cash deposits and withdrawals</h3>
+      <RowsEditor section={key} rows={data.manualRows || []} onChange={setRows} disabled={disabled} />
+      <label className="daily-report-check"><input type="checkbox" disabled={disabled} checked={Boolean(data.noActivity)} onChange={(event) => updateData(key, { noActivity: event.target.checked })} /> No bank transactions today</label>
     </>;
     if (key === "attendance") return <>
       <h3>ERP-linked attendance for this Store</h3><SourceTable rows={sources.attendance} columns={[["employeeName", "Employee"], ["status", "Status"], ["checkIn", "Check-in"], ["checkOut", "Check-out"]]} />
@@ -416,7 +719,7 @@ export default function DailyReportOperations() {
         }} /></label>
         <label>Payment mode<select disabled={disabled} value={row.paymentMode || "CASH"} onChange={(event) => {
           const rows = [...(data.advanceSalary || report.advanceSalary || [])]; rows[index] = { ...rows[index], paymentMode: event.target.value }; updateData(key, { advanceSalary: rows });
-        }}>{["CASH", "UPI", "CARD", "NET_BANKING", "OTHER"].map((mode) => <option key={mode}>{mode}</option>)}</select></label>
+        }}>        {["CASH", "UPI", "CARD", "NET_BANKING", "CHEQUE", "OTHER"].map((mode) => <option key={mode}>{mode}</option>)}</select></label>
         {!disabled && <button className="daily-report-icon-button danger" type="button" aria-label="Remove salary advance" onClick={() => updateData(key, { advanceSalary: (data.advanceSalary || report.advanceSalary || []).filter((_, rowIndex) => rowIndex !== index) })}><Trash2 size={16} /></button>}
       </div>)}
       {!disabled && <button className="daily-report-secondary" type="button" onClick={() => updateData(key, { advanceSalary: [...(data.advanceSalary || report.advanceSalary || []), { employeeId: "", employeeName: "", amount: "", paymentMode: "CASH", reason: "" }] })}><Plus size={16} /> Add advance salary</button>}
@@ -437,11 +740,33 @@ export default function DailyReportOperations() {
       <h3>Manual incentive entries</h3><RowsEditor section={key} rows={data.manualRows || []} onChange={setRows} disabled={disabled} />
       <label className="daily-report-check"><input type="checkbox" disabled={disabled} checked={Boolean(data.noActivity)} onChange={(event) => updateData(key, { noActivity: event.target.checked })} /> No commission or incentive today</label>
     </>;
+    if (key === "customerActivity") return <>
+      <h3>Enquiries, quotations, orders, visits and follow-ups</h3>
+      <RowsEditor section={key} rows={data.manualRows || []} onChange={setRows} disabled={disabled} />
+      <label className="daily-report-check"><input type="checkbox" disabled={disabled} checked={Boolean(data.noActivity)} onChange={(event) => updateData(key, { noActivity: event.target.checked })} /> No customer activity today</label>
+    </>;
+    if (key === "painterActivity") return <>
+      <h3>Painter registrations, visits and Spark Club activity</h3>
+      <RowsEditor section={key} rows={data.manualRows || []} onChange={setRows} disabled={disabled} />
+      <label className="daily-report-check"><input type="checkbox" disabled={disabled} checked={Boolean(data.noActivity)} onChange={(event) => updateData(key, { noActivity: event.target.checked })} /> No painter activity today</label>
+    </>;
     if (key === "cash") return <div className="daily-report-cash-summary">
       <div><span>Expected closing cash</span><strong>{money(report.closingBalance)}</strong></div>
+      <div><span>Recorded cash transactions</span><strong>{(report.transactions || []).filter((transaction) => transaction.paymentMode === "CASH" && transaction.approvalStatus !== "REJECTED").length}</strong></div>
       <label>Actual closing cash<input type="number" min="0" step="0.01" disabled={disabled} value={data.actualClosingCash ?? report.actualClosingCash ?? ""} onChange={(event) => updateData(key, { actualClosingCash: event.target.value })} /></label>
       <label>Actual closing time<input type="time" disabled={disabled} value={data.actualClosingTime || report.actualClosingTime || ""} onChange={(event) => updateData(key, { actualClosingTime: event.target.value })} /></label>
       <div><span>Difference</span><strong>{money(Number(data.actualClosingCash ?? report.actualClosingCash ?? 0) - Number(report.closingBalance || 0))}</strong></div>
+      {Number(data.actualClosingCash ?? report.actualClosingCash ?? report.closingBalance) < Number(report.closingBalance || 0) && <>
+        <label>Manager explanation for cash shortage<input required disabled={disabled} value={data.cashDifferenceReason ?? report.cashDifferenceReason ?? ""} onChange={(event) => updateData(key, { cashDifferenceReason: event.target.value })} /></label>
+        <div className="daily-report-alert error"><strong>Cash shortage · {money(Number(report.closingBalance || 0) - Number(data.actualClosingCash ?? report.actualClosingCash ?? 0))}</strong><br />Manager explanation and verification approval are required.</div>
+      </>}
+      <div className="daily-report-photo">
+        <strong>Closing Store Photo</strong>
+        {report.closingPhoto?.fileUrl ? <button className="daily-report-photo-preview" type="button" onClick={() => setPreviewPhoto(report.closingPhoto.fileUrl)}><img src={report.closingPhoto.fileUrl} alt="Closing Store" /><span>Click to preview</span></button> : <p className="daily-report-muted">No closing photo uploaded.</p>}
+        {!disabled && <label className="daily-report-secondary"><Upload size={15} /> {uploading === "closingPhoto" ? "Uploading..." : "Upload closing photo"}
+          <input hidden type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={Boolean(uploading)} onChange={(event) => uploadFile(event.target.files?.[0], "closing-photo", "closingPhoto")} />
+        </label>}
+      </div>
     </div>;
     if (key === "tally") return <div className="daily-report-cash-summary">
       <div><span>Tally closing stock</span><strong>{sources.tally?.closingStockValue == null ? "Not synced" : money(sources.tally.closingStockValue)}</strong></div>
@@ -450,25 +775,17 @@ export default function DailyReportOperations() {
       <label className="daily-report-check"><input type="checkbox" disabled={disabled} checked={Boolean(data.noTally)} onChange={(event) => updateData(key, { noTally: event.target.checked })} /> Tally is not configured for this store</label>
     </div>;
     return <>
-      <div className="daily-report-photo-grid">
-        {[
-          ["openingPhoto", "Opening Store Photo", "opening-photo"],
-          ["closingPhoto", "Closing Store Photo", "closing-photo"],
-        ].map(([field, label, category]) => <div className="daily-report-photo" key={field}>
-          <strong>{label}</strong>
-          {report[field]?.fileUrl ? <button className="daily-report-photo-preview" type="button" onClick={() => setPreviewPhoto(report[field].fileUrl)}><img src={report[field].fileUrl} alt={label} /><span>Click to preview</span></button> : <p className="daily-report-muted">No photo uploaded.</p>}
-          {!disabled && <label className="daily-report-secondary"><Upload size={15} /> {uploading === field ? "Uploading..." : "Upload photo"}
-            <input hidden type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={Boolean(uploading)} onChange={(event) => uploadFile(event.target.files?.[0], category, field)} />
-          </label>}
-        </div>)}
-      </div>
       <label className="daily-report-notes">Notes<textarea rows="4" disabled={disabled} value={data.remarks ?? report.remarks ?? ""} onChange={(event) => updateData(key, { remarks: event.target.value })} /></label>
+      <label className="daily-report-notes">Issues<textarea rows="3" disabled={disabled} value={data.issues ?? ""} onChange={(event) => updateData(key, { issues: event.target.value })} /></label>
+      <label className="daily-report-notes">Pending work<textarea rows="3" disabled={disabled} value={data.pendingWork ?? ""} onChange={(event) => updateData(key, { pendingWork: event.target.value })} /></label>
+      <label className="daily-report-notes">Tomorrow's plan<textarea rows="3" disabled={disabled} value={data.tomorrowPlan ?? ""} onChange={(event) => updateData(key, { tomorrowPlan: event.target.value })} /></label>
+      <label className="daily-report-check"><input type="checkbox" disabled={disabled} checked={Boolean(data.noRemarks)} onChange={(event) => updateData(key, { noRemarks: event.target.checked })} /> No issues or pending work to report</label>
       <h3>Supporting documents</h3>
       {(report.documents || []).map((document, index) => <p key={document._id || index}><a href={document.fileUrl} target="_blank" rel="noreferrer">{document.fileName || `Document ${index + 1}`}</a></p>)}
       {!disabled && <label className="daily-report-upload-inline">Upload document
         <input type="file" accept=".pdf,image/jpeg,image/png,image/webp" disabled={Boolean(uploading)} onChange={(event) => uploadFile(event.target.files?.[0], "supporting-document", "document")} />
       </label>}
-      <p className="daily-report-hint">The report remains a draft until all 12 sections are complete and submitted.</p>
+      <p className="daily-report-hint">Save the opening, transactions, activities, closing and remarks during the day; submit when all sections are complete.</p>
     </>;
   };
 
@@ -478,7 +795,7 @@ export default function DailyReportOperations() {
 
   return <main className="daily-report-page">
     <header className="daily-report-header">
-      <div><button className="daily-report-back" type="button" onClick={() => navigate(-1)}><ArrowLeft size={16} /> Daily Reports</button><h1>{readOnly ? "Daily Report Details" : "Daily Operations Entry"}</h1><p>{report.storeName} · {String(report.reportDate).slice(0, 10)} · {report.shift}</p></div>
+      <div><button className="daily-report-back" type="button" onClick={() => navigate(-1)}><ArrowLeft size={16} /> Daily Reports</button><h1>{readOnly ? "Daily Report Details" : "Daily Operations Entry"}</h1><p>{report.storeName} · {String(report.reportDate).slice(0, 10)} · {report.shift}{report.status === "APPROVED" ? " · APPROVED / LOCKED" : ""}</p></div>
       <div className="daily-report-header-actions">
         <button className="daily-report-secondary" type="button" onClick={downloadPdf}><Download size={16} /> Download PDF</button>
         {!readOnly && <>
@@ -489,7 +806,7 @@ export default function DailyReportOperations() {
     </header>
     {error && <div className="daily-report-alert error" role="alert">{error}</div>}
     {success && <div className="daily-report-alert success" role="status">{success}</div>}
-    <section className="daily-report-progress"><div><strong>{completeCount}/12</strong><span>sections complete</span></div><progress max="12" value={completeCount} /></section>
+    <section className="daily-report-progress"><div><strong>{completeCount}/{SECTION_LIST.length}</strong><span>sections complete</span></div><progress max={SECTION_LIST.length} value={completeCount} /></section>
     {readOnly ? <section className="daily-report-readonly-sections">
       {SECTION_LIST.map(([key, title], index) => <details key={key} open={index === 0}>
         <summary><span>{index + 1}. {title}</span><b className={sectionState.get(key) === "COMPLETE" ? "complete" : "pending"}>{sectionState.get(key) || "PENDING"}</b></summary>

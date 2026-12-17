@@ -1363,23 +1363,7 @@ const AddUser = () => {
 
               <div className="add-user-fields">
                 {/* LANGUAGE */}
-                <div className="add-user-field">
-                  <label>Preferred Language</label>
-
-                  <div className="select-wrapper">
-                    <select
-                      name="language"
-                      value={formData.language}
-                      onChange={handleChange}
-                    >
-                      <option value="English">English</option>
-                      <option value="Hindi">Hindi</option>
-                      <option value="Marathi">Marathi</option>
-                    </select>
-
-                    <ChevronDown size={18} />
-                  </div>
-                </div>
+                
 
                 {/* NOTIFICATION SETTINGS */}
                 <div className="add-user-field full">

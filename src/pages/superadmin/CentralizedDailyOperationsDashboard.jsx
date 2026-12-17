@@ -119,6 +119,7 @@ export default function CentralizedDailyOperationsDashboard() {
     { label: "Total Sales", value: money(companyTotal.totalSales), icon: BarChart3, tone: "orange" },
     { label: "Cash Collections", value: money(companyTotal.cashCollections), icon: Wallet, tone: "blue" },
     { label: "Online Collections", value: money(companyTotal.onlineCollections), icon: Activity, tone: "teal" },
+    { label: "Cheque Collections", value: money(companyTotal.chequeCollections), icon: ClipboardCheck, tone: "purple" },
     { label: "Credit Sales", value: money(companyTotal.creditSales), icon: ClipboardCheck, tone: "purple" },
     { label: "Credit Recovery", value: money(companyTotal.creditRecovery), icon: ArrowUpRight, tone: "green" },
     { label: "Daily Expenses", value: money(companyTotal.expenses), icon: ArrowDownRight, tone: "red" },

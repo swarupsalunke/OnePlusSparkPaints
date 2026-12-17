@@ -288,6 +288,8 @@ const emptyDailyReport = () => ({
     cashierId: "",
     cashierEmployeeId: "",
     openingCashBalance: "0",
+    previousClosingAmount: "",
+    openingBalanceReason: "",
 });
 
 const emptyStoreBankDetailsForm = () => ({
@@ -447,6 +449,7 @@ export default function DailyCashReport() {
     const [newReportPhotos, setNewReportPhotos] = useState({ openingPhotoFile: null, closingPhotoFile: null });
     const [reportFilters, setReportFilters] = useState({ startDate: "", endDate: "", branch: "", storeName: "", managerName: "" });
     const [creatingReport, setCreatingReport] = useState(false);
+    const [loadingOpeningCash, setLoadingOpeningCash] = useState(false);
     const [approvingReportId, setApprovingReportId] = useState("");
     const [form, setForm] = useState(emptyForm);
     const [stores, setStores] = useState([]);
@@ -536,6 +539,7 @@ export default function DailyCashReport() {
     useEffect(() => {
         if (!newReport.branch || !newReport.storeName || !newReport.reportDate || !newReport.reportTime) return undefined;
         let current = true;
+        setLoadingOpeningCash(true);
         axios.get(`${DAILY_REPORTS_API}/options`, {
             headers,
             params: {
@@ -548,15 +552,21 @@ export default function DailyCashReport() {
             if (!current || !response.data?.success) return;
             const storeRecord = reportOptions.stores.find((store) => store.storeName === newReport.storeName) ||
                 stores.find((store) => store.storeName === newReport.storeName);
-            const openingCash = response.data.previousClosing?.amount ??
+            const previousClosingAmount = response.data.previousClosing?.amount;
+            const openingCash = previousClosingAmount ??
                 storeRecord?.financialSettings?.dailyOpeningCash;
-            if (openingCash != null) {
-                setNewReport((previous) => ({ ...previous, openingCashBalance: String(openingCash) }));
-            }
+            setNewReport((previous) => ({
+                ...previous,
+                previousClosingAmount: previousClosingAmount == null ? "" : String(previousClosingAmount),
+                openingCashBalance: openingCash == null ? previous.openingCashBalance : String(openingCash),
+                openingBalanceReason: "",
+            }));
         }).catch((requestError) => {
             if (!current) return;
             console.error("Fetch previous closing cash error:", requestError);
             setError(requestError.response?.data?.message || "Unable to fetch previous closing cash");
+        }).finally(() => {
+            if (current) setLoadingOpeningCash(false);
         });
         return () => { current = false; };
     }, [headers, newReport.branch, newReport.storeName, newReport.reportDate, newReport.reportTime, reportOptions.stores, stores]);
@@ -1179,8 +1189,10 @@ export default function DailyCashReport() {
             if (!newReport.storeId || (!newReport.cashierEmployeeId && !newReport.cashierId)) {
                 throw new Error("Select a Store with an assigned daily-report cashier before creating the draft.");
             }
+            const reportPayload = { ...newReport };
+            delete reportPayload.previousClosingAmount;
             const response = await axios.post(DAILY_REPORTS_API, {
-                ...newReport,
+                ...reportPayload,
                 status: "DRAFT",
             }, { headers });
             if (!response.data?.success || !response.data.report) {
@@ -1211,6 +1223,40 @@ export default function DailyCashReport() {
         } catch (requestError) {
             console.error("Approve daily report error:", requestError);
             setError(requestError.response?.data?.message || requestError.message || "Unable to approve report");
+        } finally {
+            setApprovingReportId("");
+        }
+    };
+
+    const verifyDailyReport = async (reportId) => {
+        setApprovingReportId(reportId);
+        setError("");
+        setSuccess("");
+        try {
+            const response = await axios.post(`${DAILY_REPORTS_API}/${reportId}/verify`, {}, { headers });
+            if (!response.data?.success) throw new Error(response.data?.message || "Unable to verify report");
+            setSuccess(response.data.message || "Daily report verified");
+            await loadDailyReports();
+        } catch (requestError) {
+            console.error("Verify daily report error:", requestError);
+            setError(requestError.response?.data?.message || requestError.message || "Unable to verify report");
+        } finally {
+            setApprovingReportId("");
+        }
+    };
+
+    const approveOpeningCash = async (reportId) => {
+        setApprovingReportId(reportId);
+        setError("");
+        setSuccess("");
+        try {
+            const response = await axios.post(`${DAILY_REPORTS_API}/${reportId}/opening-balance/approve`, {}, { headers });
+            if (!response.data?.success) throw new Error(response.data?.message || "Unable to approve opening cash");
+            setSuccess(response.data.message || "Opening cash approved");
+            await loadDailyReports();
+        } catch (requestError) {
+            console.error("Approve opening cash error:", requestError);
+            setError(requestError.response?.data?.message || requestError.message || "Unable to approve opening cash");
         } finally {
             setApprovingReportId("");
         }
@@ -1387,6 +1433,8 @@ export default function DailyCashReport() {
             (!reportFilters.storeName || report.storeName === reportFilters.storeName) &&
             (!reportFilters.managerName || report.storeManagerName === reportFilters.managerName);
     });
+    const openingCashHasVariance = newReport.previousClosingAmount !== "" &&
+        Number(newReport.openingCashBalance) !== Number(newReport.previousClosingAmount);
     const reportBranches = useMemo(() => {
         const branches = new Map();
         const reportableStores = reportOptions.stores.length
@@ -2481,14 +2529,14 @@ export default function DailyCashReport() {
                         <summary>Create daily report draft</summary>
                         <form onSubmit={createDailyReport}>
                             <div className="store-grid two">
-                                <Field label="Report date *"><input type="date" required value={newReport.reportDate} onChange={(event) => setNewReport((current) => ({ ...current, reportDate: event.target.value }))} /></Field>
-                                <Field label="Report time *"><input type="time" required value={newReport.reportTime} onChange={(event) => setNewReport((current) => ({ ...current, reportTime: event.target.value }))} /></Field>
+                                <Field label="Report date *"><input type="date" required value={newReport.reportDate} onChange={(event) => setNewReport((current) => ({ ...current, reportDate: event.target.value, previousClosingAmount: "", openingBalanceReason: "" }))} /></Field>
+                                <Field label="Opening time *"><input type="time" required value={newReport.reportTime} onChange={(event) => setNewReport((current) => ({ ...current, reportTime: event.target.value, previousClosingAmount: "", openingBalanceReason: "" }))} /></Field>
                                 <Field label="Shift *"><select required value={newReport.shift} onChange={(event) => {
                                     const shift = event.target.value;
                                     const cashier = resolveAssignedCashier(selectedReportStore, shift, reportOptions.employees);
                                     setNewReport((current) => ({ ...current, shift, cashierEmployeeId: cashier.employeeId, cashierId: cashier.userId }));
                                 }}><option value="Morning">Morning</option><option value="Evening">Evening</option><option value="Full Day">Full Day</option></select></Field>
-                                <Field label="Branch *"><select required value={newReport.branch} onChange={(event) => setNewReport((current) => ({ ...current, branch: event.target.value, storeName: "", storeId: "", cashierId: "", cashierEmployeeId: "" }))}><option value="">Select branch</option>{reportBranches.map((branch) => <option key={branch.branchName} value={branch.branchName}>{branch.branchName}</option>)}</select></Field>
+                                <Field label="Branch *"><select required value={newReport.branch} onChange={(event) => setNewReport((current) => ({ ...current, branch: event.target.value, storeName: "", storeId: "", openingCashBalance: "0", previousClosingAmount: "", openingBalanceReason: "", cashierId: "", cashierEmployeeId: "" }))}><option value="">Select branch</option>{reportBranches.map((branch) => <option key={branch.branchName} value={branch.branchName}>{branch.branchName}</option>)}</select></Field>
                                 <Field label="Store *"><select required value={newReport.storeName} onChange={(event) => {
                                     const name = event.target.value;
                                     const store = reportOptions.stores.find((item) => item.storeName === name) || stores.find((item) => item.storeName === name);
@@ -2498,6 +2546,9 @@ export default function DailyCashReport() {
                                         branch: name,
                                         storeName: name,
                                         storeId: store?._id || "",
+                                        openingCashBalance: "0",
+                                        previousClosingAmount: "",
+                                        openingBalanceReason: "",
                                         cashierEmployeeId: cashier.employeeId,
                                         cashierId: cashier.userId,
                                     }));
@@ -2505,12 +2556,13 @@ export default function DailyCashReport() {
                                 <Field label="Store Manager"><input readOnly value={selectedReportStore?.managerAssignment?.name || selectedReportStore?.managerAssignment?.user?.name || selectedReportStore?.managerAssignment?.employee?.name || ""} placeholder="Auto-fetched from Store" /></Field>
                                 <Field label="Assistant Manager"><input readOnly value={selectedReportStore?.employeeAssignmentDetails?.find((assignment) => assignment.employmentStatus === "ACTIVE" && /assistant\s*manager/i.test(assignment.designation || assignment.employee?.designation || ""))?.name || ""} placeholder="Optional; auto-fetched if assigned" /></Field>
                                 <Field label="Authorized cashier *"><input readOnly required value={resolveAssignedCashier(selectedReportStore, newReport.shift, reportOptions.employees).employeeName} placeholder="Assign a cashier to this Store first" /></Field>
-                                <Field label="Opening cash *"><input type="number" min="0" step="0.01" required value={newReport.openingCashBalance} onChange={(event) => setNewReport((current) => ({ ...current, openingCashBalance: event.target.value }))} /></Field>
+                                <Field label={newReport.previousClosingAmount === "" ? "Opening cash *" : "Opening cash (previous verified closing) *"}><input type="number" min="0" step="0.01" required value={newReport.openingCashBalance} onChange={(event) => setNewReport((current) => ({ ...current, openingCashBalance: event.target.value }))} /></Field>
+                                {openingCashHasVariance && <Field label="Reason for opening cash difference *"><textarea required rows="2" value={newReport.openingBalanceReason} onChange={(event) => setNewReport((current) => ({ ...current, openingBalanceReason: event.target.value }))} /></Field>}
                                 <Field label="Opening Store Photo"><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(event) => setNewReportPhotos((current) => ({ ...current, openingPhotoFile: event.target.files?.[0] || null }))} /></Field>
                                 <Field label="Closing Store Photo"><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(event) => setNewReportPhotos((current) => ({ ...current, closingPhotoFile: event.target.files?.[0] || null }))} /></Field>
                             </div>
-                            <p className="store-help-text">The previous submitted closing cash is fetched automatically when available. Photos are uploaded after the draft is created.</p>
-                            <button className="store-primary-button" type="submit" disabled={creatingReport || loadingReports}>{creatingReport ? "Creating..." : "Next"}</button>
+                            <p className="store-help-text">The previous approved closing cash is fetched automatically. Any difference requires a reason and approval before the report can be approved. Photos are uploaded after the draft is created.</p>
+                            <button className="store-primary-button" type="submit" disabled={creatingReport || loadingReports || loadingOpeningCash}>{creatingReport ? "Creating..." : loadingOpeningCash ? "Fetching opening cash..." : "Next"}</button>
                         </form>
                     </details>}
                     <div className="store-grid two">
@@ -2526,13 +2578,15 @@ export default function DailyCashReport() {
                         <thead><tr><th>Report Date</th><th>Branch</th><th>Store</th><th>Manager</th><th>Status</th>{canViewStoreFinancials && <><th>Net Sales</th><th>Closing Cash</th></>}<th>Action</th></tr></thead>
                         <tbody>{filteredReports.map((report) => <tr key={report._id}>
                             <td>{String(report.reportDate).slice(0, 10)}</td><td>{report.branch}</td><td>{report.storeName}</td>
-                            <td>{report.storeManagerName || "—"}</td><td>{report.status || "DRAFT"}</td>
+                            <td>{report.storeManagerName || "—"}</td><td>{report.status === "APPROVED" ? "APPROVED · LOCKED" : `${report.status || "DRAFT"}${report.openingBalanceStatus === "PENDING" ? " · OPENING CASH APPROVAL PENDING" : ""}`}</td>
                             {canViewStoreFinancials && <><td>₹{Number(report.netSales || 0).toLocaleString("en-IN")}</td>
                             <td>₹{Number(report.actualClosingCash ?? report.closingBalance ?? 0).toLocaleString("en-IN")}</td></>}
                             <td><div className="store-row-actions">
                                 <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations?view=1`)}>View</button>
-                                {canEditReports && <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations`)}>Edit</button>}
-                                {canApproveReports && report.status === "SUBMITTED" && <button type="button" className="store-secondary-button" disabled={approvingReportId === report._id} onClick={() => approveDailyReport(report._id)}>{approvingReportId === report._id ? "Approving..." : "Approve"}</button>}
+                                {canEditReports && report.status !== "APPROVED" && <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations`)}>Edit</button>}
+                                {canApproveReports && report.status === "SUBMITTED" && report.openingBalanceStatus === "PENDING" && <button type="button" className="store-secondary-button" disabled={approvingReportId === report._id} onClick={() => approveOpeningCash(report._id)}>{approvingReportId === report._id ? "Approving..." : "Approve opening cash"}</button>}
+                                {canApproveReports && report.status === "SUBMITTED" && ["APPROVED", "NOT_REQUIRED"].includes(report.openingBalanceStatus) && <button type="button" className="store-secondary-button" disabled={approvingReportId === report._id} onClick={() => verifyDailyReport(report._id)}>{approvingReportId === report._id ? "Verifying..." : "Verify"}</button>}
+                                {canApproveReports && report.status === "VERIFIED" && <button type="button" className="store-secondary-button" disabled={approvingReportId === report._id} onClick={() => approveDailyReport(report._id)}>{approvingReportId === report._id ? "Approving..." : "Approve & lock"}</button>}
                                 <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations?view=1&download=1`)}>PDF</button>
                             </div></td>
                         </tr>)}</tbody>
