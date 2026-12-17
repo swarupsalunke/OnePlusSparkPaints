@@ -8,6 +8,7 @@ import {
   Moon,
   Grid3X3,
   ChevronDown,
+  UserCircle,
 } from "lucide-react";
 import NavbarLogoutButton from "./NavbarLogoutButton.jsx";
 import NotificationBell from "./NotificationBell.jsx";
@@ -15,6 +16,21 @@ import NotificationBell from "./NotificationBell.jsx";
 const Navbar = () => {
   const [showCalendar, setShowCalendar] = useState(false);
   const [selectedDate, setSelectedDate] = useState("");
+
+  let user = null;
+  try {
+    user = JSON.parse(localStorage.getItem("user") || "null");
+  } catch (error) {
+    console.error("Could not read navbar user:", error);
+  }
+
+  const name = typeof user?.name === "string" ? user.name.trim() : "";
+  const role = typeof user?.role === "string"
+    ? user.role.trim().toLowerCase().split("_").filter(Boolean)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ")
+    : "";
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase()).join("");
 
   return (
     <header className="top-navbar">
@@ -104,17 +120,17 @@ const Navbar = () => {
         <div className="navbar-profile">
 
           <div className="navbar-profile-image">
-            SA
+            {initials || <UserCircle size={25} />}
           </div>
 
           <div className="navbar-profile-info">
 
             <strong>
-              Super Admin
+              {name || "User"}
             </strong>
 
             <span>
-              Super Admin
+              {role || "Role unavailable"}
             </span>
 
           </div>

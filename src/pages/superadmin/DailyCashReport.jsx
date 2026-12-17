@@ -452,7 +452,7 @@ export default function DailyCashReport() {
     const [reportOptions, setReportOptions] = useState({ cashiers: [], stores: [], employees: [] });
     const [newReport, setNewReport] = useState(emptyDailyReport);
     const [newReportPhotos, setNewReportPhotos] = useState({ openingPhotoFile: null, closingPhotoFile: null });
-    const [reportFilters, setReportFilters] = useState({ startDate: "", endDate: "", branch: "", storeName: "", managerName: "" });
+    const [reportFilters, setReportFilters] = useState({ startDate: "", endDate: "", storeName: "", managerName: "" });
     const [creatingReport, setCreatingReport] = useState(false);
     const [loadingOpeningCash, setLoadingOpeningCash] = useState(false);
     const [approvingReportId, setApprovingReportId] = useState("");
@@ -1434,39 +1434,11 @@ export default function DailyCashReport() {
         const date = String(report.reportDate).slice(0, 10);
         return (!reportFilters.startDate || date >= reportFilters.startDate) &&
             (!reportFilters.endDate || date <= reportFilters.endDate) &&
-            (!reportFilters.branch || report.branch === reportFilters.branch) &&
             (!reportFilters.storeName || report.storeName === reportFilters.storeName) &&
             (!reportFilters.managerName || report.storeManagerName === reportFilters.managerName);
     });
     const openingCashHasVariance = newReport.previousClosingAmount !== "" &&
         Number(newReport.openingCashBalance) !== Number(newReport.previousClosingAmount);
-    const reportBranches = useMemo(() => {
-        const branches = new Map();
-        const reportableStores = reportOptions.stores.length
-            ? reportOptions.stores
-            : stores.filter((store) => store.status === "ACTIVE");
-        reportableStores.forEach((store) => {
-            const storeName = typeof store.storeName === "string" ? store.storeName.trim() : "";
-            if (!storeName) return;
-            const key = storeName.toLowerCase();
-            const branch = branches.get(key) || {
-                branchName: storeName,
-                storeName,
-                cashierBranches: [],
-            };
-            const cashierBranches = new Set(branch.cashierBranches);
-            [store.city, storeName].forEach((value) => {
-                if (typeof value === "string" && value.trim()) cashierBranches.add(value.trim());
-            });
-            branch.cashierBranches = Array.from(cashierBranches);
-            branches.set(key, branch);
-        });
-        return Array.from(branches.values()).sort((a, b) => a.branchName.localeCompare(b.branchName));
-    }, [reportOptions.stores, stores]);
-    const storesByReportBranch = useMemo(
-        () => Object.fromEntries(reportBranches.map(({ branchName, storeName }) => [branchName, [storeName]])),
-        [reportBranches]
-    );
     const reportStoreFilters = useMemo(
         () => [...new Set([
             ...stores.map((store) => store.storeName).filter(Boolean),
@@ -1591,7 +1563,7 @@ export default function DailyCashReport() {
                                     <option value="DISTRIBUTOR_OUTLET">Distributor Outlet</option>
                                 </select>
                             </Field>
-                            <Field label="Store Name *" className="span-two"><input required value={form.storeName} onChange={(event) => updateForm("storeName", event.target.value)} placeholder="Enter store name" /></Field>
+                            <Field label={form.ownershipType === "FRANCHISE_OWNED" ? "Franchise Name *" : "Store Name *"} className="span-two"><input required value={form.storeName} onChange={(event) => updateForm("storeName", event.target.value)} placeholder={form.ownershipType === "FRANCHISE_OWNED" ? "Enter franchise name" : "Enter store name"} /></Field>
                             <Field label="Legal Business Name"><input value={form.legalBusinessName} onChange={(event) => updateForm("legalBusinessName", event.target.value)} /></Field>
                             <Field label="GSTIN"><input maxLength="15" value={form.gstin} onChange={(event) => updateForm("gstin", event.target.value.toUpperCase())} placeholder="15-character GSTIN, if applicable" /></Field>
                             <Field label="Complete Store Address *" className="span-two"><textarea required rows="3" value={form.address} onChange={(event) => updateForm("address", event.target.value)} placeholder="Enter complete address" /></Field>
@@ -2546,8 +2518,7 @@ export default function DailyCashReport() {
                                     const cashier = resolveAssignedCashier(selectedReportStore, shift, reportOptions.employees);
                                     setNewReport((current) => ({ ...current, shift, cashierEmployeeId: cashier.employeeId, cashierId: cashier.userId }));
                                 }}><option value="Morning">Morning</option><option value="Evening">Evening</option><option value="Full Day">Full Day</option></select></Field>
-                                <Field label="Branch *"><select required value={newReport.branch} onChange={(event) => setNewReport((current) => ({ ...current, branch: event.target.value, storeName: "", storeId: "", openingCashBalance: "0", previousClosingAmount: "", openingBalanceReason: "", cashierId: "", cashierEmployeeId: "" }))}><option value="">Select branch</option>{reportBranches.map((branch) => <option key={branch.branchName} value={branch.branchName}>{branch.branchName}</option>)}</select></Field>
-                                <Field label="Store *"><select required value={newReport.storeName} onChange={(event) => {
+                                <Field label="Franchise *"><select required value={newReport.storeName} onChange={(event) => {
                                     const name = event.target.value;
                                     const store = reportOptions.stores.find((item) => item.storeName === name) || stores.find((item) => item.storeName === name);
                                     const cashier = resolveAssignedCashier(store, newReport.shift, reportOptions.employees);
@@ -2562,7 +2533,7 @@ export default function DailyCashReport() {
                                         cashierEmployeeId: cashier.employeeId,
                                         cashierId: cashier.userId,
                                     }));
-                                }}><option value="">Select store</option>{(storesByReportBranch[newReport.branch] || []).map((name) => <option key={name} value={name}>{name}</option>)}</select></Field>
+                                }}><option value="">Select franchise</option>{(reportOptions.stores.length ? reportOptions.stores : stores.filter((store) => store.status === "ACTIVE")).map((store) => <option key={store._id} value={store.storeName}>{store.storeName}</option>)}</select></Field>
                                 <Field label="Store Manager"><input readOnly value={selectedReportStore?.managerAssignment?.name || selectedReportStore?.managerAssignment?.user?.name || selectedReportStore?.managerAssignment?.employee?.name || ""} placeholder="Auto-fetched from Store" /></Field>
                                 <Field label="Assistant Manager"><input readOnly value={selectedReportStore?.employeeAssignmentDetails?.find((assignment) => assignment.employmentStatus === "ACTIVE" && /assistant\s*manager/i.test(assignment.designation || assignment.employee?.designation || ""))?.name || ""} placeholder="Optional; auto-fetched if assigned" /></Field>
                                 <Field label="Authorized cashier *"><input readOnly required value={resolveAssignedCashier(selectedReportStore, newReport.shift, reportOptions.employees).employeeName} placeholder="Assign a cashier to this Store first" /></Field>
@@ -2578,16 +2549,15 @@ export default function DailyCashReport() {
                     <div className="store-grid two">
                         <Field label="Date from"><input type="date" value={reportFilters.startDate} onChange={(event) => setReportFilters((current) => ({ ...current, startDate: event.target.value }))} /></Field>
                         <Field label="Date to"><input type="date" value={reportFilters.endDate} onChange={(event) => setReportFilters((current) => ({ ...current, endDate: event.target.value }))} /></Field>
-                        <Field label="Branch"><select value={reportFilters.branch} onChange={(event) => setReportFilters((current) => ({ ...current, branch: event.target.value, storeName: "" }))}><option value="">All branches</option>{reportBranches.map((branch) => <option key={branch.branchName}>{branch.branchName}</option>)}</select></Field>
-                        <Field label="Store"><select value={reportFilters.storeName} onChange={(event) => setReportFilters((current) => ({ ...current, storeName: event.target.value }))}><option value="">All stores</option>{reportStoreFilters.map((name) => <option key={name}>{name}</option>)}</select></Field>
+                        <Field label="Franchise"><select value={reportFilters.storeName} onChange={(event) => setReportFilters((current) => ({ ...current, storeName: event.target.value }))}><option value="">All franchises</option>{reportStoreFilters.map((name) => <option key={name}>{name}</option>)}</select></Field>
                         <Field label="Manager"><select value={reportFilters.managerName} onChange={(event) => setReportFilters((current) => ({ ...current, managerName: event.target.value }))}><option value="">All managers</option>{reportManagers.map((name) => <option key={name}>{name}</option>)}</select></Field>
                     </div>
                     {loadingReports ? <p>Loading daily reports...</p> : filteredReports.length === 0 ? (
                         <p className="store-help-text">No existing daily reports match these filters.</p>
                     ) : <div className="store-table-wrapper"><table className="store-table">
-                        <thead><tr><th>Report Date</th><th>Branch</th><th>Store</th><th>Manager</th><th>Status</th>{canViewStoreFinancials && <><th>Net Sales</th><th>Closing Cash</th></>}<th>Action</th></tr></thead>
+                        <thead><tr><th>Report Date</th><th>Franchise</th><th>Manager</th><th>Status</th>{canViewStoreFinancials && <><th>Net Sales</th><th>Closing Cash</th></>}<th>Action</th></tr></thead>
                         <tbody>{filteredReports.map((report) => <tr key={report._id}>
-                            <td>{String(report.reportDate).slice(0, 10)}</td><td>{report.branch}</td><td>{report.storeName}</td>
+                            <td>{String(report.reportDate).slice(0, 10)}</td><td>{report.storeName || report.branch}</td>
                             <td>{report.storeManagerName || "—"}</td><td>{report.status === "APPROVED" ? "APPROVED · LOCKED" : `${report.status || "DRAFT"}${report.openingBalanceStatus === "PENDING" ? " · OPENING CASH APPROVAL PENDING" : ""}`}</td>
                             {canViewStoreFinancials && <><td>₹{Number(report.netSales || 0).toLocaleString("en-IN")}</td>
                             <td>₹{Number(report.actualClosingCash ?? report.closingBalance ?? 0).toLocaleString("en-IN")}</td></>}

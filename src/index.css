@@ -147,7 +147,7 @@ input {
 
 .navbar-right {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   flex-flow: row nowrap;
   align-items: center;
   justify-content: flex-end;
@@ -374,12 +374,16 @@ input {
   color: #101828;
   font-size: 12px;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .navbar-profile-info span {
   color: #667085;
   font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -486,7 +490,8 @@ input {
   }
 
   .navbar-profile {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
     margin-left: 2px;
     padding-left: 0;
   }
@@ -498,7 +503,6 @@ input {
     font-size: 11px;
   }
 
-  .navbar-profile-info,
   .profile-arrow {
     display: none;
   }
