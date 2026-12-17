@@ -1,5 +1,6 @@
 import {
   BrowserRouter,
+  Navigate,
   Routes,
   Route,
 } from "react-router-dom";
@@ -41,7 +42,6 @@ import BirthdayManagement from "./pages/superadmin/BirthdayManagement";
 import FeedbackManagement from "./pages/superadmin/VoiceOfPainter";
 import LoyaltyTierManagement from "./pages/superadmin/LoyaltyTierManagement";
 import FollowUpManagement from "./pages/superadmin/FollowUpManagement";
-import RecoveryManagement from "./pages/superadmin/RecoveryManagement";
 import SalesVisitPlanning from "./pages/superadmin/SalesVisitPlanning";
 import BankPaymentSheet from "./pages/superadmin/BankPaymentSheet";
 import ApprovalWorkflow from "./pages/superadmin/ApprovalWorkflow";
@@ -234,7 +234,7 @@ const App = () => {
         <Route path="/feedback-management" element={<DashboardLayout><FeedbackManagement /></DashboardLayout>} />
         <Route path="/loyalty-tier-management" element={<DashboardLayout><LoyaltyTierManagement /></DashboardLayout>} />
         <Route path="/follow-up-management" element={<DashboardLayout><FollowUpManagement /></DashboardLayout>} />
-        <Route path="/recovery-management" element={<DashboardLayout><RecoveryManagement /></DashboardLayout>} />
+        <Route path="/recovery-management" element={<Navigate to="/store-management?tab=recovery" replace />} />
         <Route path="/sales-visit-planning" element={<DashboardLayout><SalesVisitPlanning /></DashboardLayout>} />
         <Route path="/bank-payment-sheet" element={<DashboardLayout><BankPaymentSheet /></DashboardLayout>} />
         <Route path="/approval-workflow" element={<DashboardLayout><ApprovalWorkflow /></DashboardLayout>} />

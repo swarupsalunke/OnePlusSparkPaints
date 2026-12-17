@@ -42,7 +42,7 @@ const emptyFollowUp = {
   assignedTo: "",
 };
 
-export default function RecoveryManagement() {
+export default function RecoveryManagement({ embedded = false }) {
   const [dashboard, setDashboard] = useState({
     summary: { totalOutstanding: 0, invoiceCount: 0, buckets: {} },
     aging: [],
@@ -203,13 +203,13 @@ export default function RecoveryManagement() {
   );
 
   return (
-    <main className="recovery-page">
+    <main className={`recovery-page${embedded ? " recovery-page-embedded" : ""}`}>
       <header className="recovery-header">
-        <div>
+        {!embedded && <div>
           <p className="recovery-eyebrow">Store Management</p>
           <h1>Recovery Management</h1>
           <p>Track customer outstanding invoices, aging and follow-up history.</p>
-        </div>
+        </div>}
         <button type="button" className="recovery-refresh" onClick={() => fetchDashboard(true)} disabled={refreshing}>
           <RefreshCw size={17} className={refreshing ? "recovery-spin" : ""} />
           {refreshing ? "Refreshing…" : "Refresh"}

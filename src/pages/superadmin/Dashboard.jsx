@@ -442,7 +442,7 @@ const Dashboard = () => {
         <button
           type="button"
           className="dashboard-recovery-alert"
-          onClick={() => navigate("/recovery-management")}
+          onClick={() => navigate("/store-management?tab=recovery")}
         >
           <Bell size={20} />
           <span>

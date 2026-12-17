@@ -20,6 +20,7 @@ import {
 import { API_BASE_URL } from "../../config/api";
 import { getDownloadErrorMessage, saveBlob } from "../../utils/documentDownloads";
 import CentralizedDailyOperationsDashboard from "./CentralizedDailyOperationsDashboard";
+import RecoveryManagement from "./RecoveryManagement";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import "../../css/superadmin/storeManagement.css";
 
@@ -434,9 +435,13 @@ export default function DailyCashReport() {
     const canViewDashboard = ["SUPER_ADMIN", "DIRECTOR"].includes(userRole);
     const canViewStoreFinancials = isAdmin || userRole === "STORE_OWNER" ||
         userRole === "ACCOUNTANT" || userPermissions.includes("store:financial:view");
+    const canViewRecovery = isAdmin || userRole === "STORE_OWNER" ||
+        (["STORE_MANAGER", "MANAGER"].includes(userRole) && userPermissions.includes("store:financial:view"));
     const requestedTab = searchParams.get("tab");
-    const initialTab = canViewDashboard
-        ? ["dashboard", "create", "list", "reports"].includes(requestedTab) ? requestedTab : "dashboard"
+    const initialTab = requestedTab === "recovery" && canViewRecovery
+        ? "recovery"
+        : canViewDashboard
+            ? ["dashboard", "create", "list", "reports"].includes(requestedTab) ? requestedTab : "dashboard"
         : canManageStores
             ? ["create", "list", "reports"].includes(requestedTab) ? requestedTab : (canCreateStore ? "create" : "list")
             : userRole === "STORE_OWNER" ? "list" : "reports";
@@ -1478,10 +1483,10 @@ export default function DailyCashReport() {
             <header className="store-page-header">
                 <div>
                     <p className="store-breadcrumb">Store Management / Store Master</p>
-                    <h1>Daily Multi Shop Operation Report</h1>
-                    <p className="store-page-subtitle">Create stores and manage store assignments.</p>
+                    <h1>{activeTab === "recovery" ? "Recovery Management" : "Daily Multi Shop Operation Report"}</h1>
+                    <p className="store-page-subtitle">{activeTab === "recovery" ? "Track customer outstanding invoices, aging and follow-up history." : "Create stores and manage store assignments."}</p>
                 </div>
-                {canCreateStore && activeTab !== "dashboard" && <button className="store-primary-button" type="button" onClick={beginCreate}>
+                {canCreateStore && activeTab !== "dashboard" && activeTab !== "recovery" && <button className="store-primary-button" type="button" onClick={beginCreate}>
                     <Plus size={16} /> New Store
                 </button>}
             </header>
@@ -1501,6 +1506,9 @@ export default function DailyCashReport() {
                 }}>
                     <FileText size={16} /> Daily Reports
                 </button>
+                {canViewRecovery && <button className={activeTab === "recovery" ? "active" : ""} type="button" onClick={() => setActiveTab("recovery")}>
+                    <Wallet size={16} /> Recovery
+                </button>}
             </nav>
 
             {error && <div className="store-alert error" role="alert">{error}</div>}
@@ -2519,6 +2527,8 @@ export default function DailyCashReport() {
                         </div>
                     )}
                 </section>
+            ) : activeTab === "recovery" ? (
+                <RecoveryManagement embedded />
             ) : (
                 <section className="store-list-section">
                     <div className="store-list-heading">

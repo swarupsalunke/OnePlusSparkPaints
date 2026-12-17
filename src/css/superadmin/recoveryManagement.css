@@ -5,6 +5,11 @@
   padding: 24px;
 }
 
+.recovery-page-embedded {
+  gap: 16px;
+  padding: 0;
+}
+
 .recovery-header,
 .recovery-list-header,
 .recovery-list-header > div,
