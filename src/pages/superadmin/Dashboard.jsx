@@ -46,6 +46,15 @@ const DEFAULT_VIEWS = [
   "userStatus",
 ];
 
+const STORE_MANAGER_VIEWS = [
+  "statistics",
+  "salesOverview",
+  "orderStatus",
+  "topSellingProducts",
+  "topDealers",
+  "recentActivity",
+];
+
 const DASHBOARD_VIEW_OPTIONS = [
   { key: "statistics", label: "Statistics Cards" },
   { key: "salesOverview", label: "Sales Overview" },
@@ -97,6 +106,17 @@ const getDateRangeForPeriod = (period, referenceDate = new Date()) => {
 const INITIAL_DATE_RANGE = getDateRangeForPeriod("This Week");
 
 const Dashboard = () => {
+  const [currentUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("user") || "{}") || {};
+    } catch (error) {
+      console.error("Could not read dashboard user:", error);
+      return {};
+    }
+  });
+  const isStoreManager = ["STORE_MANAGER", "MANAGER"].includes(
+    String(currentUser.role || "").toUpperCase()
+  );
   const [stats, setStats] = useState({
     totalUsers: 0,
     activeUsers: 0,
@@ -182,8 +202,12 @@ const Dashboard = () => {
   const [customFromDate, setCustomFromDate] = useState(INITIAL_DATE_RANGE.fromDate);
   const [customToDate, setCustomToDate] = useState(INITIAL_DATE_RANGE.toDate);
   const [dateRangeError, setDateRangeError] = useState("");
-  const [visibleViews, setVisibleViews] = useState(DEFAULT_VIEWS);
-  const [draftViews, setDraftViews] = useState(DEFAULT_VIEWS);
+  const [visibleViews, setVisibleViews] = useState(
+    isStoreManager ? STORE_MANAGER_VIEWS : DEFAULT_VIEWS
+  );
+  const [draftViews, setDraftViews] = useState(
+    isStoreManager ? STORE_MANAGER_VIEWS : DEFAULT_VIEWS
+  );
   const [showCustomizeModal, setShowCustomizeModal] = useState(false);
   const [savingPreferences, setSavingPreferences] = useState(false);
   const navigate = useNavigate();
@@ -245,8 +269,8 @@ const Dashboard = () => {
 
   useEffect(() => {
     fetchDashboardStats(false, INITIAL_DATE_RANGE);
-    fetchDashboardPreferences();
-  }, [fetchDashboardStats]);
+    if (!isStoreManager) fetchDashboardPreferences();
+  }, [fetchDashboardStats, isStoreManager]);
 
   useEffect(() => {
     let active = true;
@@ -289,7 +313,7 @@ const Dashboard = () => {
 
   const statCards = useMemo(
     () => [
-      { title: "Total Users", value: stats.totalUsers, subtitle: "Registered users", icon: Users, type: "number", available: true },
+      { title: "Total Users", value: stats.totalUsers, subtitle: "Registered users", icon: Users, type: "number", available: isNumber(stats.totalUsers) },
       { title: "Total Dealers", value: stats.totalDealers, subtitle: "Registered dealers", icon: Store, type: "number", available: isNumber(stats.totalDealers) },
       { title: "Total Orders", value: stats.totalOrders, subtitle: "Orders placed", icon: ShoppingCart, type: "number", available: isNumber(stats.totalOrders) },
       { title: "Total Sales", value: stats.totalSales, subtitle: stats.unpricedOrders ? `Excludes ${stats.unpricedOrders} unpriced orders` : "Total sales", icon: BarChart3, type: "currency", available: isNumber(stats.totalSales) },
@@ -413,23 +437,25 @@ const Dashboard = () => {
         <div className="dashboard-welcome">
           <span className="dashboard-eyebrow">Welcome back,</span>
           <div className="dashboard-title-row">
-            <h2>Super Admin</h2>
-            <span className="admin-role-badge">Super Admin</span>
+            <h2>{isStoreManager ? currentUser.name || "Store Manager" : "Super Admin"}</h2>
+            <span className="admin-role-badge">{isStoreManager ? "Store Manager" : "Super Admin"}</span>
           </div>
-          <p>Here&apos;s what&apos;s happening with your business today.</p>
+          <p>{isStoreManager ? "Here&apos;s what&apos;s happening at your store today." : "Here&apos;s what&apos;s happening with your business today."}</p>
         </div>
 
         <div className="dashboard-actions">
-          <button
-            className="dashboard-customize-btn"
-            type="button"
-            onClick={() => {
-              setDraftViews(visibleViews);
-              setShowCustomizeModal(true);
-            }}
-          >
-            Customize Dashboard
-          </button>
+          {!isStoreManager && (
+            <button
+              className="dashboard-customize-btn"
+              type="button"
+              onClick={() => {
+                setDraftViews(visibleViews);
+                setShowCustomizeModal(true);
+              }}
+            >
+              Customize Dashboard
+            </button>
+          )}
           <button className="dashboard-refresh-btn" onClick={() => fetchDashboardStats(true, selectedDateRange)} disabled={refreshing}>
             <RefreshCw size={15} className={refreshing ? "refresh-spin" : ""} />
             {refreshing ? "Refreshing..." : "Refresh"}

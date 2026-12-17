@@ -29,6 +29,12 @@ const EMPLOYEES_API = `${API_BASE_URL}/api/hr/employees`;
 const USERS_API = `${API_BASE_URL}/api/users`;
 const DAILY_REPORTS_API = `${API_BASE_URL}/api/daily-cash-reports`;
 const managerRoles = ["STORE_MANAGER", "SALES_MANAGER", "PRODUCTION_MANAGER", "ACCOUNT_MANAGER", "MARKETING_MANAGER", "MANAGER"];
+const storeOwnershipTypes = [
+    { value: "COMPANY_OWNED", label: "Company Owned" },
+    { value: "FRANCHISE_OWNED", label: "Franchise Owned" },
+    { value: "DEALER_OUTLET", label: "Dealer Outlet" },
+    { value: "DISTRIBUTOR_OUTLET", label: "Distributor Outlet" },
+];
 const emptyManagerAccountForm = () => ({
     name: "",
     email: "",
@@ -219,12 +225,12 @@ const storeToForm = (store, employeeMaster = []) => ({
                 joiningDate: assignment.joiningDate ? new Date(assignment.joiningDate).toISOString().slice(0, 10) : "",
                 assignmentDate: assignment.assignmentDate ? new Date(assignment.assignmentDate).toISOString().slice(0, 10) : "",
             }))
-        : (store.employeeAssignments || []).map((assignedEmployee) => {
-            const employeeId = getEmployeeId(assignedEmployee);
-            const employee = employeeMaster.find((item) => item._id === employeeId) ||
-                (typeof assignedEmployee === "object" ? assignedEmployee : { _id: assignedEmployee });
-            return emptyEmployeeAssignment(employee);
-        })),
+            : (store.employeeAssignments || []).map((assignedEmployee) => {
+                const employeeId = getEmployeeId(assignedEmployee);
+                const employee = employeeMaster.find((item) => item._id === employeeId) ||
+                    (typeof assignedEmployee === "object" ? assignedEmployee : { _id: assignedEmployee });
+                return emptyEmployeeAssignment(employee);
+            })),
     cashierAssignment: {
         ...emptyForm().cashierAssignment,
         ...(store.cashierAssignment || {}),
@@ -442,14 +448,15 @@ export default function DailyCashReport() {
         ? "recovery"
         : canViewDashboard
             ? ["dashboard", "create", "list", "reports"].includes(requestedTab) ? requestedTab : "dashboard"
-        : canManageStores
-            ? ["create", "list", "reports"].includes(requestedTab) ? requestedTab : (canCreateStore ? "create" : "list")
-            : userRole === "STORE_OWNER" ? "list" : "reports";
+            : canManageStores
+                ? ["create", "list", "reports"].includes(requestedTab) ? requestedTab : (canCreateStore ? "create" : "list")
+                : userRole === "STORE_OWNER" ? "list" : "reports";
     const [activeTab, setActiveTab] = useState(initialTab);
     const [activeSection, setActiveSection] = useState(1);
     const [dailyReports, setDailyReports] = useState([]);
     const [loadingReports, setLoadingReports] = useState(false);
     const [reportOptions, setReportOptions] = useState({ cashiers: [], stores: [], employees: [] });
+    const [reportOwnershipType, setReportOwnershipType] = useState("COMPANY_OWNED");
     const [newReport, setNewReport] = useState(emptyDailyReport);
     const [newReportPhotos, setNewReportPhotos] = useState({ openingPhotoFile: null, closingPhotoFile: null });
     const [reportFilters, setReportFilters] = useState({ startDate: "", endDate: "", storeName: "", managerName: "" });
@@ -589,7 +596,7 @@ export default function DailyCashReport() {
 
     const saveStoreDraft = useCallback((data = form, step = activeSection) => {
         setDraftSaveStatus("Saving draft...");
-        const request = draftSaveQueue.current.catch(() => {}).then(async () => {
+        const request = draftSaveQueue.current.catch(() => { }).then(async () => {
             const payload = { draftStep: step, draftData: data };
             if (draftIdRef.current) payload.draftId = draftIdRef.current;
             const response = await axios.post(`${STORES_API}/drafts`, payload, { headers });
@@ -1448,6 +1455,9 @@ export default function DailyCashReport() {
     );
     const selectedReportStore = reportOptions.stores.find((store) => store.storeName === newReport.storeName) ||
         stores.find((store) => store.storeName === newReport.storeName);
+    const availableReportStores = reportOptions.stores.filter(
+        (store) => (store.ownershipType || "COMPANY_OWNED") === reportOwnershipType
+    );
     const reportManagers = [...new Set(dailyReports.map((report) => report.storeManagerName).filter(Boolean))].sort();
 
     return (
@@ -1546,739 +1556,736 @@ export default function DailyCashReport() {
                         aria-labelledby={`store-step-tab-${activeSection}`}
                         tabIndex={0}
                     >
-                    <Section active={activeSection === 1} title="1. Store Basic Information" icon={Building2}>
-                        <div className="store-grid two">
-                            <Field label="Store ID"><input value={stores.find((store) => store._id === editingStoreId)?.storeId || drafts.find((draft) => draft._id === draftId)?.storeId || (editingStoreId ? "Loading..." : "Auto generated")} readOnly /></Field>
-                            <Field label="Store Code"><input value={stores.find((store) => store._id === editingStoreId)?.storeCode || drafts.find((draft) => draft._id === draftId)?.storeCode || (editingStoreId ? "Loading..." : "Auto generated")} readOnly /></Field>
-                            <Field label="Store Type *">
-                                <select required value={form.storeType} onChange={(event) => updateForm("storeType", event.target.value)}>
-                                    {["Retail Store", "Warehouse", "Showroom", "Other"].map((type) => <option key={type}>{type}</option>)}
-                                </select>
-                            </Field>
-                            <Field label="Store Ownership Type *">
-                                <select required value={form.ownershipType} onChange={(event) => updateForm("ownershipType", event.target.value)}>
-                                    <option value="COMPANY_OWNED">Company Owned</option>
-                                    <option value="FRANCHISE_OWNED">Franchise Owned</option>
-                                    <option value="DEALER_OUTLET">Dealer Outlet</option>
-                                    <option value="DISTRIBUTOR_OUTLET">Distributor Outlet</option>
-                                </select>
-                            </Field>
-                            <Field label={form.ownershipType === "FRANCHISE_OWNED" ? "Franchise Name *" : "Store Name *"} className="span-two"><input required value={form.storeName} onChange={(event) => updateForm("storeName", event.target.value)} placeholder={form.ownershipType === "FRANCHISE_OWNED" ? "Enter franchise name" : "Enter store name"} /></Field>
-                            <Field label="Legal Business Name"><input value={form.legalBusinessName} onChange={(event) => updateForm("legalBusinessName", event.target.value)} /></Field>
-                            <Field label="GSTIN"><input maxLength="15" value={form.gstin} onChange={(event) => updateForm("gstin", event.target.value.toUpperCase())} placeholder="15-character GSTIN, if applicable" /></Field>
-                            <Field label="Complete Store Address *" className="span-two"><textarea required rows="3" value={form.address} onChange={(event) => updateForm("address", event.target.value)} placeholder="Enter complete address" /></Field>
-                            <Field label="City"><input value={form.city} onChange={(event) => updateForm("city", event.target.value)} /></Field>
-                            <Field label="District"><input value={form.district} onChange={(event) => updateForm("district", event.target.value)} /></Field>
-                            <Field label="State"><input value={form.state} onChange={(event) => updateForm("state", event.target.value)} /></Field>
-                            <Field label="PIN Code"><input inputMode="numeric" maxLength="10" value={form.pinCode} onChange={(event) => updateForm("pinCode", event.target.value)} /></Field>
-                            <Field label="Store Contact Number"><input type="tel" value={form.contactNumber} onChange={(event) => updateForm("contactNumber", event.target.value)} /></Field>
-                            <Field label="WhatsApp Number"><input type="tel" value={form.whatsappNumber} onChange={(event) => updateForm("whatsappNumber", event.target.value)} /></Field>
-                            <Field label="Store Email ID"><input type="email" value={form.email} onChange={(event) => updateForm("email", event.target.value)} /></Field>
-                            <Field label="Store Establishment Date"><input type="date" value={form.openingDate} onChange={(event) => updateForm("openingDate", event.target.value)} /></Field>
-                            <Field label="Store Status">
-                                <select value={form.status} onChange={(event) => updateForm("status", event.target.value)}>
-                                    <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
-                                </select>
-                            </Field>
-                            <Field label="Google Maps Location URL" className="span-two"><input type="url" value={form.googleMapsLocation.url} onChange={(event) => updateNested("googleMapsLocation", "url", event.target.value)} placeholder="https://maps.google.com/..." /></Field>
-                            <Field label="Google Maps Latitude"><input type="number" min="-90" max="90" step="any" value={form.googleMapsLocation.latitude} onChange={(event) => updateNested("googleMapsLocation", "latitude", event.target.value)} /></Field>
-                            <Field label="Google Maps Longitude"><input type="number" min="-180" max="180" step="any" value={form.googleMapsLocation.longitude} onChange={(event) => updateNested("googleMapsLocation", "longitude", event.target.value)} /></Field>
-                            <Field label="Store Photo" className="span-two">
-                                <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={uploadStorePhoto} />
-                                {form.storePhoto?.url && (
-                                    <div className="store-working-photo-preview">
-                                        <img src={form.storePhoto.url} alt="Store preview" />
-                                        <span>{form.storePhoto.name || "Store photo"}</span>
-                                        <button type="button" onClick={() => updateForm("storePhoto", null)}>Remove</button>
-                                    </div>
-                                )}
-                            </Field>
-                        </div>
-                    </Section>
-
-                    <Section active={activeSection === 2} title="2. Store Working Hours" icon={Clock3}>
-                        <div className="store-grid two">
-                            <Field label="Daily Opening Time *"><input type="time" required value={form.openingTime} onChange={(event) => updateForm("openingTime", event.target.value)} /></Field>
-                            <Field label="Daily Closing Time *"><input type="time" required value={form.closingTime} onChange={(event) => updateForm("closingTime", event.target.value)} /></Field>
-                            <Field label="Weekly Holiday" className="span-two">
-                                <select value={form.weeklyHoliday} onChange={(event) => updateForm("weeklyHoliday", event.target.value)}>
-                                    <option value="NONE">No Fixed Holiday</option>
-                                    {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((day) => <option key={day} value={day.toUpperCase()}>{day}</option>)}
-                                </select>
-                            </Field>
-                        </div>
-                    </Section>
-
-                    <Section active={activeSection === 3} title="3. Store Manager Assignment" icon={Users}>
-                        <div className="store-grid">
-                            <h3 className="store-subsection-heading">Store Owner Information</h3>
-                            <Field label="Store Owner(s)">
-                                <select
-                                    multiple
-                                    size={Math.max(3, Math.min(owners.length || 3, 6))}
-                                    value={form.ownerUsers}
-                                    onChange={(event) => updateOwnerSelection(
-                                        Array.from(event.target.selectedOptions, (option) => option.value)
+                        <Section active={activeSection === 1} title="1. Store Basic Information" icon={Building2}>
+                            <div className="store-grid two">
+                                <Field label="Store ID"><input value={stores.find((store) => store._id === editingStoreId)?.storeId || drafts.find((draft) => draft._id === draftId)?.storeId || (editingStoreId ? "Loading..." : "Auto generated")} readOnly /></Field>
+                                <Field label="Store Code"><input value={stores.find((store) => store._id === editingStoreId)?.storeCode || drafts.find((draft) => draft._id === draftId)?.storeCode || (editingStoreId ? "Loading..." : "Auto generated")} readOnly /></Field>
+                                <Field label="Store Type *">
+                                    <select required value={form.storeType} onChange={(event) => updateForm("storeType", event.target.value)}>
+                                        {["Retail Store", "Warehouse", "Showroom", "Other"].map((type) => <option key={type}>{type}</option>)}
+                                    </select>
+                                </Field>
+                                <Field label="Store Ownership Type *">
+                                    <select required value={form.ownershipType} onChange={(event) => updateForm("ownershipType", event.target.value)}>
+                                        {storeOwnershipTypes.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                                    </select>
+                                </Field>
+                                <Field label={form.ownershipType === "FRANCHISE_OWNED" ? "Franchise Name *" : "Store Name *"} className="span-two"><input required value={form.storeName} onChange={(event) => updateForm("storeName", event.target.value)} placeholder={form.ownershipType === "FRANCHISE_OWNED" ? "Enter franchise name" : "Enter store name"} /></Field>
+                                <Field label="Legal Business Name"><input value={form.legalBusinessName} onChange={(event) => updateForm("legalBusinessName", event.target.value)} /></Field>
+                                <Field label="GSTIN"><input maxLength="15" value={form.gstin} onChange={(event) => updateForm("gstin", event.target.value.toUpperCase())} placeholder="15-character GSTIN, if applicable" /></Field>
+                                <Field label="Complete Store Address *" className="span-two"><textarea required rows="3" value={form.address} onChange={(event) => updateForm("address", event.target.value)} placeholder="Enter complete address" /></Field>
+                                <Field label="City"><input value={form.city} onChange={(event) => updateForm("city", event.target.value)} /></Field>
+                                <Field label="District"><input value={form.district} onChange={(event) => updateForm("district", event.target.value)} /></Field>
+                                <Field label="State"><input value={form.state} onChange={(event) => updateForm("state", event.target.value)} /></Field>
+                                <Field label="PIN Code"><input inputMode="numeric" maxLength="10" value={form.pinCode} onChange={(event) => updateForm("pinCode", event.target.value)} /></Field>
+                                <Field label="Store Contact Number"><input type="tel" value={form.contactNumber} onChange={(event) => updateForm("contactNumber", event.target.value)} /></Field>
+                                <Field label="WhatsApp Number"><input type="tel" value={form.whatsappNumber} onChange={(event) => updateForm("whatsappNumber", event.target.value)} /></Field>
+                                <Field label="Store Email ID"><input type="email" value={form.email} onChange={(event) => updateForm("email", event.target.value)} /></Field>
+                                <Field label="Store Establishment Date"><input type="date" value={form.openingDate} onChange={(event) => updateForm("openingDate", event.target.value)} /></Field>
+                                <Field label="Store Status">
+                                    <select value={form.status} onChange={(event) => updateForm("status", event.target.value)}>
+                                        <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+                                    </select>
+                                </Field>
+                                <Field label="Google Maps Location URL" className="span-two"><input type="url" value={form.googleMapsLocation.url} onChange={(event) => updateNested("googleMapsLocation", "url", event.target.value)} placeholder="https://maps.google.com/..." /></Field>
+                                <Field label="Google Maps Latitude"><input type="number" min="-90" max="90" step="any" value={form.googleMapsLocation.latitude} onChange={(event) => updateNested("googleMapsLocation", "latitude", event.target.value)} /></Field>
+                                <Field label="Google Maps Longitude"><input type="number" min="-180" max="180" step="any" value={form.googleMapsLocation.longitude} onChange={(event) => updateNested("googleMapsLocation", "longitude", event.target.value)} /></Field>
+                                <Field label="Store Photo" className="span-two">
+                                    <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={uploadStorePhoto} />
+                                    {form.storePhoto?.url && (
+                                        <div className="store-working-photo-preview">
+                                            <img src={form.storePhoto.url} alt="Store preview" />
+                                            <span>{form.storePhoto.name || "Store photo"}</span>
+                                            <button type="button" onClick={() => updateForm("storePhoto", null)}>Remove</button>
+                                        </div>
                                     )}
-                                >
-                                    {owners.map((owner) => (
-                                        <option key={owner._id} value={owner._id}>{owner.name} · {owner.userId} · {owner.mobile}</option>
+                                </Field>
+                            </div>
+                        </Section>
+
+                        <Section active={activeSection === 2} title="2. Store Working Hours" icon={Clock3}>
+                            <div className="store-grid two">
+                                <Field label="Daily Opening Time *"><input type="time" required value={form.openingTime} onChange={(event) => updateForm("openingTime", event.target.value)} /></Field>
+                                <Field label="Daily Closing Time *"><input type="time" required value={form.closingTime} onChange={(event) => updateForm("closingTime", event.target.value)} /></Field>
+                                <Field label="Weekly Holiday" className="span-two">
+                                    <select value={form.weeklyHoliday} onChange={(event) => updateForm("weeklyHoliday", event.target.value)}>
+                                        <option value="NONE">No Fixed Holiday</option>
+                                        {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((day) => <option key={day} value={day.toUpperCase()}>{day}</option>)}
+                                    </select>
+                                </Field>
+                            </div>
+                        </Section>
+
+                        <Section active={activeSection === 3} title="3. Store Manager Assignment" icon={Users}>
+                            <div className="store-grid">
+                                <h3 className="store-subsection-heading">Store Owner Information</h3>
+                                <Field label="Store Owner(s)">
+                                    <select
+                                        multiple
+                                        size={Math.max(3, Math.min(owners.length || 3, 6))}
+                                        value={form.ownerUsers}
+                                        onChange={(event) => updateOwnerSelection(
+                                            Array.from(event.target.selectedOptions, (option) => option.value)
+                                        )}
+                                    >
+                                        {owners.map((owner) => (
+                                            <option key={owner._id} value={owner._id}>{owner.name} · {owner.userId} · {owner.mobile}</option>
+                                        ))}
+                                    </select>
+                                </Field>
+                                <p className="store-help-text">A store can have multiple owners. Owner account identity is read from User Management; access and agreement details below apply to this store.</p>
+                                {form.ownerAssignments.map((assignment) => {
+                                    const owner = owners.find((item) => item._id === assignment.owner);
+                                    const assignedStoreNames = stores
+                                        .filter((store) => (store.ownerUsers || []).some((linkedOwner) => getEmployeeId(linkedOwner) === assignment.owner))
+                                        .map((store) => store.storeName);
+                                    const ownerPermissionChoices = [
+                                        ["store:read", "View assigned store"],
+                                        ["store:update", "Update assigned store"],
+                                        ["daily-report:create", "Create daily reports"],
+                                        ["daily-report:approve", "Approve daily reports"],
+                                        ["store:financial:view", "View financial information"],
+                                    ];
+                                    return (
+                                        <div className="store-owner-card" key={assignment.owner}>
+                                            <h4>{owner?.name || assignment.name || "Store Owner"} · {owner?.userId || assignment.ownerId || ""}</h4>
+                                            <div className="store-grid two">
+                                                <Field label="Owner ID"><input readOnly value={owner?.userId || assignment.ownerId || ""} /></Field>
+                                                <Field label="Owner Name"><input readOnly value={owner?.name || assignment.name || ""} /></Field>
+                                                <Field label="Mobile Number"><input readOnly value={owner?.mobile || assignment.mobile || ""} /></Field>
+                                                <Field label="Email ID"><input readOnly value={owner?.email || assignment.email || ""} /></Field>
+                                                <Field label="Business Entity Name"><input value={assignment.businessEntityName || ""} onChange={(event) => updateOwnerAssignment(assignment.owner, "businessEntityName", event.target.value)} /></Field>
+                                                <Field label="Effective Date"><input type="date" value={assignment.effectiveDate || ""} onChange={(event) => updateOwnerAssignment(assignment.owner, "effectiveDate", event.target.value)} /></Field>
+                                                <Field label="Agreement Number"><input value={assignment.agreement?.agreementNumber || ""} onChange={(event) => updateOwnerAgreement(assignment.owner, "agreementNumber", event.target.value)} /></Field>
+                                                <Field label="Agreement Type"><input value={assignment.agreement?.agreementType || ""} onChange={(event) => updateOwnerAgreement(assignment.owner, "agreementType", event.target.value)} /></Field>
+                                                <Field label="Agreement Start Date"><input type="date" value={assignment.agreement?.startDate || ""} onChange={(event) => updateOwnerAgreement(assignment.owner, "startDate", event.target.value)} /></Field>
+                                                <Field label="Agreement End Date"><input type="date" value={assignment.agreement?.endDate || ""} onChange={(event) => updateOwnerAgreement(assignment.owner, "endDate", event.target.value)} /></Field>
+                                                <Field label="Assigned Stores">
+                                                    <input readOnly value={assignedStoreNames.join(", ") || "This store"} />
+                                                </Field>
+                                            </div>
+                                            <label className="store-inline-checkbox">
+                                                <input type="checkbox" checked={assignment.loginAccess !== false} onChange={(event) => updateOwnerAssignment(assignment.owner, "loginAccess", event.target.checked)} />
+                                                Allow this owner to access this store
+                                            </label>
+                                            <div className="store-owner-permissions">
+                                                <strong>Owner-specific Permissions</strong>
+                                                {ownerPermissionChoices.map(([value, label]) => (
+                                                    <label key={value}>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={(assignment.permissions || []).includes(value)}
+                                                            onChange={(event) => updateOwnerAssignment(
+                                                                assignment.owner,
+                                                                "permissions",
+                                                                event.target.checked
+                                                                    ? [...(assignment.permissions || []), value]
+                                                                    : (assignment.permissions || []).filter((permission) => permission !== value)
+                                                            )}
+                                                        />
+                                                        {label}
+                                                    </label>
+                                                ))}
+                                                <small>When any permissions are selected, they further restrict this owner’s account-level permissions for this store.</small>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                            <div className="store-employee-add">
+                                <p>Select an active manager account from User Management, or create one here.</p>
+                                {userRole === "SUPER_ADMIN" && (
+                                    <button className="store-secondary-button" type="button" onClick={openManagerForm}>
+                                        <Plus size={15} /> Create Manager Account
+                                    </button>
+                                )}
+                            </div>
+                            <div className="store-grid two">
+                                <Field label="Assign / Change Manager">
+                                    <select
+                                        value={form.managerAssignment.user
+                                            ? `user:${form.managerAssignment.user}`
+                                            : form.managerAssignment.employee ? `employee:${form.managerAssignment.employee}` : ""}
+                                        onChange={(event) => {
+                                            const [managerType, managerId] = event.target.value.split(":");
+                                            const selected = managerType === "user"
+                                                ? managers.find((manager) => manager._id === managerId)
+                                                : employees.find((employee) => employee._id === managerId);
+                                            setForm((current) => ({
+                                                ...current,
+                                                managerAssignment: {
+                                                    ...current.managerAssignment,
+                                                    user: managerType === "user" ? managerId : "",
+                                                    employee: managerType === "employee" ? managerId : "",
+                                                    userId: selected?.userId || "",
+                                                    employeeId: selected?.employeeId || "",
+                                                    name: selected?.name || "",
+                                                    role: selected?.role || "",
+                                                    department: selected?.department || "",
+                                                    contactNumber: selected?.mobile || "",
+                                                    email: selected?.email || "",
+                                                    designation: selected?.designation || selected?.role || "",
+                                                },
+                                            }));
+                                        }}
+                                    >
+                                        <option value="">No manager assigned</option>
+                                        {managers.map((manager) => (
+                                            <option key={manager._id} value={`user:${manager._id}`}>
+                                                {manager.name} · {manager.role}{manager.department ? ` · ${manager.department}` : ""}
+                                            </option>
+                                        ))}
+                                        {form.managerAssignment.employee && (
+                                            <option value={`employee:${form.managerAssignment.employee}`}>
+                                                {selectedManager?.name || form.managerAssignment.name || form.managerAssignment.employeeId || "Legacy employee manager"} · Legacy Employee
+                                            </option>
+                                        )}
+                                    </select>
+                                </Field>
+                                <Field label={form.managerAssignment.user ? "User ID" : "Employee ID"}>
+                                    <input readOnly value={selectedManager?.userId || selectedManager?.employeeId || form.managerAssignment.userId || form.managerAssignment.employeeId || ""} />
+                                </Field>
+                                <Field label="Manager Contact Number"><input readOnly value={selectedManager?.mobile || form.managerAssignment.contactNumber || ""} /></Field>
+                                <Field label="Manager Email"><input readOnly value={selectedManager?.email || form.managerAssignment.email || ""} /></Field>
+                                <Field label="Designation"><input readOnly value={selectedManager?.designation || form.managerAssignment.designation || ""} /></Field>
+                                {form.managerAssignment.user && <Field label="Role & Department"><input readOnly value={[selectedManager?.role || form.managerAssignment.role, selectedManager?.department || form.managerAssignment.department].filter(Boolean).join(" · ")} /></Field>}
+                                <Field label="Assignment Effective Date"><input type="date" required={Boolean(managerAssignmentId)} value={form.managerAssignment.effectiveDate} onChange={(event) => updateNested("managerAssignment", "effectiveDate", event.target.value)} /></Field>
+                                <Field label="Fixed Monthly Salary (₹)"><input type="number" min="0" step="0.01" required={Boolean(managerAssignmentId)} value={form.managerAssignment.fixedMonthlySalary} onChange={(event) => updateNested("managerAssignment", "fixedMonthlySalary", event.target.value)} /></Field>
+                                <Field label="Monthly Sales Target (₹)"><input type="number" min="0" step="0.01" value={form.managerAssignment.monthlySalesTarget} onChange={(event) => updateNested("managerAssignment", "monthlySalesTarget", event.target.value)} /></Field>
+                                <Field label="Monthly Collection Target (₹)"><input type="number" min="0" step="0.01" value={form.managerAssignment.monthlyCollectionTarget} onChange={(event) => updateNested("managerAssignment", "monthlyCollectionTarget", event.target.value)} /></Field>
+                                <Field label="Expense Approval Limit (₹)"><input type="number" min="0" step="0.01" value={form.managerAssignment.expenseApprovalLimit} onChange={(event) => updateNested("managerAssignment", "expenseApprovalLimit", event.target.value)} /></Field>
+                                <Field label="Discount Approval Limit (%)"><input type="number" min="0" max="100" step="0.01" value={form.managerAssignment.discountApprovalLimit} onChange={(event) => updateNested("managerAssignment", "discountApprovalLimit", event.target.value)} /></Field>
+                                <Field label="Employment Status">
+                                    <select value={form.managerAssignment.employmentStatus} onChange={(event) => updateNested("managerAssignment", "employmentStatus", event.target.value)}>
+                                        <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+                                    </select>
+                                </Field>
+                                <Field label="Assistant Store Manager">
+                                    <select value={form.managerAssignment.assistantManagerUser} onChange={(event) => updateNested("managerAssignment", "assistantManagerUser", event.target.value)}>
+                                        <option value="">Not assigned</option>
+                                        {managers.map((manager) => <option key={manager._id} value={manager._id}>{manager.name} · {manager.role}</option>)}
+                                    </select>
+                                </Field>
+                                <Field label="Alternate Store Manager">
+                                    <select value={form.managerAssignment.alternateManagerUser} onChange={(event) => updateNested("managerAssignment", "alternateManagerUser", event.target.value)}>
+                                        <option value="">Not assigned</option>
+                                        {managers.map((manager) => <option key={manager._id} value={manager._id}>{manager.name} · {manager.role}</option>)}
+                                    </select>
+                                </Field>
+                                <Field label="Reporting Authority"><input value={form.managerAssignment.reportingAuthority} onChange={(event) => updateNested("managerAssignment", "reportingAuthority", event.target.value)} placeholder="Name, role or department" /></Field>
+                                <Field label="Manager Joining Date"><input type="date" value={form.managerAssignment.joiningDate} onChange={(event) => updateNested("managerAssignment", "joiningDate", event.target.value)} /></Field>
+                                <Field label="Assigned Stores">
+                                    <select multiple size={Math.max(3, Math.min(stores.length || 3, 5))} value={form.managerAssignment.assignedStores} onChange={(event) => updateNested("managerAssignment", "assignedStores", Array.from(event.target.selectedOptions, (option) => option.value))}>
+                                        {stores.map((store) => <option key={store._id} value={store._id}>{store.storeName} · {store.storeCode}</option>)}
+                                    </select>
+                                </Field>
+                                <div className="store-owner-permissions">
+                                    <strong>Role-specific Access</strong>
+                                    {[
+                                        ["store:read", "View assigned stores"],
+                                        ["store:update", "Update store information"],
+                                        ["daily-report:create", "Create daily reports"],
+                                        ["store:financial:view", "View financial information"],
+                                    ].map(([value, label]) => (
+                                        <label key={value}>
+                                            <input
+                                                type="checkbox"
+                                                checked={form.managerAssignment.rolePermissions.includes(value)}
+                                                onChange={(event) => updateNested(
+                                                    "managerAssignment",
+                                                    "rolePermissions",
+                                                    event.target.checked
+                                                        ? [...form.managerAssignment.rolePermissions, value]
+                                                        : form.managerAssignment.rolePermissions.filter((permission) => permission !== value)
+                                                )}
+                                            />
+                                            {label}
+                                        </label>
                                     ))}
-                                </select>
-                            </Field>
-                            <p className="store-help-text">A store can have multiple owners. Owner account identity is read from User Management; access and agreement details below apply to this store.</p>
-                            {form.ownerAssignments.map((assignment) => {
-                                const owner = owners.find((item) => item._id === assignment.owner);
-                                const assignedStoreNames = stores
-                                    .filter((store) => (store.ownerUsers || []).some((linkedOwner) => getEmployeeId(linkedOwner) === assignment.owner))
-                                    .map((store) => store.storeName);
-                                const ownerPermissionChoices = [
-                                    ["store:read", "View assigned store"],
-                                    ["store:update", "Update assigned store"],
-                                    ["daily-report:create", "Create daily reports"],
-                                    ["daily-report:approve", "Approve daily reports"],
-                                    ["store:financial:view", "View financial information"],
-                                ];
-                                return (
-                                    <div className="store-owner-card" key={assignment.owner}>
-                                        <h4>{owner?.name || assignment.name || "Store Owner"} · {owner?.userId || assignment.ownerId || ""}</h4>
+                                </div>
+                            </div>
+                            {managerFormOpen && (
+                                <div className="store-employee-modal-backdrop" role="presentation">
+                                    <div className="store-employee-modal" role="dialog" aria-modal="true" aria-labelledby="store-manager-modal-title">
+                                        <header>
+                                            <div>
+                                                <h3 id="store-manager-modal-title">Create Manager Account</h3>
+                                                <p>The new active account is created in User Management.</p>
+                                            </div>
+                                            <button type="button" aria-label="Close manager form" disabled={savingManager} onClick={closeManagerForm}><X size={18} /></button>
+                                        </header>
+                                        {managerFormError && <div className="store-alert error" role="alert">{managerFormError}</div>}
                                         <div className="store-grid two">
-                                            <Field label="Owner ID"><input readOnly value={owner?.userId || assignment.ownerId || ""} /></Field>
-                                            <Field label="Owner Name"><input readOnly value={owner?.name || assignment.name || ""} /></Field>
-                                            <Field label="Mobile Number"><input readOnly value={owner?.mobile || assignment.mobile || ""} /></Field>
-                                            <Field label="Email ID"><input readOnly value={owner?.email || assignment.email || ""} /></Field>
-                                            <Field label="Business Entity Name"><input value={assignment.businessEntityName || ""} onChange={(event) => updateOwnerAssignment(assignment.owner, "businessEntityName", event.target.value)} /></Field>
-                                            <Field label="Effective Date"><input type="date" value={assignment.effectiveDate || ""} onChange={(event) => updateOwnerAssignment(assignment.owner, "effectiveDate", event.target.value)} /></Field>
-                                            <Field label="Agreement Number"><input value={assignment.agreement?.agreementNumber || ""} onChange={(event) => updateOwnerAgreement(assignment.owner, "agreementNumber", event.target.value)} /></Field>
-                                            <Field label="Agreement Type"><input value={assignment.agreement?.agreementType || ""} onChange={(event) => updateOwnerAgreement(assignment.owner, "agreementType", event.target.value)} /></Field>
-                                            <Field label="Agreement Start Date"><input type="date" value={assignment.agreement?.startDate || ""} onChange={(event) => updateOwnerAgreement(assignment.owner, "startDate", event.target.value)} /></Field>
-                                            <Field label="Agreement End Date"><input type="date" value={assignment.agreement?.endDate || ""} onChange={(event) => updateOwnerAgreement(assignment.owner, "endDate", event.target.value)} /></Field>
-                                            <Field label="Assigned Stores">
-                                                <input readOnly value={assignedStoreNames.join(", ") || "This store"} />
+                                            <Field label="Full Name *"><input required disabled={savingManager} value={managerForm.name} onChange={(event) => setManagerForm((current) => ({ ...current, name: event.target.value }))} /></Field>
+                                            <Field label="Mobile Number *"><input required type="tel" disabled={savingManager} value={managerForm.mobile} onChange={(event) => setManagerForm((current) => ({ ...current, mobile: event.target.value }))} /></Field>
+                                            <Field label="Email *"><input required type="email" disabled={savingManager} value={managerForm.email} onChange={(event) => setManagerForm((current) => ({ ...current, email: event.target.value }))} /></Field>
+                                            <Field label="Temporary Password *"><input required type="password" autoComplete="new-password" disabled={savingManager} value={managerForm.password} onChange={(event) => setManagerForm((current) => ({ ...current, password: event.target.value }))} /></Field>
+                                            <Field label="Manager Role *">
+                                                <select disabled={savingManager} value={managerForm.role} onChange={(event) => setManagerForm((current) => ({ ...current, role: event.target.value }))}>
+                                                    {managerRoles.map((role) => <option key={role} value={role}>{role.replace(/_/g, " ")}</option>)}
+                                                </select>
+                                            </Field>
+                                            <Field label="Department *"><input required disabled={savingManager} value={managerForm.department} onChange={(event) => setManagerForm((current) => ({ ...current, department: event.target.value }))} /></Field>
+                                            <Field label="Designation *"><input required disabled={savingManager} value={managerForm.designation} onChange={(event) => setManagerForm((current) => ({ ...current, designation: event.target.value }))} /></Field>
+                                        </div>
+                                        <footer>
+                                            <button className="store-secondary-button" type="button" disabled={savingManager} onClick={closeManagerForm}>Cancel</button>
+                                            <button className="store-primary-button" type="button" disabled={savingManager} onClick={createManagerAccount}>
+                                                <Plus size={15} /> {savingManager ? "Creating Account..." : "Create & Assign Manager"}
+                                            </button>
+                                        </footer>
+                                    </div>
+                                </div>
+                            )}
+                            <p className="store-help-text">Manager accounts, role and department are read from User Management. Assignment and salary/incentive changes are recorded in history.</p>
+                        </Section>
+
+                        <Section active={activeSection === 4} title="4. Manager Incentive Policy" icon={Wallet}>
+                            <div className="incentive-table" role="table" aria-label="Manager incentive policy">
+                                <div className="incentive-row heading" role="row"><span>Incentive Condition</span><span>Percentage</span></div>
+                                {[
+                                    ["Cash Sales", "cashSales"],
+                                    ["Credit Payment Within 60 Days", "creditWithin60Days"],
+                                    ["Credit Payment During 61–90 Days", "credit61To90Days"],
+                                    ["Pending Beyond 90 Days – Penalty", "pendingBeyond90DaysPenalty"],
+                                    ["Excluded Products / Sales", "excludedProductsSales"],
+                                ].map(([label, field]) => (
+                                    <label className="incentive-row" key={field}>
+                                        <span>{label}</span>
+                                        <span className="percentage-input"><input aria-label={`${label} percentage`} type="number" min="0" step="0.01" value={form.managerAssignment.incentivePolicy[field]} onChange={(event) => updateIncentive(field, event.target.value)} /> %</span>
+                                    </label>
+                                ))}
+                            </div>
+                            <div className="store-grid two incentive-options">
+                                <Field label="Incentive Calculation Basis" className="span-two">
+                                    <select value={form.managerAssignment.incentivePolicy.calculationBasis} onChange={(event) => updateIncentive("calculationBasis", event.target.value)}>
+                                        <option value="NET_SALES_EX_GST">Net Sales Excluding GST</option>
+                                        <option value="PAYMENT_REALIZATION">Payment Realization</option>
+                                        <option value="TARGET_BASED">Target Based</option>
+                                    </select>
+                                </Field>
+                                <Field label="Incentive Eligibility Target (%)"><input type="number" min="0" step="0.01" value={form.managerAssignment.incentivePolicy.eligibilityTargetPercentage} onChange={(event) => updateIncentive("eligibilityTargetPercentage", event.target.value)} /></Field>
+                                <Field label="Incentive Payment Period (days)"><input type="number" min="0" value={form.managerAssignment.incentivePolicy.paymentPeriodDays} onChange={(event) => updateIncentive("paymentPeriodDays", event.target.value)} /></Field>
+                            </div>
+                            <div className="store-checkboxes">
+                                <label><input type="checkbox" checked={form.managerAssignment.incentivePolicy.deductPainterCommission} onChange={(event) => updateIncentive("deductPainterCommission", event.target.checked)} /> Deduct applicable painter commission from incentive</label>
+                                <label><input type="checkbox" checked={form.managerAssignment.incentivePolicy.applySalesExclusions} onChange={(event) => updateIncentive("applySalesExclusions", event.target.checked)} /> Apply product and particular sales exclusion policy</label>
+                            </div>
+                            <p className="store-help-text">Eligible sales exclude applicable returns and cancellations. Payroll calculations can be integrated in the next HR/Payroll workflow phase.</p>
+                        </Section>
+
+                        <Section active={activeSection === 5} title="5. Store Employee Management" icon={Users}>
+                            <div className="store-employee-add">
+                                <p>Create an Employee Master record and a linked User Management account.</p>
+                                <button className="store-secondary-button" type="button" onClick={openEmployeeForm} disabled={userRole !== "SUPER_ADMIN"}>
+                                    <Plus size={15} /> Add Employee
+                                </button>
+                            </div>
+                            {userRole !== "SUPER_ADMIN" && <p className="store-help-text">Only Super Admin can create User Management accounts.</p>}
+                            {employeeFormOpen && (
+                                <div className="store-employee-modal-backdrop" role="presentation">
+                                    <div
+                                        className="store-employee-modal"
+                                        role="dialog"
+                                        aria-modal="true"
+                                        aria-labelledby="store-employee-modal-title"
+                                    >
+                                        <header>
+                                            <div>
+                                                <h3 id="store-employee-modal-title">Add New Employee to Store</h3>
+                                                <p>Employee ID is generated automatically after creating the Employee Master record.</p>
+                                            </div>
+                                            <button type="button" aria-label="Close employee form" disabled={savingEmployee} onClick={closeEmployeeForm}><X size={18} /></button>
+                                        </header>
+                                        {employeeFormError && <div className="store-alert error" role="alert">{employeeFormError}</div>}
+                                        <div className="store-grid store-employee-identity">
+                                            <Field label="Employee Name">
+                                                <input required disabled={savingEmployee} value={employeeForm.name} onChange={(event) => setEmployeeForm((current) => ({ ...current, name: event.target.value }))} />
+                                            </Field>
+                                            <Field label="Contact Number">
+                                                <input required type="tel" disabled={savingEmployee} value={employeeForm.mobile} onChange={(event) => setEmployeeForm((current) => ({ ...current, mobile: event.target.value }))} />
+                                            </Field>
+                                            <Field label="Email (required by Employee Master)">
+                                                <input required type="email" disabled={savingEmployee} value={employeeForm.email} onChange={(event) => setEmployeeForm((current) => ({ ...current, email: event.target.value }))} />
+                                            </Field>
+                                            <Field label="Temporary Password *">
+                                                <input required type="password" autoComplete="new-password" disabled={savingEmployee} value={employeeForm.password} onChange={(event) => setEmployeeForm((current) => ({ ...current, password: event.target.value }))} />
                                             </Field>
                                         </div>
-                                        <label className="store-inline-checkbox">
-                                            <input type="checkbox" checked={assignment.loginAccess !== false} onChange={(event) => updateOwnerAssignment(assignment.owner, "loginAccess", event.target.checked)} />
-                                            Allow this owner to access this store
-                                        </label>
-                                        <div className="store-owner-permissions">
-                                            <strong>Owner-specific Permissions</strong>
-                                            {ownerPermissionChoices.map(([value, label]) => (
-                                                <label key={value}>
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={(assignment.permissions || []).includes(value)}
-                                                        onChange={(event) => updateOwnerAssignment(
-                                                            assignment.owner,
-                                                            "permissions",
-                                                            event.target.checked
-                                                                ? [...(assignment.permissions || []), value]
-                                                                : (assignment.permissions || []).filter((permission) => permission !== value)
-                                                        )}
-                                                    />
-                                                    {label}
-                                                </label>
-                                            ))}
-                                            <small>When any permissions are selected, they further restrict this owner’s account-level permissions for this store.</small>
+                                        <div className="store-table-wrap employee-assignment-entry-wrap">
+                                            <table className="store-table employee-assignment-table employee-assignment-entry-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Sr.</th>
+                                                        <th>Employee ID</th>
+                                                        <th>Employee Name</th>
+                                                        <th>Contact</th>
+                                                        <th>Designation / Role</th>
+                                                        <th>Monthly Salary (₹)</th>
+                                                        <th>Incentive %</th>
+                                                        <th>Joining Date</th>
+                                                        <th>Assignment Date</th>
+                                                        <th>Status</th>
+                                                        <th>Action</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr>
+                                                        <td>{form.employeeAssignments.length + 1}</td>
+                                                        <td><input aria-label="Employee ID" readOnly placeholder="Auto generated" /></td>
+                                                        <td><input aria-label="Employee Name" readOnly value={employeeForm.name} /></td>
+                                                        <td><input aria-label="Contact" readOnly value={employeeForm.mobile} /></td>
+                                                        <td><input aria-label="Designation / Role" required disabled={savingEmployee} value={employeeForm.designation} onChange={(event) => setEmployeeForm((current) => ({ ...current, designation: event.target.value }))} /></td>
+                                                        <td><input aria-label="Monthly Salary" type="number" min="0" step="0.01" required disabled={savingEmployee} value={employeeForm.monthlySalary} onChange={(event) => setEmployeeForm((current) => ({ ...current, monthlySalary: event.target.value }))} /></td>
+                                                        <td><input aria-label="Incentive percentage" type="number" min="0" step="0.01" required disabled={savingEmployee} value={employeeForm.incentivePercent} onChange={(event) => setEmployeeForm((current) => ({ ...current, incentivePercent: event.target.value }))} /></td>
+                                                        <td><input aria-label="Joining Date" type="date" required disabled={savingEmployee} value={employeeForm.joiningDate} onChange={(event) => setEmployeeForm((current) => ({ ...current, joiningDate: event.target.value }))} /></td>
+                                                        <td><input aria-label="Assignment Date" type="date" required disabled={savingEmployee} value={employeeForm.assignmentDate} onChange={(event) => setEmployeeForm((current) => ({ ...current, assignmentDate: event.target.value }))} /></td>
+                                                        <td>
+                                                            <select aria-label="Employment Status" disabled={savingEmployee} value={employeeForm.employmentStatus} onChange={(event) => setEmployeeForm((current) => ({ ...current, employmentStatus: event.target.value }))}>
+                                                                <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+                                                            </select>
+                                                        </td>
+                                                        <td><button className="store-remove-row" type="button" aria-label="Clear employee form row" onClick={() => {
+                                                            setEmployeeForm(employeeAssignmentForm());
+                                                            setEmployeeFormError("");
+                                                        }} disabled={savingEmployee}><X size={15} /></button></td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
                                         </div>
+                                        <footer>
+                                            <button className="store-secondary-button" type="button" disabled={savingEmployee} onClick={closeEmployeeForm}>Cancel</button>
+                                            <button className="store-primary-button" type="button" disabled={savingEmployee} onClick={addEmployeeAssignment}>
+                                                <Plus size={15} /> {savingEmployee ? "Creating Employee..." : "Create Employee & Add to Store"}
+                                            </button>
+                                        </footer>
                                     </div>
-                                );
-                            })}
-                        </div>
-                        <div className="store-employee-add">
-                            <p>Select an active manager account from User Management, or create one here.</p>
-                            {userRole === "SUPER_ADMIN" && (
-                                <button className="store-secondary-button" type="button" onClick={openManagerForm}>
-                                    <Plus size={15} /> Create Manager Account
-                                </button>
-                            )}
-                        </div>
-                        <div className="store-grid two">
-                            <Field label="Assign / Change Manager">
-                                <select
-                                    value={form.managerAssignment.user
-                                        ? `user:${form.managerAssignment.user}`
-                                        : form.managerAssignment.employee ? `employee:${form.managerAssignment.employee}` : ""}
-                                    onChange={(event) => {
-                                        const [managerType, managerId] = event.target.value.split(":");
-                                        const selected = managerType === "user"
-                                            ? managers.find((manager) => manager._id === managerId)
-                                            : employees.find((employee) => employee._id === managerId);
-                                        setForm((current) => ({
-                                            ...current,
-                                            managerAssignment: {
-                                                ...current.managerAssignment,
-                                                user: managerType === "user" ? managerId : "",
-                                                employee: managerType === "employee" ? managerId : "",
-                                                userId: selected?.userId || "",
-                                                employeeId: selected?.employeeId || "",
-                                                name: selected?.name || "",
-                                                role: selected?.role || "",
-                                                department: selected?.department || "",
-                                                contactNumber: selected?.mobile || "",
-                                                email: selected?.email || "",
-                                                designation: selected?.designation || selected?.role || "",
-                                            },
-                                        }));
-                                    }}
-                                >
-                                    <option value="">No manager assigned</option>
-                                    {managers.map((manager) => (
-                                        <option key={manager._id} value={`user:${manager._id}`}>
-                                            {manager.name} · {manager.role}{manager.department ? ` · ${manager.department}` : ""}
-                                        </option>
-                                    ))}
-                                    {form.managerAssignment.employee && (
-                                        <option value={`employee:${form.managerAssignment.employee}`}>
-                                            {selectedManager?.name || form.managerAssignment.name || form.managerAssignment.employeeId || "Legacy employee manager"} · Legacy Employee
-                                        </option>
-                                    )}
-                                </select>
-                            </Field>
-                            <Field label={form.managerAssignment.user ? "User ID" : "Employee ID"}>
-                                <input readOnly value={selectedManager?.userId || selectedManager?.employeeId || form.managerAssignment.userId || form.managerAssignment.employeeId || ""} />
-                            </Field>
-                            <Field label="Manager Contact Number"><input readOnly value={selectedManager?.mobile || form.managerAssignment.contactNumber || ""} /></Field>
-                            <Field label="Manager Email"><input readOnly value={selectedManager?.email || form.managerAssignment.email || ""} /></Field>
-                            <Field label="Designation"><input readOnly value={selectedManager?.designation || form.managerAssignment.designation || ""} /></Field>
-                            {form.managerAssignment.user && <Field label="Role & Department"><input readOnly value={[selectedManager?.role || form.managerAssignment.role, selectedManager?.department || form.managerAssignment.department].filter(Boolean).join(" · ")} /></Field>}
-                            <Field label="Assignment Effective Date"><input type="date" required={Boolean(managerAssignmentId)} value={form.managerAssignment.effectiveDate} onChange={(event) => updateNested("managerAssignment", "effectiveDate", event.target.value)} /></Field>
-                            <Field label="Fixed Monthly Salary (₹)"><input type="number" min="0" step="0.01" required={Boolean(managerAssignmentId)} value={form.managerAssignment.fixedMonthlySalary} onChange={(event) => updateNested("managerAssignment", "fixedMonthlySalary", event.target.value)} /></Field>
-                            <Field label="Monthly Sales Target (₹)"><input type="number" min="0" step="0.01" value={form.managerAssignment.monthlySalesTarget} onChange={(event) => updateNested("managerAssignment", "monthlySalesTarget", event.target.value)} /></Field>
-                            <Field label="Monthly Collection Target (₹)"><input type="number" min="0" step="0.01" value={form.managerAssignment.monthlyCollectionTarget} onChange={(event) => updateNested("managerAssignment", "monthlyCollectionTarget", event.target.value)} /></Field>
-                            <Field label="Expense Approval Limit (₹)"><input type="number" min="0" step="0.01" value={form.managerAssignment.expenseApprovalLimit} onChange={(event) => updateNested("managerAssignment", "expenseApprovalLimit", event.target.value)} /></Field>
-                            <Field label="Discount Approval Limit (%)"><input type="number" min="0" max="100" step="0.01" value={form.managerAssignment.discountApprovalLimit} onChange={(event) => updateNested("managerAssignment", "discountApprovalLimit", event.target.value)} /></Field>
-                            <Field label="Employment Status">
-                                <select value={form.managerAssignment.employmentStatus} onChange={(event) => updateNested("managerAssignment", "employmentStatus", event.target.value)}>
-                                    <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
-                                </select>
-                            </Field>
-                            <Field label="Assistant Store Manager">
-                                <select value={form.managerAssignment.assistantManagerUser} onChange={(event) => updateNested("managerAssignment", "assistantManagerUser", event.target.value)}>
-                                    <option value="">Not assigned</option>
-                                    {managers.map((manager) => <option key={manager._id} value={manager._id}>{manager.name} · {manager.role}</option>)}
-                                </select>
-                            </Field>
-                            <Field label="Alternate Store Manager">
-                                <select value={form.managerAssignment.alternateManagerUser} onChange={(event) => updateNested("managerAssignment", "alternateManagerUser", event.target.value)}>
-                                    <option value="">Not assigned</option>
-                                    {managers.map((manager) => <option key={manager._id} value={manager._id}>{manager.name} · {manager.role}</option>)}
-                                </select>
-                            </Field>
-                            <Field label="Reporting Authority"><input value={form.managerAssignment.reportingAuthority} onChange={(event) => updateNested("managerAssignment", "reportingAuthority", event.target.value)} placeholder="Name, role or department" /></Field>
-                            <Field label="Manager Joining Date"><input type="date" value={form.managerAssignment.joiningDate} onChange={(event) => updateNested("managerAssignment", "joiningDate", event.target.value)} /></Field>
-                            <Field label="Assigned Stores">
-                                <select multiple size={Math.max(3, Math.min(stores.length || 3, 5))} value={form.managerAssignment.assignedStores} onChange={(event) => updateNested("managerAssignment", "assignedStores", Array.from(event.target.selectedOptions, (option) => option.value))}>
-                                    {stores.map((store) => <option key={store._id} value={store._id}>{store.storeName} · {store.storeCode}</option>)}
-                                </select>
-                            </Field>
-                            <div className="store-owner-permissions">
-                                <strong>Role-specific Access</strong>
-                                {[
-                                    ["store:read", "View assigned stores"],
-                                    ["store:update", "Update store information"],
-                                    ["daily-report:create", "Create daily reports"],
-                                    ["store:financial:view", "View financial information"],
-                                ].map(([value, label]) => (
-                                    <label key={value}>
-                                        <input
-                                            type="checkbox"
-                                            checked={form.managerAssignment.rolePermissions.includes(value)}
-                                            onChange={(event) => updateNested(
-                                                "managerAssignment",
-                                                "rolePermissions",
-                                                event.target.checked
-                                                    ? [...form.managerAssignment.rolePermissions, value]
-                                                    : form.managerAssignment.rolePermissions.filter((permission) => permission !== value)
-                                            )}
-                                        />
-                                        {label}
-                                    </label>
-                                ))}
-                            </div>
-                        </div>
-                        {managerFormOpen && (
-                            <div className="store-employee-modal-backdrop" role="presentation">
-                                <div className="store-employee-modal" role="dialog" aria-modal="true" aria-labelledby="store-manager-modal-title">
-                                    <header>
-                                        <div>
-                                            <h3 id="store-manager-modal-title">Create Manager Account</h3>
-                                            <p>The new active account is created in User Management.</p>
-                                        </div>
-                                        <button type="button" aria-label="Close manager form" disabled={savingManager} onClick={closeManagerForm}><X size={18} /></button>
-                                    </header>
-                                    {managerFormError && <div className="store-alert error" role="alert">{managerFormError}</div>}
-                                    <div className="store-grid two">
-                                        <Field label="Full Name *"><input required disabled={savingManager} value={managerForm.name} onChange={(event) => setManagerForm((current) => ({ ...current, name: event.target.value }))} /></Field>
-                                        <Field label="Mobile Number *"><input required type="tel" disabled={savingManager} value={managerForm.mobile} onChange={(event) => setManagerForm((current) => ({ ...current, mobile: event.target.value }))} /></Field>
-                                        <Field label="Email *"><input required type="email" disabled={savingManager} value={managerForm.email} onChange={(event) => setManagerForm((current) => ({ ...current, email: event.target.value }))} /></Field>
-                                        <Field label="Temporary Password *"><input required type="password" autoComplete="new-password" disabled={savingManager} value={managerForm.password} onChange={(event) => setManagerForm((current) => ({ ...current, password: event.target.value }))} /></Field>
-                                        <Field label="Manager Role *">
-                                            <select disabled={savingManager} value={managerForm.role} onChange={(event) => setManagerForm((current) => ({ ...current, role: event.target.value }))}>
-                                                {managerRoles.map((role) => <option key={role} value={role}>{role.replace(/_/g, " ")}</option>)}
-                                            </select>
-                                        </Field>
-                                        <Field label="Department *"><input required disabled={savingManager} value={managerForm.department} onChange={(event) => setManagerForm((current) => ({ ...current, department: event.target.value }))} /></Field>
-                                        <Field label="Designation *"><input required disabled={savingManager} value={managerForm.designation} onChange={(event) => setManagerForm((current) => ({ ...current, designation: event.target.value }))} /></Field>
-                                    </div>
-                                    <footer>
-                                        <button className="store-secondary-button" type="button" disabled={savingManager} onClick={closeManagerForm}>Cancel</button>
-                                        <button className="store-primary-button" type="button" disabled={savingManager} onClick={createManagerAccount}>
-                                            <Plus size={15} /> {savingManager ? "Creating Account..." : "Create & Assign Manager"}
-                                        </button>
-                                    </footer>
                                 </div>
-                            </div>
-                        )}
-                        <p className="store-help-text">Manager accounts, role and department are read from User Management. Assignment and salary/incentive changes are recorded in history.</p>
-                    </Section>
-
-                    <Section active={activeSection === 4} title="4. Manager Incentive Policy" icon={Wallet}>
-                        <div className="incentive-table" role="table" aria-label="Manager incentive policy">
-                            <div className="incentive-row heading" role="row"><span>Incentive Condition</span><span>Percentage</span></div>
-                            {[
-                                ["Cash Sales", "cashSales"],
-                                ["Credit Payment Within 60 Days", "creditWithin60Days"],
-                                ["Credit Payment During 61–90 Days", "credit61To90Days"],
-                                ["Pending Beyond 90 Days – Penalty", "pendingBeyond90DaysPenalty"],
-                                ["Excluded Products / Sales", "excludedProductsSales"],
-                            ].map(([label, field]) => (
-                                <label className="incentive-row" key={field}>
-                                    <span>{label}</span>
-                                    <span className="percentage-input"><input aria-label={`${label} percentage`} type="number" min="0" step="0.01" value={form.managerAssignment.incentivePolicy[field]} onChange={(event) => updateIncentive(field, event.target.value)} /> %</span>
-                                </label>
-                            ))}
-                        </div>
-                        <div className="store-grid two incentive-options">
-                            <Field label="Incentive Calculation Basis" className="span-two">
-                                <select value={form.managerAssignment.incentivePolicy.calculationBasis} onChange={(event) => updateIncentive("calculationBasis", event.target.value)}>
-                                    <option value="NET_SALES_EX_GST">Net Sales Excluding GST</option>
-                                    <option value="PAYMENT_REALIZATION">Payment Realization</option>
-                                    <option value="TARGET_BASED">Target Based</option>
-                                </select>
-                            </Field>
-                            <Field label="Incentive Eligibility Target (%)"><input type="number" min="0" step="0.01" value={form.managerAssignment.incentivePolicy.eligibilityTargetPercentage} onChange={(event) => updateIncentive("eligibilityTargetPercentage", event.target.value)} /></Field>
-                            <Field label="Incentive Payment Period (days)"><input type="number" min="0" value={form.managerAssignment.incentivePolicy.paymentPeriodDays} onChange={(event) => updateIncentive("paymentPeriodDays", event.target.value)} /></Field>
-                        </div>
-                        <div className="store-checkboxes">
-                            <label><input type="checkbox" checked={form.managerAssignment.incentivePolicy.deductPainterCommission} onChange={(event) => updateIncentive("deductPainterCommission", event.target.checked)} /> Deduct applicable painter commission from incentive</label>
-                            <label><input type="checkbox" checked={form.managerAssignment.incentivePolicy.applySalesExclusions} onChange={(event) => updateIncentive("applySalesExclusions", event.target.checked)} /> Apply product and particular sales exclusion policy</label>
-                        </div>
-                        <p className="store-help-text">Eligible sales exclude applicable returns and cancellations. Payroll calculations can be integrated in the next HR/Payroll workflow phase.</p>
-                    </Section>
-
-                    <Section active={activeSection === 5} title="5. Store Employee Management" icon={Users}>
-                        <div className="store-employee-add">
-                            <p>Create an Employee Master record and a linked User Management account.</p>
-                            <button className="store-secondary-button" type="button" onClick={openEmployeeForm} disabled={userRole !== "SUPER_ADMIN"}>
-                                <Plus size={15} /> Add Employee
-                            </button>
-                        </div>
-                        {userRole !== "SUPER_ADMIN" && <p className="store-help-text">Only Super Admin can create User Management accounts.</p>}
-                        {employeeFormOpen && (
-                            <div className="store-employee-modal-backdrop" role="presentation">
-                                <div
-                                    className="store-employee-modal"
-                                    role="dialog"
-                                    aria-modal="true"
-                                    aria-labelledby="store-employee-modal-title"
-                                >
-                                    <header>
-                                        <div>
-                                            <h3 id="store-employee-modal-title">Add New Employee to Store</h3>
-                                            <p>Employee ID is generated automatically after creating the Employee Master record.</p>
-                                        </div>
-                                        <button type="button" aria-label="Close employee form" disabled={savingEmployee} onClick={closeEmployeeForm}><X size={18} /></button>
-                                    </header>
-                                    {employeeFormError && <div className="store-alert error" role="alert">{employeeFormError}</div>}
-                                    <div className="store-grid store-employee-identity">
-                                        <Field label="Employee Name">
-                                            <input required disabled={savingEmployee} value={employeeForm.name} onChange={(event) => setEmployeeForm((current) => ({ ...current, name: event.target.value }))} />
-                                        </Field>
-                                        <Field label="Contact Number">
-                                            <input required type="tel" disabled={savingEmployee} value={employeeForm.mobile} onChange={(event) => setEmployeeForm((current) => ({ ...current, mobile: event.target.value }))} />
-                                        </Field>
-                                        <Field label="Email (required by Employee Master)">
-                                            <input required type="email" disabled={savingEmployee} value={employeeForm.email} onChange={(event) => setEmployeeForm((current) => ({ ...current, email: event.target.value }))} />
-                                        </Field>
-                                        <Field label="Temporary Password *">
-                                            <input required type="password" autoComplete="new-password" disabled={savingEmployee} value={employeeForm.password} onChange={(event) => setEmployeeForm((current) => ({ ...current, password: event.target.value }))} />
-                                        </Field>
-                                    </div>
-                                    <div className="store-table-wrap employee-assignment-entry-wrap">
-                                        <table className="store-table employee-assignment-table employee-assignment-entry-table">
-                                            <thead>
-                                                <tr>
-                                                    <th>Sr.</th>
-                                                    <th>Employee ID</th>
-                                                    <th>Employee Name</th>
-                                                    <th>Contact</th>
-                                                    <th>Designation / Role</th>
-                                                    <th>Monthly Salary (₹)</th>
-                                                    <th>Incentive %</th>
-                                                    <th>Joining Date</th>
-                                                    <th>Assignment Date</th>
-                                                    <th>Status</th>
-                                                    <th>Action</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <tr>
-                                                    <td>{form.employeeAssignments.length + 1}</td>
-                                                    <td><input aria-label="Employee ID" readOnly placeholder="Auto generated" /></td>
-                                                    <td><input aria-label="Employee Name" readOnly value={employeeForm.name} /></td>
-                                                    <td><input aria-label="Contact" readOnly value={employeeForm.mobile} /></td>
-                                                    <td><input aria-label="Designation / Role" required disabled={savingEmployee} value={employeeForm.designation} onChange={(event) => setEmployeeForm((current) => ({ ...current, designation: event.target.value }))} /></td>
-                                                    <td><input aria-label="Monthly Salary" type="number" min="0" step="0.01" required disabled={savingEmployee} value={employeeForm.monthlySalary} onChange={(event) => setEmployeeForm((current) => ({ ...current, monthlySalary: event.target.value }))} /></td>
-                                                    <td><input aria-label="Incentive percentage" type="number" min="0" step="0.01" required disabled={savingEmployee} value={employeeForm.incentivePercent} onChange={(event) => setEmployeeForm((current) => ({ ...current, incentivePercent: event.target.value }))} /></td>
-                                                    <td><input aria-label="Joining Date" type="date" required disabled={savingEmployee} value={employeeForm.joiningDate} onChange={(event) => setEmployeeForm((current) => ({ ...current, joiningDate: event.target.value }))} /></td>
-                                                    <td><input aria-label="Assignment Date" type="date" required disabled={savingEmployee} value={employeeForm.assignmentDate} onChange={(event) => setEmployeeForm((current) => ({ ...current, assignmentDate: event.target.value }))} /></td>
+                            )}
+                            <label className="store-transfer-toggle employee-transfer-check">
+                                <input type="checkbox" checked={form.transferEmployees} onChange={(event) => updateForm("transferEmployees", event.target.checked)} />
+                                Confirm transfer of employees already assigned to another store
+                            </label>
+                            <div className="store-table-wrap">
+                                <table className="store-table employee-assignment-table">
+                                    <thead>
+                                        <tr><th>Sr.</th><th>Employee ID</th><th>Employee Name</th><th>Contact</th><th>Designation / Role</th><th>Monthly Salary (₹)</th><th>Incentive %</th><th>Joining Date</th><th>Assignment Date</th><th>Status</th><th>Action</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {form.employeeAssignments.map((assignment, index) => {
+                                            const employee = employees.find((item) => item._id === assignment.employee);
+                                            const designations = [...new Set([employee?.designation, assignment.designation, "Store Assistant", "Sales Executive / Cashier"].filter(Boolean))];
+                                            return (
+                                                <tr key={`${assignment.employee}-${index}`}>
+                                                    <td>{index + 1}</td>
+                                                    <td>{employee?.employeeId || assignment.employeeId || "—"}</td>
                                                     <td>
-                                                        <select aria-label="Employment Status" disabled={savingEmployee} value={employeeForm.employmentStatus} onChange={(event) => setEmployeeForm((current) => ({ ...current, employmentStatus: event.target.value }))}>
-                                                            <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+                                                        <select aria-label={`Employee ${index + 1}`} value={assignment.employee} onChange={(event) => selectAssignedEmployee(index, event.target.value)}>
+                                                            {!employee && <option value={assignment.employee}>{assignment.name || assignment.employeeId || "Inactive Employee"}</option>}
+                                                            {employees.filter((item) => item._id === assignment.employee || !form.employeeAssignments.some((row) => row.employee === item._id)).map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
                                                         </select>
                                                     </td>
-                                                    <td><button className="store-remove-row" type="button" aria-label="Clear employee form row" onClick={() => {
-                                                        setEmployeeForm(employeeAssignmentForm());
-                                                        setEmployeeFormError("");
-                                                    }} disabled={savingEmployee}><X size={15} /></button></td>
+                                                    <td>{employee?.mobile || assignment.contactNumber || "—"}</td>
+                                                    <td><select value={assignment.designation || ""} onChange={(event) => updateEmployeeAssignment(index, "designation", event.target.value)}>{designations.map((designation) => <option key={designation}>{designation}</option>)}</select></td>
+                                                    <td><input aria-label={`Salary for ${employee?.name || "employee"}`} type="number" min="0" step="0.01" value={assignment.monthlySalary} onChange={(event) => updateEmployeeAssignment(index, "monthlySalary", event.target.value)} /></td>
+                                                    <td><input aria-label={`Incentive for ${employee?.name || "employee"}`} type="number" min="0" step="0.01" value={assignment.incentivePercent} onChange={(event) => updateEmployeeAssignment(index, "incentivePercent", event.target.value)} /></td>
+                                                    <td><input aria-label={`Joining date for ${employee?.name || "employee"}`} type="date" value={assignment.joiningDate || (employee?.joiningDate ? new Date(employee.joiningDate).toISOString().slice(0, 10) : "")} onChange={(event) => updateEmployeeAssignment(index, "joiningDate", event.target.value)} /></td>
+                                                    <td><input aria-label={`Assignment date for ${employee?.name || "employee"}`} type="date" value={assignment.assignmentDate || ""} onChange={(event) => updateEmployeeAssignment(index, "assignmentDate", event.target.value)} /></td>
+                                                    <td><select value={assignment.employmentStatus || "ACTIVE"} onChange={(event) => updateEmployeeAssignment(index, "employmentStatus", event.target.value)}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></td>
+                                                    <td>
+                                                        {userRole === "SUPER_ADMIN" && employee && !employee.hasUserAccount && (
+                                                            <button className="store-secondary-button" type="button" onClick={() => openEmployeeUserForm(employee, "STORE_EMPLOYEE")}>Create User</button>
+                                                        )}
+                                                        <button className="store-remove-row" type="button" onClick={() => updateForm("employeeAssignments", form.employeeAssignments.filter((_, rowIndex) => rowIndex !== index))} aria-label={`Remove ${employee?.name || "employee"} assignment`}><X size={15} /></button>
+                                                    </td>
                                                 </tr>
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                    <footer>
-                                        <button className="store-secondary-button" type="button" disabled={savingEmployee} onClick={closeEmployeeForm}>Cancel</button>
-                                        <button className="store-primary-button" type="button" disabled={savingEmployee} onClick={addEmployeeAssignment}>
-                                            <Plus size={15} /> {savingEmployee ? "Creating Employee..." : "Create Employee & Add to Store"}
-                                        </button>
-                                    </footer>
-                                </div>
-                            </div>
-                        )}
-                        <label className="store-transfer-toggle employee-transfer-check">
-                            <input type="checkbox" checked={form.transferEmployees} onChange={(event) => updateForm("transferEmployees", event.target.checked)} />
-                            Confirm transfer of employees already assigned to another store
-                        </label>
-                        <div className="store-table-wrap">
-                            <table className="store-table employee-assignment-table">
-                                <thead>
-                                    <tr><th>Sr.</th><th>Employee ID</th><th>Employee Name</th><th>Contact</th><th>Designation / Role</th><th>Monthly Salary (₹)</th><th>Incentive %</th><th>Joining Date</th><th>Assignment Date</th><th>Status</th><th>Action</th></tr>
-                                </thead>
-                                <tbody>
-                                    {form.employeeAssignments.map((assignment, index) => {
-                                        const employee = employees.find((item) => item._id === assignment.employee);
-                                        const designations = [...new Set([employee?.designation, assignment.designation, "Store Assistant", "Sales Executive / Cashier"].filter(Boolean))];
-                                        return (
-                                            <tr key={`${assignment.employee}-${index}`}>
-                                                <td>{index + 1}</td>
-                                                <td>{employee?.employeeId || assignment.employeeId || "—"}</td>
-                                                <td>
-                                                    <select aria-label={`Employee ${index + 1}`} value={assignment.employee} onChange={(event) => selectAssignedEmployee(index, event.target.value)}>
-                                                        {!employee && <option value={assignment.employee}>{assignment.name || assignment.employeeId || "Inactive Employee"}</option>}
-                                                        {employees.filter((item) => item._id === assignment.employee || !form.employeeAssignments.some((row) => row.employee === item._id)).map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
-                                                    </select>
-                                                </td>
-                                                <td>{employee?.mobile || assignment.contactNumber || "—"}</td>
-                                                <td><select value={assignment.designation || ""} onChange={(event) => updateEmployeeAssignment(index, "designation", event.target.value)}>{designations.map((designation) => <option key={designation}>{designation}</option>)}</select></td>
-                                                <td><input aria-label={`Salary for ${employee?.name || "employee"}`} type="number" min="0" step="0.01" value={assignment.monthlySalary} onChange={(event) => updateEmployeeAssignment(index, "monthlySalary", event.target.value)} /></td>
-                                                <td><input aria-label={`Incentive for ${employee?.name || "employee"}`} type="number" min="0" step="0.01" value={assignment.incentivePercent} onChange={(event) => updateEmployeeAssignment(index, "incentivePercent", event.target.value)} /></td>
-                                                <td><input aria-label={`Joining date for ${employee?.name || "employee"}`} type="date" value={assignment.joiningDate || (employee?.joiningDate ? new Date(employee.joiningDate).toISOString().slice(0, 10) : "")} onChange={(event) => updateEmployeeAssignment(index, "joiningDate", event.target.value)} /></td>
-                                                <td><input aria-label={`Assignment date for ${employee?.name || "employee"}`} type="date" value={assignment.assignmentDate || ""} onChange={(event) => updateEmployeeAssignment(index, "assignmentDate", event.target.value)} /></td>
-                                                <td><select value={assignment.employmentStatus || "ACTIVE"} onChange={(event) => updateEmployeeAssignment(index, "employmentStatus", event.target.value)}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></td>
-                                                <td>
-                                                    {userRole === "SUPER_ADMIN" && employee && !employee.hasUserAccount && (
-                                                        <button className="store-secondary-button" type="button" onClick={() => openEmployeeUserForm(employee, "STORE_EMPLOYEE")}>Create User</button>
-                                                    )}
-                                                    <button className="store-remove-row" type="button" onClick={() => updateForm("employeeAssignments", form.employeeAssignments.filter((_, rowIndex) => rowIndex !== index))} aria-label={`Remove ${employee?.name || "employee"} assignment`}><X size={15} /></button>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                    {!form.employeeAssignments.length && <tr><td className="store-table-empty" colSpan="11">No employees assigned yet.</td></tr>}
-                                </tbody>
-                            </table>
-                        </div>
-                        <div className="store-staff-totals">
-                            <article><span>Total Assigned Staff Including Manager</span><strong>{assignedEmployeeCount}</strong></article>
-                            <article><span>Total Monthly Fixed Payroll</span><strong>₹{totalMonthlyPayroll.toLocaleString("en-IN")}</strong></article>
-                        </div>
-                        <p className="store-help-text">Save the store to persist assignments. Existing employees can be added to User Management individually using Create User; salary revisions continue to update HR Payroll Master.</p>
-                    </Section>
-
-                    <Section active={activeSection === 6} title="6. Authorized Cashier Management" icon={Wallet}>
-                        <div className="store-employee-add">
-                            <p>Select the assigned manager or an employee, or create a new cashier.</p>
-                            <button className="store-secondary-button" type="button" onClick={openCashierForm} disabled={userRole !== "SUPER_ADMIN"}>
-                                <Plus size={15} /> Add Cashier
-                            </button>
-                        </div>
-                        {userRole !== "SUPER_ADMIN" && <p className="store-help-text">Only Super Admin can create User Management accounts.</p>}
-                        <div className="store-grid two">
-                            <Field label="Primary Cashier">
-                                <select value={form.cashierAssignment.primary ? `employee:${form.cashierAssignment.primary}` : form.cashierAssignment.primaryUser ? `user:${form.cashierAssignment.primaryUser}` : ""} onChange={(event) => selectCashier("primary", event.target.value)}>
-                                    <option value="">Not assigned</option>
-                                    {cashierManagers.map((manager) => <option key={`user:${manager._id}`} value={`user:${manager._id}`}>{manager.name} (Manager)</option>)}
-                                    {cashierEmployees.map((employee) => <option key={`employee:${employee._id}`} value={`employee:${employee._id}`}>{employee.name} (Employee)</option>)}
-                                </select>
-                            </Field>
-                            <Field label="Primary Cashier Contact Number">
-                                <input readOnly value={selectedPrimaryCashier?.mobile || ""} />
-                            </Field>
-                            <Field label="Alternate Cashier">
-                                <select value={form.cashierAssignment.alternate ? `employee:${form.cashierAssignment.alternate}` : form.cashierAssignment.alternateUser ? `user:${form.cashierAssignment.alternateUser}` : ""} onChange={(event) => selectCashier("alternate", event.target.value)}>
-                                    <option value="">Not assigned</option>
-                                    {cashierManagers.map((manager) => <option key={`user:${manager._id}`} value={`user:${manager._id}`}>{manager.name} (Manager)</option>)}
-                                    {cashierEmployees.map((employee) => <option key={`employee:${employee._id}`} value={`employee:${employee._id}`}>{employee.name} (Employee)</option>)}
-                                </select>
-                            </Field>
-                            <Field label="Alternate Cashier Contact Number">
-                                <input readOnly value={selectedAlternateCashier?.mobile || ""} />
-                            </Field>
-                            <Field label="Assigned Shift">
-                                <select value={form.cashierAssignment.assignedShift} onChange={(event) => updateNested("cashierAssignment", "assignedShift", event.target.value)}>
-                                    <option value="FULL_DAY">Full Day</option><option value="MORNING">Morning</option><option value="EVENING">Evening</option><option value="NIGHT">Night</option>
-                                </select>
-                            </Field>
-                            <Field label="Assignment Effective Date"><input type="date" required={Boolean(form.cashierAssignment.primary || form.cashierAssignment.alternate || form.cashierAssignment.primaryUser || form.cashierAssignment.alternateUser)} value={form.cashierAssignment.effectiveDate || ""} onChange={(event) => updateNested("cashierAssignment", "effectiveDate", event.target.value)} /></Field>
-                        </div>
-                        {userRole === "SUPER_ADMIN" && [selectedPrimaryCashier, selectedAlternateCashier].filter((cashier) => cashier && employees.some((employee) => employee._id === cashier._id) && !cashier.hasUserAccount).map((cashier) => (
-                            <button key={cashier._id} className="store-secondary-button" type="button" onClick={() => openEmployeeUserForm(cashier, "STORE_CASHIER")}>
-                                Create User for {cashier.name}
-                            </button>
-                        ))}
-                        {cashierFormOpen && (
-                            <div className="store-employee-modal-backdrop" role="presentation">
-                                <div className="store-employee-modal" role="dialog" aria-modal="true" aria-labelledby="store-cashier-modal-title">
-                                    <header>
-                                        <div>
-                                            <h3 id="store-cashier-modal-title">Add Cashier</h3>
-                                            <p>This creates an Employee Master record and a STORE_CASHIER user account.</p>
-                                        </div>
-                                        <button type="button" aria-label="Close cashier form" disabled={savingCashier} onClick={closeCashierForm}><X size={18} /></button>
-                                    </header>
-                                    {cashierFormError && <div className="store-alert error" role="alert">{cashierFormError}</div>}
-                                    <div className="store-grid two">
-                                        <Field label="Cashier Type *">
-                                            <select disabled={savingCashier} value={cashierForm.cashierType} onChange={(event) => setCashierForm((current) => ({ ...current, cashierType: event.target.value }))}>
-                                                <option value="PRIMARY">Primary Cashier</option>
-                                                <option value="ALTERNATE">Alternate Cashier</option>
-                                            </select>
-                                        </Field>
-                                        <Field label="Cashier Name *">
-                                            <input required disabled={savingCashier} value={cashierForm.name} onChange={(event) => setCashierForm((current) => ({ ...current, name: event.target.value }))} />
-                                        </Field>
-                                        <Field label="Mobile Number *">
-                                            <input required type="tel" disabled={savingCashier} value={cashierForm.mobile} onChange={(event) => setCashierForm((current) => ({ ...current, mobile: event.target.value }))} />
-                                        </Field>
-                                        <Field label="Email *">
-                                            <input required type="email" disabled={savingCashier} value={cashierForm.email} onChange={(event) => setCashierForm((current) => ({ ...current, email: event.target.value }))} />
-                                        </Field>
-                                        <Field label="Temporary Password *">
-                                            <input required type="password" autoComplete="new-password" disabled={savingCashier} value={cashierForm.password} onChange={(event) => setCashierForm((current) => ({ ...current, password: event.target.value }))} />
-                                        </Field>
-                                        <Field label="Designation *">
-                                            <input required disabled={savingCashier} value={cashierForm.designation} onChange={(event) => setCashierForm((current) => ({ ...current, designation: event.target.value }))} />
-                                        </Field>
-                                        <Field label="Assignment Effective Date *">
-                                            <input required type="date" disabled={savingCashier} value={cashierForm.assignmentDate} onChange={(event) => setCashierForm((current) => ({ ...current, assignmentDate: event.target.value }))} />
-                                        </Field>
-                                    </div>
-                                    {(cashierForm.cashierType === "PRIMARY" ? selectedPrimaryCashier : selectedAlternateCashier) && (
-                                        <p className="store-help-text">
-                                            Saving this cashier will replace the currently assigned {cashierForm.cashierType === "PRIMARY" ? "Primary" : "Alternate"} Cashier for this store.
-                                        </p>
-                                    )}
-                                    <footer>
-                                        <button className="store-secondary-button" type="button" disabled={savingCashier} onClick={closeCashierForm}>Cancel</button>
-                                        <button className="store-primary-button" type="button" disabled={savingCashier} onClick={addCashier}>
-                                            <Plus size={15} /> {savingCashier ? "Adding Cashier..." : "Create & Assign Cashier"}
-                                        </button>
-                                    </footer>
-                                </div>
-                            </div>
-                        )}
-                        <div className="store-checkboxes cashier-permissions">
-                            <label><input type="checkbox" checked={form.cashierAssignment.cashHandlingPermission} onChange={(event) => updateNested("cashierAssignment", "cashHandlingPermission", event.target.checked)} /> Cash handling permission</label>
-                            <label><input type="checkbox" checked={form.cashierAssignment.dailyReportPermission} onChange={(event) => updateNested("cashierAssignment", "dailyReportPermission", event.target.checked)} /> Daily report submission permission</label>
-                            <label><input type="checkbox" checked={form.cashierAssignment.expenseEntryPermission} onChange={(event) => updateNested("cashierAssignment", "expenseEntryPermission", event.target.checked)} /> Expense entry permission</label>
-                        </div>
-                        {editingStoreId && <div className="store-cashier-verification">
-                            <strong>Cash handover / takeover verification</strong>
-                            <label><input type="checkbox" checked={form.cashierAssignment.handoverVerified} onChange={(event) => updateNested("cashierAssignment", "handoverVerified", event.target.checked)} /> Outgoing cashier handover verified</label>
-                            <label><input type="checkbox" checked={form.cashierAssignment.takeoverVerified} onChange={(event) => updateNested("cashierAssignment", "takeoverVerified", event.target.checked)} /> Incoming cashier takeover verified</label>
-                        </div>}
-                    </Section>
-                    {accountTarget && (
-                        <div className="store-employee-modal-backdrop" role="presentation">
-                            <div className="store-employee-modal" role="dialog" aria-modal="true" aria-labelledby="store-employee-user-title">
-                                <header>
-                                    <div>
-                                        <h3 id="store-employee-user-title">Create User for {accountTarget.employee.name}</h3>
-                                        <p>{accountTarget.employee.email} · {accountTarget.role}</p>
-                                    </div>
-                                    <button type="button" aria-label="Close user form" disabled={savingAccount} onClick={closeEmployeeUserForm}><X size={18} /></button>
-                                </header>
-                                {accountError && <div className="store-alert error" role="alert">{accountError}</div>}
-                                <Field label="Temporary Password *">
-                                    <input type="password" autoComplete="new-password" value={accountPassword} disabled={savingAccount} onChange={(event) => setAccountPassword(event.target.value)} />
-                                </Field>
-                                <footer>
-                                    <button className="store-secondary-button" type="button" disabled={savingAccount} onClick={closeEmployeeUserForm}>Cancel</button>
-                                    <button className="store-primary-button" type="button" disabled={savingAccount} onClick={saveEmployeeUser}>{savingAccount ? "Creating User..." : "Create User"}</button>
-                                </footer>
-                            </div>
-                        </div>
-                    )}
-
-                    <Section active={activeSection === 7} title="7. Store-wise Financial Configuration" icon={Wallet}>
-                        <div className="store-grid two">
-                            <Field label="Minimum Opening Cash / Float (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.minimumOpeningCash} onChange={(event) => updateNested("financialSettings", "minimumOpeningCash", event.target.value)} /></Field>
-                            <Field label="Maximum Permitted Closing Cash (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.maximumClosingCashLimit} onChange={(event) => updateNested("financialSettings", "maximumClosingCashLimit", event.target.value)} /></Field>
-                            <Field label="Daily Expense Limit (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.dailyExpenseLimit} onChange={(event) => updateNested("financialSettings", "dailyExpenseLimit", event.target.value)} /></Field>
-                            <Field label="Single Expense Approval Limit (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.singleExpenseApprovalLimit} onChange={(event) => updateNested("financialSettings", "singleExpenseApprovalLimit", event.target.value)} /></Field>
-                            <Field label="Customer Credit Approval Limit (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.customerCreditApprovalLimit} onChange={(event) => updateNested("financialSettings", "customerCreditApprovalLimit", event.target.value)} /></Field>
-                        </div>
-                        <div className="store-checkboxes">
-                            <label><input type="checkbox" checked={form.financialSettings.automaticCashLimitAlerts} onChange={(event) => updateNested("financialSettings", "automaticCashLimitAlerts", event.target.checked)} /> Automatic alert when cash limit is exceeded</label>
-                            <label><input type="checkbox" checked={form.financialSettings.mandatoryPhysicalCashVerification} onChange={(event) => updateNested("financialSettings", "mandatoryPhysicalCashVerification", event.target.checked)} /> Mandatory physical cash verification</label>
-                        </div>
-                        <div className="store-payment-modes">
-                            <strong>Permitted Payment Modes</strong>
-                            <div className="store-checkboxes">
-                                {["CASH", "UPI", "CARD", "NET_BANKING", "OTHER"].map((mode) => (
-                                    <label key={mode}>
-                                        <input
-                                            type="checkbox"
-                                            checked={form.financialSettings.permittedPaymentModes.includes(mode)}
-                                            onChange={(event) => setForm((current) => ({
-                                                ...current,
-                                                financialSettings: {
-                                                    ...current.financialSettings,
-                                                    permittedPaymentModes: event.target.checked
-                                                        ? [...current.financialSettings.permittedPaymentModes, mode]
-                                                        : current.financialSettings.permittedPaymentModes.filter((item) => item !== mode),
-                                                },
-                                            }))}
-                                        /> {mode.replace("_", " ")}
-                                    </label>
-                                ))}
-                            </div>
-                        </div>
-                        <div className="cash-limit-monitor">
-                            <div><span>Maximum Permitted Physical Cash</span><strong>₹{Number(form.financialSettings.maximumClosingCashLimit || 0).toLocaleString("en-IN")}</strong></div>
-                            <div><span>Expected Closing Cash</span><strong>Awaiting daily cash report</strong></div>
-                            <div><span>Actual Physical Cash / Difference</span><strong>Awaiting reconciliation</strong></div>
-                            <small>Cash readings and limit alerts will appear when daily cash transactions are linked to this Store ID.</small>
-                        </div>
-                    </Section>
-
-                    <Section active={activeSection === 8} title="8. Store Bank & Online Payment Accounts" icon={Wallet}>
-                        <div className="store-bank-assign-controls">
-                            <p>{form.storeName ? `Bank details for ${form.storeName}` : "Enter a store name in Store Information before adding bank details."}</p>
-                            {currentUser.role === "SUPER_ADMIN" && <button className="store-secondary-button" type="button" onClick={openBankDetails}>Manage Bank Details</button>}
-                        </div>
-                        {form.bankDetails.length ? (
-                            <div className="store-table-wrap">
-                                <table className="store-table">
-                                    <thead><tr><th>Account Holder</th><th>Store / Branch</th><th>Account Number</th><th>IFSC</th><th>UPI ID</th><th>Merchant QR / POS ID</th><th>Account Type</th><th>Actions</th></tr></thead>
-                                    <tbody>{form.bankDetails.map((details, index) => (
-                                        <tr key={bankDetailsKey(details) || `store-bank-${index}`}>
-                                            <td>{details.accountHolderName}</td>
-                                            <td>{form.storeName}</td>
-                                            <td>•••• {details.accountNumberLast4 || details.accountNumber?.slice(-4) || "—"}</td>
-                                            <td>{details.ifscCode}</td>
-                                            <td>{details.upiId || "—"}</td>
-                                            <td>{details.merchantQrPosId || "—"}</td>
-                                            <td>{details.accountType}</td>
-                                            <td>
-                                                <button className="store-secondary-button" type="button" onClick={() => editStoreBankDetails(details)}>Edit</button>
-                                                <button className="store-secondary-button" type="button" onClick={() => updateForm("bankDetails", form.bankDetails.filter((_, rowIndex) => rowIndex !== index))}>Remove</button>
-                                            </td>
-                                        </tr>
-                                    ))}</tbody>
+                                            );
+                                        })}
+                                        {!form.employeeAssignments.length && <tr><td className="store-table-empty" colSpan="11">No employees assigned yet.</td></tr>}
+                                    </tbody>
                                 </table>
                             </div>
-                        ) : <div className="store-empty-state">No bank details added for this store.</div>}
-                        <p className="store-help-text">Account numbers are encrypted when you save the store. Only the last four digits are shown here. For security, account numbers are not retained in drafts; re-enter them before finalizing a saved draft.</p>
-                    </Section>
+                            <div className="store-staff-totals">
+                                <article><span>Total Assigned Staff Including Manager</span><strong>{assignedEmployeeCount}</strong></article>
+                                <article><span>Total Monthly Fixed Payroll</span><strong>₹{totalMonthlyPayroll.toLocaleString("en-IN")}</strong></article>
+                            </div>
+                            <p className="store-help-text">Save the store to persist assignments. Existing employees can be added to User Management individually using Create User; salary revisions continue to update HR Payroll Master.</p>
+                        </Section>
 
-                    <Section active={activeSection === 9} title="9. Tally Store Integration" icon={Building2}>
-                        <label className="store-transfer-toggle tally-enable"><input type="checkbox" checked={form.tallyIntegration.enabled} onChange={(event) => updateNested("tallyIntegration", "enabled", event.target.checked)} /> Enable Tally Closing Stock Integration</label>
-                        <div className="store-grid two tally-settings">
-                            <Field label="Tally Company Name" className="span-two"><input value={form.tallyIntegration.companyName} onChange={(event) => updateNested("tallyIntegration", "companyName", event.target.value)} placeholder="Map to a company in Tally" /></Field>
-                            <Field label="Tally Godown / Location"><input value={form.tallyIntegration.godownLocation} onChange={(event) => updateNested("tallyIntegration", "godownLocation", event.target.value)} placeholder="Select corresponding Tally Godown" /></Field>
-                            <Field label="Automatic Synchronization Frequency">
-                                <select value={form.tallyIntegration.syncFrequency} onChange={(event) => updateNested("tallyIntegration", "syncFrequency", event.target.value)}>
-                                    <option value="15_MINUTES">15 Minutes</option><option value="30_MINUTES">30 Minutes</option><option value="HOURLY">Hourly</option><option value="DAILY">Daily</option>
-                                </select>
-                            </Field>
-                        </div>
-                        <div className="tally-stock-card">
-                            <header><Building2 size={15} /> TALLY CLOSING STOCK VALUE</header>
-                            <strong>{form.tallyIntegration.closingStockValue == null ? "Not Available" : `₹${Number(form.tallyIntegration.closingStockValue).toLocaleString("en-IN")}`}</strong>
-                            <p>Integration status <span className={`tally-status ${(form.tallyIntegration.status || (form.tallyIntegration.enabled ? "PENDING_CONFIGURATION" : "NOT_CONNECTED")).toLowerCase()}`}>{(form.tallyIntegration.status || (form.tallyIntegration.enabled ? "PENDING_CONFIGURATION" : "NOT_CONNECTED")).replace(/_/g, " ")}</span></p>
-                            <small>Valuation date: {form.tallyIntegration.valuationDate ? new Date(form.tallyIntegration.valuationDate).toLocaleDateString("en-IN") : "—"} · Last successful sync: {form.tallyIntegration.lastSyncedAt ? new Date(form.tallyIntegration.lastSyncedAt).toLocaleString("en-IN") : "Not Available"}</small>
-                            {editingStoreId && form.tallyIntegration.enabled && <button className="store-secondary-button tally-sync-button" type="button" disabled={syncingTally} onClick={runTallySync}>{syncingTally ? "Syncing..." : "Sync Now"}</button>}
-                        </div>
-                        <p className="store-help-text">Automatic sync uses the backend TALLY_XML_URL connection. A failed or missing connector never falls back to sample stock values.</p>
-                    </Section>
-
-                    <Section active={activeSection === 10} title="10. Automatic Data Fetch Configuration" icon={Settings}>
-                        <label className="store-transfer-toggle store-integration-toggle">
-                            <input
-                                type="checkbox"
-                                checked={form.erpIntegrationEnabled}
-                                onChange={(event) => updateForm("erpIntegrationEnabled", event.target.checked)}
-                            />
-                            Enable Store Master Integration Across ERP Modules
-                        </label>
-                        <div className="store-integration-table-wrap">
-                            <table className="store-integration-table">
-                                <thead><tr><th>Information</th><th>Data Source</th></tr></thead>
-                                <tbody>
-                                    <tr><td>Store Name &amp; Address</td><td>Store Master</td></tr>
-                                    <tr><td>Assigned Manager</td><td>Employee Master</td></tr>
-                                    <tr><td>Authorized Cashier</td><td>Cashier Assignment</td></tr>
-                                    <tr><td>Assigned Employees</td><td>Employee Master</td></tr>
-                                    <tr><td>Salary &amp; Incentive</td><td>HR / Policy Master</td></tr>
-                                    <tr><td>Opening &amp; Closing Time</td><td>Store Master</td></tr>
-                                    <tr><td>Cash &amp; Expense Limits</td><td>Finance Configuration</td></tr>
-                                    <tr><td>Bank &amp; UPI Details</td><td>Bank Master</td></tr>
-                                    <tr><td>Closing Stock Value</td><td>Tally Integration</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                        <p className="store-help-text">Enabled stores are available to authorized ERP modules through the Store Integration API. Sensitive bank account numbers remain masked.</p>
-                    </Section>
-
-                    <Section active={activeSection === 11} title="11. Store Documents & Management Notes" icon={FileText}>
-                        <label className="store-doc-dropzone">
-                            <Upload size={20} />
-                            <strong>Store Documents</strong>
-                            <span>Rent Agreement · GST Documents · Licences · Store Photos · Electricity Bill</span>
-                            <small>{uploading ? "Uploading..." : "Upload PDF, JPG, PNG or WEBP (max 10 MB)"}</small>
-                            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" disabled={uploading} onChange={uploadDocument} />
-                        </label>
-                        <div className="store-document-list">
-                            {form.documents.map((document, index) => (
-                                <div className="store-document" key={`${document.publicId || document.url}-${index}`}>
-                                    <span className="store-document-name"><FileText size={15} /> {document.name}</span>
-                                    <div className="store-document-actions">
-                                        <button
-                                            type="button"
-                                            disabled={!document.url || downloadingDocumentId === documentDownloadKey(document)}
-                                            title={!document.url ? "Document URL unavailable" : "Download document"}
-                                            onClick={() => downloadStoreDocument(editingStoreId, document)}
-                                        >
-                                            <Download size={15} /> {downloadingDocumentId === documentDownloadKey(document) ? "Downloading..." : "Download"}
-                                        </button>
-                                    <button type="button" aria-label={`Remove ${document.name}`} onClick={() => updateForm("documents", form.documents.filter((_, itemIndex) => itemIndex !== index))}><X size={15} /></button>
+                        <Section active={activeSection === 6} title="6. Authorized Cashier Management" icon={Wallet}>
+                            <div className="store-employee-add">
+                                <p>Select the assigned manager or an employee, or create a new cashier.</p>
+                                <button className="store-secondary-button" type="button" onClick={openCashierForm} disabled={userRole !== "SUPER_ADMIN"}>
+                                    <Plus size={15} /> Add Cashier
+                                </button>
+                            </div>
+                            {userRole !== "SUPER_ADMIN" && <p className="store-help-text">Only Super Admin can create User Management accounts.</p>}
+                            <div className="store-grid two">
+                                <Field label="Primary Cashier">
+                                    <select value={form.cashierAssignment.primary ? `employee:${form.cashierAssignment.primary}` : form.cashierAssignment.primaryUser ? `user:${form.cashierAssignment.primaryUser}` : ""} onChange={(event) => selectCashier("primary", event.target.value)}>
+                                        <option value="">Not assigned</option>
+                                        {cashierManagers.map((manager) => <option key={`user:${manager._id}`} value={`user:${manager._id}`}>{manager.name} (Manager)</option>)}
+                                        {cashierEmployees.map((employee) => <option key={`employee:${employee._id}`} value={`employee:${employee._id}`}>{employee.name} (Employee)</option>)}
+                                    </select>
+                                </Field>
+                                <Field label="Primary Cashier Contact Number">
+                                    <input readOnly value={selectedPrimaryCashier?.mobile || ""} />
+                                </Field>
+                                <Field label="Alternate Cashier">
+                                    <select value={form.cashierAssignment.alternate ? `employee:${form.cashierAssignment.alternate}` : form.cashierAssignment.alternateUser ? `user:${form.cashierAssignment.alternateUser}` : ""} onChange={(event) => selectCashier("alternate", event.target.value)}>
+                                        <option value="">Not assigned</option>
+                                        {cashierManagers.map((manager) => <option key={`user:${manager._id}`} value={`user:${manager._id}`}>{manager.name} (Manager)</option>)}
+                                        {cashierEmployees.map((employee) => <option key={`employee:${employee._id}`} value={`employee:${employee._id}`}>{employee.name} (Employee)</option>)}
+                                    </select>
+                                </Field>
+                                <Field label="Alternate Cashier Contact Number">
+                                    <input readOnly value={selectedAlternateCashier?.mobile || ""} />
+                                </Field>
+                                <Field label="Assigned Shift">
+                                    <select value={form.cashierAssignment.assignedShift} onChange={(event) => updateNested("cashierAssignment", "assignedShift", event.target.value)}>
+                                        <option value="FULL_DAY">Full Day</option><option value="MORNING">Morning</option><option value="EVENING">Evening</option><option value="NIGHT">Night</option>
+                                    </select>
+                                </Field>
+                                <Field label="Assignment Effective Date"><input type="date" required={Boolean(form.cashierAssignment.primary || form.cashierAssignment.alternate || form.cashierAssignment.primaryUser || form.cashierAssignment.alternateUser)} value={form.cashierAssignment.effectiveDate || ""} onChange={(event) => updateNested("cashierAssignment", "effectiveDate", event.target.value)} /></Field>
+                            </div>
+                            {userRole === "SUPER_ADMIN" && [selectedPrimaryCashier, selectedAlternateCashier].filter((cashier) => cashier && employees.some((employee) => employee._id === cashier._id) && !cashier.hasUserAccount).map((cashier) => (
+                                <button key={cashier._id} className="store-secondary-button" type="button" onClick={() => openEmployeeUserForm(cashier, "STORE_CASHIER")}>
+                                    Create User for {cashier.name}
+                                </button>
+                            ))}
+                            {cashierFormOpen && (
+                                <div className="store-employee-modal-backdrop" role="presentation">
+                                    <div className="store-employee-modal" role="dialog" aria-modal="true" aria-labelledby="store-cashier-modal-title">
+                                        <header>
+                                            <div>
+                                                <h3 id="store-cashier-modal-title">Add Cashier</h3>
+                                                <p>This creates an Employee Master record and a STORE_CASHIER user account.</p>
+                                            </div>
+                                            <button type="button" aria-label="Close cashier form" disabled={savingCashier} onClick={closeCashierForm}><X size={18} /></button>
+                                        </header>
+                                        {cashierFormError && <div className="store-alert error" role="alert">{cashierFormError}</div>}
+                                        <div className="store-grid two">
+                                            <Field label="Cashier Type *">
+                                                <select disabled={savingCashier} value={cashierForm.cashierType} onChange={(event) => setCashierForm((current) => ({ ...current, cashierType: event.target.value }))}>
+                                                    <option value="PRIMARY">Primary Cashier</option>
+                                                    <option value="ALTERNATE">Alternate Cashier</option>
+                                                </select>
+                                            </Field>
+                                            <Field label="Cashier Name *">
+                                                <input required disabled={savingCashier} value={cashierForm.name} onChange={(event) => setCashierForm((current) => ({ ...current, name: event.target.value }))} />
+                                            </Field>
+                                            <Field label="Mobile Number *">
+                                                <input required type="tel" disabled={savingCashier} value={cashierForm.mobile} onChange={(event) => setCashierForm((current) => ({ ...current, mobile: event.target.value }))} />
+                                            </Field>
+                                            <Field label="Email *">
+                                                <input required type="email" disabled={savingCashier} value={cashierForm.email} onChange={(event) => setCashierForm((current) => ({ ...current, email: event.target.value }))} />
+                                            </Field>
+                                            <Field label="Temporary Password *">
+                                                <input required type="password" autoComplete="new-password" disabled={savingCashier} value={cashierForm.password} onChange={(event) => setCashierForm((current) => ({ ...current, password: event.target.value }))} />
+                                            </Field>
+                                            <Field label="Designation *">
+                                                <input required disabled={savingCashier} value={cashierForm.designation} onChange={(event) => setCashierForm((current) => ({ ...current, designation: event.target.value }))} />
+                                            </Field>
+                                            <Field label="Assignment Effective Date *">
+                                                <input required type="date" disabled={savingCashier} value={cashierForm.assignmentDate} onChange={(event) => setCashierForm((current) => ({ ...current, assignmentDate: event.target.value }))} />
+                                            </Field>
+                                        </div>
+                                        {(cashierForm.cashierType === "PRIMARY" ? selectedPrimaryCashier : selectedAlternateCashier) && (
+                                            <p className="store-help-text">
+                                                Saving this cashier will replace the currently assigned {cashierForm.cashierType === "PRIMARY" ? "Primary" : "Alternate"} Cashier for this store.
+                                            </p>
+                                        )}
+                                        <footer>
+                                            <button className="store-secondary-button" type="button" disabled={savingCashier} onClick={closeCashierForm}>Cancel</button>
+                                            <button className="store-primary-button" type="button" disabled={savingCashier} onClick={addCashier}>
+                                                <Plus size={15} /> {savingCashier ? "Adding Cashier..." : "Create & Assign Cashier"}
+                                            </button>
+                                        </footer>
                                     </div>
                                 </div>
-                            ))}
-                        </div>
-                        <Field label="Store Management Notes"><textarea rows="4" value={form.managementNotes} onChange={(event) => updateForm("managementNotes", event.target.value)} placeholder="Enter additional store policies, special instructions and management conditions..." /></Field>
-                    </Section>
+                            )}
+                            <div className="store-checkboxes cashier-permissions">
+                                <label><input type="checkbox" checked={form.cashierAssignment.cashHandlingPermission} onChange={(event) => updateNested("cashierAssignment", "cashHandlingPermission", event.target.checked)} /> Cash handling permission</label>
+                                <label><input type="checkbox" checked={form.cashierAssignment.dailyReportPermission} onChange={(event) => updateNested("cashierAssignment", "dailyReportPermission", event.target.checked)} /> Daily report submission permission</label>
+                                <label><input type="checkbox" checked={form.cashierAssignment.expenseEntryPermission} onChange={(event) => updateNested("cashierAssignment", "expenseEntryPermission", event.target.checked)} /> Expense entry permission</label>
+                            </div>
+                            {editingStoreId && <div className="store-cashier-verification">
+                                <strong>Cash handover / takeover verification</strong>
+                                <label><input type="checkbox" checked={form.cashierAssignment.handoverVerified} onChange={(event) => updateNested("cashierAssignment", "handoverVerified", event.target.checked)} /> Outgoing cashier handover verified</label>
+                                <label><input type="checkbox" checked={form.cashierAssignment.takeoverVerified} onChange={(event) => updateNested("cashierAssignment", "takeoverVerified", event.target.checked)} /> Incoming cashier takeover verified</label>
+                            </div>}
+                        </Section>
+                        {accountTarget && (
+                            <div className="store-employee-modal-backdrop" role="presentation">
+                                <div className="store-employee-modal" role="dialog" aria-modal="true" aria-labelledby="store-employee-user-title">
+                                    <header>
+                                        <div>
+                                            <h3 id="store-employee-user-title">Create User for {accountTarget.employee.name}</h3>
+                                            <p>{accountTarget.employee.email} · {accountTarget.role}</p>
+                                        </div>
+                                        <button type="button" aria-label="Close user form" disabled={savingAccount} onClick={closeEmployeeUserForm}><X size={18} /></button>
+                                    </header>
+                                    {accountError && <div className="store-alert error" role="alert">{accountError}</div>}
+                                    <Field label="Temporary Password *">
+                                        <input type="password" autoComplete="new-password" value={accountPassword} disabled={savingAccount} onChange={(event) => setAccountPassword(event.target.value)} />
+                                    </Field>
+                                    <footer>
+                                        <button className="store-secondary-button" type="button" disabled={savingAccount} onClick={closeEmployeeUserForm}>Cancel</button>
+                                        <button className="store-primary-button" type="button" disabled={savingAccount} onClick={saveEmployeeUser}>{savingAccount ? "Creating User..." : "Create User"}</button>
+                                    </footer>
+                                </div>
+                            </div>
+                        )}
+
+                        <Section active={activeSection === 7} title="7. Store-wise Financial Configuration" icon={Wallet}>
+                            <div className="store-grid two">
+                                <Field label="Minimum Opening Cash / Float (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.minimumOpeningCash} onChange={(event) => updateNested("financialSettings", "minimumOpeningCash", event.target.value)} /></Field>
+                                <Field label="Maximum Permitted Closing Cash (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.maximumClosingCashLimit} onChange={(event) => updateNested("financialSettings", "maximumClosingCashLimit", event.target.value)} /></Field>
+                                <Field label="Daily Expense Limit (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.dailyExpenseLimit} onChange={(event) => updateNested("financialSettings", "dailyExpenseLimit", event.target.value)} /></Field>
+                                <Field label="Single Expense Approval Limit (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.singleExpenseApprovalLimit} onChange={(event) => updateNested("financialSettings", "singleExpenseApprovalLimit", event.target.value)} /></Field>
+                                <Field label="Customer Credit Approval Limit (₹)"><input type="number" min="0" step="0.01" value={form.financialSettings.customerCreditApprovalLimit} onChange={(event) => updateNested("financialSettings", "customerCreditApprovalLimit", event.target.value)} /></Field>
+                            </div>
+                            <div className="store-checkboxes">
+                                <label><input type="checkbox" checked={form.financialSettings.automaticCashLimitAlerts} onChange={(event) => updateNested("financialSettings", "automaticCashLimitAlerts", event.target.checked)} /> Automatic alert when cash limit is exceeded</label>
+                                <label><input type="checkbox" checked={form.financialSettings.mandatoryPhysicalCashVerification} onChange={(event) => updateNested("financialSettings", "mandatoryPhysicalCashVerification", event.target.checked)} /> Mandatory physical cash verification</label>
+                            </div>
+                            <div className="store-payment-modes">
+                                <strong>Permitted Payment Modes</strong>
+                                <div className="store-checkboxes">
+                                    {["CASH", "UPI", "CARD", "NET_BANKING", "OTHER"].map((mode) => (
+                                        <label key={mode}>
+                                            <input
+                                                type="checkbox"
+                                                checked={form.financialSettings.permittedPaymentModes.includes(mode)}
+                                                onChange={(event) => setForm((current) => ({
+                                                    ...current,
+                                                    financialSettings: {
+                                                        ...current.financialSettings,
+                                                        permittedPaymentModes: event.target.checked
+                                                            ? [...current.financialSettings.permittedPaymentModes, mode]
+                                                            : current.financialSettings.permittedPaymentModes.filter((item) => item !== mode),
+                                                    },
+                                                }))}
+                                            /> {mode.replace("_", " ")}
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="cash-limit-monitor">
+                                <div><span>Maximum Permitted Physical Cash</span><strong>₹{Number(form.financialSettings.maximumClosingCashLimit || 0).toLocaleString("en-IN")}</strong></div>
+                                <div><span>Expected Closing Cash</span><strong>Awaiting daily cash report</strong></div>
+                                <div><span>Actual Physical Cash / Difference</span><strong>Awaiting reconciliation</strong></div>
+                                <small>Cash readings and limit alerts will appear when daily cash transactions are linked to this Store ID.</small>
+                            </div>
+                        </Section>
+
+                        <Section active={activeSection === 8} title="8. Store Bank & Online Payment Accounts" icon={Wallet}>
+                            <div className="store-bank-assign-controls">
+                                <p>{form.storeName ? `Bank details for ${form.storeName}` : "Enter a store name in Store Information before adding bank details."}</p>
+                                {currentUser.role === "SUPER_ADMIN" && <button className="store-secondary-button" type="button" onClick={openBankDetails}>Manage Bank Details</button>}
+                            </div>
+                            {form.bankDetails.length ? (
+                                <div className="store-table-wrap">
+                                    <table className="store-table">
+                                        <thead><tr><th>Account Holder</th><th>Store / Branch</th><th>Account Number</th><th>IFSC</th><th>UPI ID</th><th>Merchant QR / POS ID</th><th>Account Type</th><th>Actions</th></tr></thead>
+                                        <tbody>{form.bankDetails.map((details, index) => (
+                                            <tr key={bankDetailsKey(details) || `store-bank-${index}`}>
+                                                <td>{details.accountHolderName}</td>
+                                                <td>{form.storeName}</td>
+                                                <td>•••• {details.accountNumberLast4 || details.accountNumber?.slice(-4) || "—"}</td>
+                                                <td>{details.ifscCode}</td>
+                                                <td>{details.upiId || "—"}</td>
+                                                <td>{details.merchantQrPosId || "—"}</td>
+                                                <td>{details.accountType}</td>
+                                                <td>
+                                                    <button className="store-secondary-button" type="button" onClick={() => editStoreBankDetails(details)}>Edit</button>
+                                                    <button className="store-secondary-button" type="button" onClick={() => updateForm("bankDetails", form.bankDetails.filter((_, rowIndex) => rowIndex !== index))}>Remove</button>
+                                                </td>
+                                            </tr>
+                                        ))}</tbody>
+                                    </table>
+                                </div>
+                            ) : <div className="store-empty-state">No bank details added for this store.</div>}
+                            <p className="store-help-text">Account numbers are encrypted when you save the store. Only the last four digits are shown here. For security, account numbers are not retained in drafts; re-enter them before finalizing a saved draft.</p>
+                        </Section>
+
+                        <Section active={activeSection === 9} title="9. Tally Store Integration" icon={Building2}>
+                            <label className="store-transfer-toggle tally-enable"><input type="checkbox" checked={form.tallyIntegration.enabled} onChange={(event) => updateNested("tallyIntegration", "enabled", event.target.checked)} /> Enable Tally Closing Stock Integration</label>
+                            <div className="store-grid two tally-settings">
+                                <Field label="Tally Company Name" className="span-two"><input value={form.tallyIntegration.companyName} onChange={(event) => updateNested("tallyIntegration", "companyName", event.target.value)} placeholder="Map to a company in Tally" /></Field>
+                                <Field label="Tally Godown / Location"><input value={form.tallyIntegration.godownLocation} onChange={(event) => updateNested("tallyIntegration", "godownLocation", event.target.value)} placeholder="Select corresponding Tally Godown" /></Field>
+                                <Field label="Automatic Synchronization Frequency">
+                                    <select value={form.tallyIntegration.syncFrequency} onChange={(event) => updateNested("tallyIntegration", "syncFrequency", event.target.value)}>
+                                        <option value="15_MINUTES">15 Minutes</option><option value="30_MINUTES">30 Minutes</option><option value="HOURLY">Hourly</option><option value="DAILY">Daily</option>
+                                    </select>
+                                </Field>
+                            </div>
+                            <div className="tally-stock-card">
+                                <header><Building2 size={15} /> TALLY CLOSING STOCK VALUE</header>
+                                <strong>{form.tallyIntegration.closingStockValue == null ? "Not Available" : `₹${Number(form.tallyIntegration.closingStockValue).toLocaleString("en-IN")}`}</strong>
+                                <p>Integration status <span className={`tally-status ${(form.tallyIntegration.status || (form.tallyIntegration.enabled ? "PENDING_CONFIGURATION" : "NOT_CONNECTED")).toLowerCase()}`}>{(form.tallyIntegration.status || (form.tallyIntegration.enabled ? "PENDING_CONFIGURATION" : "NOT_CONNECTED")).replace(/_/g, " ")}</span></p>
+                                <small>Valuation date: {form.tallyIntegration.valuationDate ? new Date(form.tallyIntegration.valuationDate).toLocaleDateString("en-IN") : "—"} · Last successful sync: {form.tallyIntegration.lastSyncedAt ? new Date(form.tallyIntegration.lastSyncedAt).toLocaleString("en-IN") : "Not Available"}</small>
+                                {editingStoreId && form.tallyIntegration.enabled && <button className="store-secondary-button tally-sync-button" type="button" disabled={syncingTally} onClick={runTallySync}>{syncingTally ? "Syncing..." : "Sync Now"}</button>}
+                            </div>
+                            <p className="store-help-text">Automatic sync uses the backend TALLY_XML_URL connection. A failed or missing connector never falls back to sample stock values.</p>
+                        </Section>
+
+                        <Section active={activeSection === 10} title="10. Automatic Data Fetch Configuration" icon={Settings}>
+                            <label className="store-transfer-toggle store-integration-toggle">
+                                <input
+                                    type="checkbox"
+                                    checked={form.erpIntegrationEnabled}
+                                    onChange={(event) => updateForm("erpIntegrationEnabled", event.target.checked)}
+                                />
+                                Enable Store Master Integration Across ERP Modules
+                            </label>
+                            <div className="store-integration-table-wrap">
+                                <table className="store-integration-table">
+                                    <thead><tr><th>Information</th><th>Data Source</th></tr></thead>
+                                    <tbody>
+                                        <tr><td>Store Name &amp; Address</td><td>Store Master</td></tr>
+                                        <tr><td>Assigned Manager</td><td>Employee Master</td></tr>
+                                        <tr><td>Authorized Cashier</td><td>Cashier Assignment</td></tr>
+                                        <tr><td>Assigned Employees</td><td>Employee Master</td></tr>
+                                        <tr><td>Salary &amp; Incentive</td><td>HR / Policy Master</td></tr>
+                                        <tr><td>Opening &amp; Closing Time</td><td>Store Master</td></tr>
+                                        <tr><td>Cash &amp; Expense Limits</td><td>Finance Configuration</td></tr>
+                                        <tr><td>Bank &amp; UPI Details</td><td>Bank Master</td></tr>
+                                        <tr><td>Closing Stock Value</td><td>Tally Integration</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p className="store-help-text">Enabled stores are available to authorized ERP modules through the Store Integration API. Sensitive bank account numbers remain masked.</p>
+                        </Section>
+
+                        <Section active={activeSection === 11} title="11. Store Documents & Management Notes" icon={FileText}>
+                            <label className="store-doc-dropzone">
+                                <Upload size={20} />
+                                <strong>Store Documents</strong>
+                                <span>Rent Agreement · GST Documents · Licences · Store Photos · Electricity Bill</span>
+                                <small>{uploading ? "Uploading..." : "Upload PDF, JPG, PNG or WEBP (max 10 MB)"}</small>
+                                <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" disabled={uploading} onChange={uploadDocument} />
+                            </label>
+                            <div className="store-document-list">
+                                {form.documents.map((document, index) => (
+                                    <div className="store-document" key={`${document.publicId || document.url}-${index}`}>
+                                        <span className="store-document-name"><FileText size={15} /> {document.name}</span>
+                                        <div className="store-document-actions">
+                                            <button
+                                                type="button"
+                                                disabled={!document.url || downloadingDocumentId === documentDownloadKey(document)}
+                                                title={!document.url ? "Document URL unavailable" : "Download document"}
+                                                onClick={() => downloadStoreDocument(editingStoreId, document)}
+                                            >
+                                                <Download size={15} /> {downloadingDocumentId === documentDownloadKey(document) ? "Downloading..." : "Download"}
+                                            </button>
+                                            <button type="button" aria-label={`Remove ${document.name}`} onClick={() => updateForm("documents", form.documents.filter((_, itemIndex) => itemIndex !== index))}><X size={15} /></button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                            <Field label="Store Management Notes"><textarea rows="4" value={form.managementNotes} onChange={(event) => updateForm("managementNotes", event.target.value)} placeholder="Enter additional store policies, special instructions and management conditions..." /></Field>
+                        </Section>
                     </div>
 
                     <footer className="store-form-actions">
@@ -2513,12 +2520,21 @@ export default function DailyCashReport() {
                             <div className="store-grid two">
                                 <Field label="Report date *"><input type="date" required value={newReport.reportDate} onChange={(event) => setNewReport((current) => ({ ...current, reportDate: event.target.value, previousClosingAmount: "", openingBalanceReason: "" }))} /></Field>
                                 <Field label="Opening time *"><input type="time" required value={newReport.reportTime} onChange={(event) => setNewReport((current) => ({ ...current, reportTime: event.target.value, previousClosingAmount: "", openingBalanceReason: "" }))} /></Field>
-                                <Field label="Shift *"><select required value={newReport.shift} onChange={(event) => {
-                                    const shift = event.target.value;
-                                    const cashier = resolveAssignedCashier(selectedReportStore, shift, reportOptions.employees);
-                                    setNewReport((current) => ({ ...current, shift, cashierEmployeeId: cashier.employeeId, cashierId: cashier.userId }));
-                                }}><option value="Morning">Morning</option><option value="Evening">Evening</option><option value="Full Day">Full Day</option></select></Field>
-                                <Field label="Franchise *"><select required value={newReport.storeName} onChange={(event) => {
+                                <Field label="Store Ownership Type *"><select required value={reportOwnershipType} onChange={(event) => {
+                                    setReportOwnershipType(event.target.value);
+                                    setNewReport((current) => ({
+                                        ...current,
+                                        branch: "",
+                                        storeName: "",
+                                        storeId: "",
+                                        openingCashBalance: "0",
+                                        previousClosingAmount: "",
+                                        openingBalanceReason: "",
+                                        cashierEmployeeId: "",
+                                        cashierId: "",
+                                    }));
+                                }}>{storeOwnershipTypes.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</select></Field>
+                                <Field label={`${reportOwnershipType === "FRANCHISE_OWNED" ? "Franchise" : "Store"} *`}><select required value={newReport.storeName} onChange={(event) => {
                                     const name = event.target.value;
                                     const store = reportOptions.stores.find((item) => item.storeName === name) || stores.find((item) => item.storeName === name);
                                     const cashier = resolveAssignedCashier(store, newReport.shift, reportOptions.employees);
@@ -2533,9 +2549,8 @@ export default function DailyCashReport() {
                                         cashierEmployeeId: cashier.employeeId,
                                         cashierId: cashier.userId,
                                     }));
-                                }}><option value="">Select franchise</option>{(reportOptions.stores.length ? reportOptions.stores : stores.filter((store) => store.status === "ACTIVE")).map((store) => <option key={store._id} value={store.storeName}>{store.storeName}</option>)}</select></Field>
+                                }}><option value="">{reportOwnershipType === "FRANCHISE_OWNED" ? "Select franchise" : "Select store"}</option>{availableReportStores.map((store) => <option key={store._id} value={store.storeName}>{store.storeName}</option>)}</select></Field>
                                 <Field label="Store Manager"><input readOnly value={selectedReportStore?.managerAssignment?.name || selectedReportStore?.managerAssignment?.user?.name || selectedReportStore?.managerAssignment?.employee?.name || ""} placeholder="Auto-fetched from Store" /></Field>
-                                <Field label="Assistant Manager"><input readOnly value={selectedReportStore?.employeeAssignmentDetails?.find((assignment) => assignment.employmentStatus === "ACTIVE" && /assistant\s*manager/i.test(assignment.designation || assignment.employee?.designation || ""))?.name || ""} placeholder="Optional; auto-fetched if assigned" /></Field>
                                 <Field label="Authorized cashier *"><input readOnly required value={resolveAssignedCashier(selectedReportStore, newReport.shift, reportOptions.employees).employeeName} placeholder="Assign a cashier to this Store first" /></Field>
                                 <Field label={newReport.previousClosingAmount === "" ? "Opening cash *" : "Opening cash (previous verified closing) *"}><input type="number" min="0" step="0.01" required value={newReport.openingCashBalance} onChange={(event) => setNewReport((current) => ({ ...current, openingCashBalance: event.target.value }))} /></Field>
                                 {openingCashHasVariance && <Field label="Reason for opening cash difference *"><textarea required rows="2" value={newReport.openingBalanceReason} onChange={(event) => setNewReport((current) => ({ ...current, openingBalanceReason: event.target.value }))} /></Field>}
@@ -2560,7 +2575,7 @@ export default function DailyCashReport() {
                             <td>{String(report.reportDate).slice(0, 10)}</td><td>{report.storeName || report.branch}</td>
                             <td>{report.storeManagerName || "—"}</td><td>{report.status === "APPROVED" ? "APPROVED · LOCKED" : `${report.status || "DRAFT"}${report.openingBalanceStatus === "PENDING" ? " · OPENING CASH APPROVAL PENDING" : ""}`}</td>
                             {canViewStoreFinancials && <><td>₹{Number(report.netSales || 0).toLocaleString("en-IN")}</td>
-                            <td>₹{Number(report.actualClosingCash ?? report.closingBalance ?? 0).toLocaleString("en-IN")}</td></>}
+                                <td>₹{Number(report.actualClosingCash ?? report.closingBalance ?? 0).toLocaleString("en-IN")}</td></>}
                             <td><div className="store-row-actions">
                                 <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations?view=1`)}>View</button>
                                 {canEditReports && report.status !== "APPROVED" && <button type="button" className="store-secondary-button" onClick={() => navigate(`/daily-cash-report/${report._id}/operations`)}>Edit</button>}

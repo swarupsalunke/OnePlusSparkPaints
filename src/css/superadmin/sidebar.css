@@ -82,6 +82,10 @@
   scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
 
+.dashboard-nav.store-manager-nav > :not([href="/dashboard"]):not([href="/store-management"]):not([href="/document-management"]):not([href="/feedback-management"]):not([href="/follow-up-management"]):not([href="/social-media-activities"]):not([href="/notification-management"]):not([href="/internal-communication"]) {
+  display: none;
+}
+
 .dashboard-nav::-webkit-scrollbar {
   width: 4px;
 }

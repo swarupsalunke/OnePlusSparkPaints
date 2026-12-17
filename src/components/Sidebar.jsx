@@ -45,6 +45,15 @@ import "../css/superadmin/sidebar.css";
 
 const Sidebar = () => {
   const location = useLocation();
+  let currentUser = {};
+  try {
+    currentUser = JSON.parse(localStorage.getItem("user") || "{}") || {};
+  } catch (error) {
+    console.error("Could not read sidebar user:", error);
+  }
+  const isStoreManager = ["STORE_MANAGER", "MANAGER"].includes(
+    String(currentUser.role || "").toUpperCase()
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [storeOpen, setStoreOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
@@ -170,7 +179,7 @@ const Sidebar = () => {
 
         {/* ================= MAIN MENU ================= */}
         <nav
-          className="dashboard-nav"
+          className={`dashboard-nav${isStoreManager ? " store-manager-nav" : ""}`}
           onClick={(event) => {
             if (event.target.closest("a")) {
               closeMobileMenu();
@@ -517,21 +526,23 @@ const Sidebar = () => {
 
 
         {/* ================= HELP & SUPPORT ================= */}
-        <div className="dashboard-sidebar-bottom">
-          <Link to="/help-support" className="support-box">
-            <div className="support-title">
-              <Headphones size={18} />
-              <strong>Help & Support</strong>
-            </div>
+        {!isStoreManager && (
+          <div className="dashboard-sidebar-bottom">
+            <Link to="/help-support" className="support-box">
+              <div className="support-title">
+                <Headphones size={18} />
+                <strong>Help & Support</strong>
+              </div>
 
-            <p>support@oneplusspark.com</p>
+              <p>support@oneplusspark.com</p>
 
-            <div className="support-phone">
-              <Phone size={16} />
-              <span>+91 12345 67890</span>
-            </div>
-          </Link>
-        </div>
+              <div className="support-phone">
+                <Phone size={16} />
+                <span>+91 12345 67890</span>
+              </div>
+            </Link>
+          </div>
+        )}
 
 
         {/* ================= VERSION ================= */}
@@ -542,7 +553,8 @@ const Sidebar = () => {
       </aside>
 
       {/* ================= MOBILE BOTTOM NAV ================= */}
-      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+      {!isStoreManager && (
+        <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
         <NavLink
           to="/dashboard"
           className={({ isActive }) =>
@@ -582,7 +594,8 @@ const Sidebar = () => {
           <MoreHorizontal size={20} />
           <span>More</span>
         </button>
-      </nav>
+        </nav>
+      )}
     </>
   );
 };
