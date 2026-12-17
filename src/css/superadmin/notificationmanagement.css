@@ -344,232 +344,11 @@
   font-size: 9px;
 }
 
-/* Donut charts */
-.notification-donut-layout {
-  min-height: 148px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 15px;
-  padding: 7px 10px 13px;
-}
-
-.notification-donut {
-  width: 116px;
-  height: 116px;
-  min-width: 116px;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-}
-
-.notification-donut::before {
-  content: "";
-  position: absolute;
-  inset: 16px;
-  background: #fff;
-  border-radius: 50%;
-}
-
-.notification-donut>div {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.notification-donut strong {
-  color: #1a2a60;
-  font-size: 14px;
-}
-
-.notification-donut span {
-  margin-top: 2px;
-  color: #737d96;
-  font-size: 9px;
-}
-
-.notification-chart-legend {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.notification-chart-legend>div {
-  display: grid;
-  grid-template-columns: 7px minmax(35px, auto) auto auto;
-  align-items: center;
-  gap: 5px;
-  color: #53607e;
-  font-size: 9px;
-}
-
-.notification-chart-legend strong {
-  color: #34405f;
-  font-size: 9px;
-}
-
-.notification-chart-legend small {
-  color: #7d869c;
-  font-size: 8.5px;
-}
-
-.legend-dot {
-  width: 7px;
-  height: 7px;
-  display: inline-block;
-  border-radius: 50%;
-}
-
-.legend-dot.push,
-.trend-dot.push {
-  background: #2563eb;
-}
-
-.legend-dot.email,
-.trend-dot.email {
-  background: #16a34a;
-}
-
-.legend-dot.sms,
-.trend-dot.sms {
-  background: #f59e0b;
-}
-
-.legend-dot.orange {
-  background: #f59e0b;
-}
-
-.legend-dot.red {
-  background: #ef4444;
-}
-
-.legend-dot.gray {
-  background: #94a3b8;
-}
-
-.legend-dot.blue {
-  background: #2563eb;
-}
-
-.legend-dot.green {
-  background: #16a34a;
-}
-
-/* Trend */
-.notification-trend-legend {
-  display: flex;
-  justify-content: center;
-  gap: 14px;
-  margin-bottom: 3px;
-}
-
-.notification-trend-legend span {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: #68728c;
-  font-size: 9px;
-}
-
-.trend-dot {
-  width: 6px;
-  height: 6px;
-  display: inline-block;
-  border-radius: 50%;
-}
-
 .notification-trend-chart {
   height: 105px;
   display: flex;
   gap: 7px;
   padding: 4px 12px 0;
-}
-
-.trend-y-axis {
-  width: 27px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding-bottom: 5px;
-  color: #8a92a7;
-  font-size: 8.5px;
-  text-align: right;
-}
-
-.trend-area {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  border-bottom: 1px solid #e9ecf2;
-  background-image: repeating-linear-gradient(to bottom,
-      transparent 0,
-      transparent 20px,
-      #f0f2f6 21px,
-      transparent 22px);
-}
-
-.trend-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 2px;
-  border-radius: 5px;
-}
-
-.push-line {
-  top: 35%;
-  background: #7136d9;
-  transform: rotate(-2deg);
-}
-
-.email-line {
-  top: 57%;
-  background: #16a34a;
-  transform: rotate(-2deg);
-}
-
-.sms-line {
-  top: 77%;
-  background: #f59e0b;
-  transform: rotate(-2deg);
-}
-
-.trend-points {
-  position: absolute;
-  inset: 0;
-}
-
-.trend-points span {
-  position: absolute;
-  width: 5px;
-  height: 5px;
-  margin-left: -2px;
-  border-radius: 50%;
-}
-
-.push-points span {
-  background: #7136d9;
-}
-
-.email-points span {
-  background: #16a34a;
-}
-
-.sms-points span {
-  background: #f59e0b;
-}
-
-.notification-trend-days {
-  display: flex;
-  justify-content: space-between;
-  padding: 4px 13px 9px 44px;
-  color: #7c859b;
-  font-size: 8.5px;
 }
 
 /* Right column */
@@ -768,7 +547,6 @@
   color: #293761;
 }
 
-.channel-badge,
 .notification-status-badge {
   display: inline-flex;
   align-items: center;
@@ -778,21 +556,6 @@
   border-radius: 4px;
   font-size: 8.5px;
   font-weight: 700;
-}
-
-.channel-badge.push {
-  color: #6335ca;
-  background: #f0eaff;
-}
-
-.channel-badge.email {
-  color: #16804d;
-  background: #e7f8ee;
-}
-
-.channel-badge.sms {
-  color: #bd7100;
-  background: #fff2d9;
 }
 
 .notification-status-badge.sent,
@@ -1318,15 +1081,6 @@
     flex: 1;
   }
 
-  .notification-donut-layout {
-    flex-direction: column;
-    padding-top: 15px;
-  }
-
-  .notification-chart-legend {
-    width: 100%;
-  }
-
   .top-plans-content {
     flex-direction: column;
   }
@@ -1566,18 +1320,8 @@
    FIRST 3 CARDS
 ========================================================= */
 
-.notification-channel-panel {
-  grid-column: 1;
-  grid-row: 1;
-}
-
 .notification-trend-panel {
-  grid-column: 2;
-  grid-row: 1;
-}
-
-.notification-subscriber-panel {
-  grid-column: 3;
+  grid-column: 1 / -1;
   grid-row: 1;
 }
 
@@ -1667,163 +1411,6 @@
 
 
 /* =========================================================
-   DONUT
-========================================================= */
-
-.notification-donut-layout {
-  min-height: 175px;
-
-  padding: 8px 14px 15px;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  gap: 18px;
-}
-
-.notification-donut {
-  width: 122px;
-  height: 122px;
-
-  flex: 0 0 122px;
-
-  position: relative;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  border-radius: 50%;
-}
-
-.notification-donut::after {
-  content: "";
-
-  position: absolute;
-
-  inset: 22px;
-
-  background: #ffffff;
-
-  border-radius: 50%;
-}
-
-.notification-donut>div {
-  position: relative;
-
-  z-index: 2;
-
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-
-.notification-donut strong {
-  color: #18253e;
-
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.notification-donut span {
-  margin-top: 3px;
-
-  color: #7c879a;
-
-  font-size: 9px;
-}
-
-
-/* =========================================================
-   LEGEND
-========================================================= */
-
-.notification-chart-legend {
-  flex: 1;
-
-  min-width: 0;
-
-  display: flex;
-  flex-direction: column;
-
-  gap: 11px;
-}
-
-.notification-chart-legend>div {
-  min-width: 0;
-
-  display: grid;
-
-  grid-template-columns:
-    7px minmax(40px, 1fr) auto auto;
-
-  align-items: center;
-
-  column-gap: 6px;
-}
-
-.legend-dot {
-  width: 7px;
-  height: 7px;
-
-  display: block;
-
-  border-radius: 50%;
-}
-
-.legend-dot.push {
-  background: #2563eb;
-}
-
-.legend-dot.email {
-  background: #16a34a;
-}
-
-.legend-dot.sms {
-  background: #f59e0b;
-}
-
-.legend-dot.orange {
-  background: #f59e0b;
-}
-
-.legend-dot.red {
-  background: #ef4444;
-}
-
-.legend-dot.gray {
-  background: #94a3b8;
-}
-
-.notification-chart-legend>div>span:not(.legend-dot) {
-  color: #59667d;
-
-  font-size: 9px;
-
-  white-space: nowrap;
-}
-
-.notification-chart-legend strong {
-  color: #33415d;
-
-  font-size: 9px;
-  font-weight: 600;
-
-  white-space: nowrap;
-}
-
-.notification-chart-legend small {
-  color: #858fa2;
-
-  font-size: 8px;
-
-  white-space: nowrap;
-}
-
-
-/* =========================================================
    TREND
 ========================================================= */
 
@@ -1850,48 +1437,6 @@
   outline: none;
 }
 
-.notification-trend-legend {
-  padding: 0 15px 5px;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  gap: 17px;
-}
-
-.notification-trend-legend span {
-  display: inline-flex;
-  align-items: center;
-
-  gap: 5px;
-
-  color: #626d82;
-
-  font-size: 9px;
-}
-
-.trend-dot {
-  width: 6px;
-  height: 6px;
-
-  display: inline-block;
-
-  border-radius: 50%;
-}
-
-.trend-dot.push {
-  background: #5138ee;
-}
-
-.trend-dot.email {
-  background: #16a36d;
-}
-
-.trend-dot.sms {
-  background: #f59e0b;
-}
-
 
 /* =========================================================
    TREND CHART
@@ -1906,141 +1451,6 @@
 
   gap: 7px;
 }
-
-.trend-y-axis {
-  width: 25px;
-
-  flex: 0 0 25px;
-
-  padding: 2px 0 18px;
-
-  display: flex;
-  flex-direction: column;
-
-  justify-content: space-between;
-  align-items: flex-end;
-}
-
-.trend-y-axis span {
-  color: #8993a6;
-
-  font-size: 8px;
-}
-
-.trend-area {
-  position: relative;
-
-  flex: 1;
-
-  min-width: 0;
-
-  overflow: hidden;
-
-  border-bottom: 1px solid #edf0f5;
-}
-
-.trend-area::before {
-  content: "";
-
-  position: absolute;
-
-  inset: 0;
-
-  background:
-    repeating-linear-gradient(to bottom,
-      transparent 0,
-      transparent 24%,
-      #edf0f5 25%);
-
-  pointer-events: none;
-}
-
-.trend-line {
-  position: absolute;
-
-  left: 0;
-  right: 0;
-
-  height: 2px;
-
-  border-radius: 10px;
-
-  transform-origin: left center;
-}
-
-.push-line {
-  top: 55%;
-
-  background: #5138ee;
-
-  transform: rotate(-8deg);
-}
-
-.email-line {
-  top: 64%;
-
-  background: #16a36d;
-
-  transform: rotate(-5deg);
-}
-
-.sms-line {
-  top: 82%;
-
-  background: #f59e0b;
-
-  transform: rotate(-3deg);
-}
-
-.trend-points {
-  position: absolute;
-
-  inset: 0;
-
-  pointer-events: none;
-}
-
-.trend-points span {
-  position: absolute;
-
-  width: 6px;
-  height: 6px;
-
-  margin-left: -3px;
-
-  border-radius: 50%;
-
-  border: 1px solid #ffffff;
-}
-
-.push-points span {
-  background: #5138ee;
-}
-
-.email-points span {
-  background: #16a36d;
-}
-
-.sms-points span {
-  background: #f59e0b;
-}
-
-.notification-trend-days {
-  padding: 0 14px 10px 43px;
-
-  display: flex;
-
-  justify-content: space-between;
-}
-
-.notification-trend-days span {
-  color: #7f899d;
-
-  font-size: 8px;
-
-  white-space: nowrap;
-}
-
 
 /* =========================================================
    RIGHT COLUMN
@@ -2399,7 +1809,6 @@
    BADGES
 ========================================================= */
 
-.channel-badge,
 .notification-status-badge {
   display: inline-flex;
 
@@ -2415,21 +1824,6 @@
 
   font-size: 7px;
   font-weight: 600;
-}
-
-.channel-badge.push {
-  color: #6337d8;
-  background: #f1eaff;
-}
-
-.channel-badge.email {
-  color: #168b54;
-  background: #e9f8ef;
-}
-
-.channel-badge.sms {
-  color: #db8700;
-  background: #fff2dd;
 }
 
 .notification-status-badge.sent {
@@ -2617,18 +2011,8 @@
     grid-template-rows: auto;
   }
 
-  .notification-channel-panel {
-    grid-column: 1;
-    grid-row: auto;
-  }
-
   .notification-trend-panel {
-    grid-column: 2;
-    grid-row: auto;
-  }
-
-  .notification-subscriber-panel {
-    grid-column: 1;
+    grid-column: 1 / -1;
     grid-row: auto;
   }
 
@@ -2658,9 +2042,7 @@
     gap: 12px;
   }
 
-  .notification-channel-panel,
   .notification-trend-panel,
-  .notification-subscriber-panel,
   .notification-right-column,
   .recent-notifications-panel {
     grid-column: 1;
@@ -2690,29 +2072,6 @@
     gap: 10px;
   }
 
-  .notification-donut-layout {
-    min-height: auto;
-
-    padding: 14px 12px;
-
-    gap: 15px;
-  }
-
-  .notification-donut {
-    width: 105px;
-    height: 105px;
-
-    flex-basis: 105px;
-  }
-
-  .notification-donut::after {
-    inset: 19px;
-  }
-
-  .notification-donut strong {
-    font-size: 13px;
-  }
-
   .notification-table-search {
     width: 150px;
   }
@@ -2739,16 +2098,6 @@
 
 @media (max-width: 420px) {
 
-  .notification-donut-layout {
-    flex-direction: column;
-
-    align-items: center;
-  }
-
-  .notification-chart-legend {
-    width: 100%;
-  }
-
   .notification-panel-header {
     padding: 10px 11px;
   }
@@ -2768,18 +2117,13 @@
 }
 
 .notification-management-page .notification-main-dashboard-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto;
   gap: 14px;
 }
 
-.notification-management-page .notification-channel-panel {
-  grid-column: 1;
-  grid-row: 1;
-}
-
 .notification-management-page .notification-trend-panel {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 1;
 }
 
@@ -2896,7 +2240,6 @@
     grid-template-columns: 1fr;
   }
 
-  .notification-management-page .notification-channel-panel,
   .notification-management-page .notification-trend-panel,
   .notification-management-page .recent-notifications-panel {
     grid-column: 1;

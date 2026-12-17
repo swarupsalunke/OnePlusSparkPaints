@@ -9,24 +9,12 @@ const notificationTime = (notification) => {
   return Number.isFinite(time) ? time : 0;
 };
 
-const NotificationBell = ({ userType, buttonClassName, inboxPath }) => {
+const NotificationBell = ({ buttonClassName, inboxPath }) => {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [storageKey] = useState(() => {
-    try {
-      const user = JSON.parse(localStorage.getItem("user") || "null");
-      return user?.id ? `notificationsLastSeenAt:${userType}:${user.id}` : null;
-    } catch (error) {
-      console.error("Could not read notification user:", error);
-      return null;
-    }
-  });
-  const [lastSeenAt, setLastSeenAt] = useState(
-    () => (storageKey ? Number(localStorage.getItem(storageKey)) || 0 : 0)
-  );
 
   useEffect(() => {
     let active = true;
@@ -45,7 +33,7 @@ const NotificationBell = ({ userType, buttonClassName, inboxPath }) => {
           .filter(
             (notification) =>
               notification.status === "SENT" &&
-              [userType, "ALL_USERS"].includes(notification.userType)
+              !notification.isRead
           )
           .sort((a, b) => notificationTime(b) - notificationTime(a));
 
@@ -72,31 +60,16 @@ const NotificationBell = ({ userType, buttonClassName, inboxPath }) => {
       window.removeEventListener("focus", fetchNotifications);
       window.removeEventListener("notifications:updated", fetchNotifications);
     };
-  }, [userType]);
+  }, []);
 
-  const unreadCount = notifications.filter(
-    (notification) => notificationTime(notification) > lastSeenAt
-  ).length;
-
-  const toggleNotifications = () => {
-    if (!isOpen && !loading && !error) {
-      const newestNotificationTime = notifications.reduce(
-        (newest, notification) => Math.max(newest, notificationTime(notification)),
-        lastSeenAt
-      );
-      if (storageKey) localStorage.setItem(storageKey, String(newestNotificationTime));
-      setLastSeenAt(newestNotificationTime);
-    }
-
-    setIsOpen(!isOpen);
-  };
+  const unreadCount = notifications.length;
 
   return (
     <div className="navbar-notification-wrapper">
       <button
         type="button"
         className={buttonClassName}
-        onClick={toggleNotifications}
+        onClick={() => setIsOpen(!isOpen)}
         aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
         aria-expanded={isOpen}
         title="Notifications"
@@ -129,9 +102,9 @@ const NotificationBell = ({ userType, buttonClassName, inboxPath }) => {
                   key={notification._id || notification.notificationId}
                   onClick={() => {
                     setIsOpen(false);
-                    navigate(inboxPath, userType === "SALES_EXECUTIVES"
-                      ? { state: { notificationId: notification._id } }
-                      : undefined);
+                    navigate(inboxPath, {
+                      state: { notificationId: notification._id },
+                    });
                   }}
                 >
                   <strong>{notification.title || "Notification"}</strong>
@@ -150,7 +123,7 @@ const NotificationBell = ({ userType, buttonClassName, inboxPath }) => {
             </div>
           ) : (
             <p className="navbar-notification-empty">
-              No notifications for you.
+              No notifications.
             </p>
           )}
 

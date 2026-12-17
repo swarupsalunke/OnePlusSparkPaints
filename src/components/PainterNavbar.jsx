@@ -71,7 +71,6 @@ const PainterNavbar = ({ onMenuClick }) => {
 
       <div className="painter-navbar-right">
         <NotificationBell
-          userType="PAINTERS"
           buttonClassName="painter-navbar-icon-btn"
           inboxPath="/painter/notification-listing"
         />

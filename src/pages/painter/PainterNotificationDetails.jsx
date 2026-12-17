@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Bell } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -13,15 +13,7 @@ const PainterNotificationDetails = () => {
   const [notification, setNotification] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (id) {
-      fetchNotificationDetails();
-    } else {
-      setLoading(false);
-    }
-  }, [id]);
-
-  const fetchNotificationDetails = async () => {
+  const fetchNotificationDetails = useCallback(async () => {
     try {
       setLoading(true);
 
@@ -47,6 +39,27 @@ const PainterNotificationDetails = () => {
       }
 
       setNotification(data.notification);
+      try {
+        const readResponse = await fetch(
+          `${API_BASE_URL}/api/notifications/${id}/read`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({}),
+          }
+        );
+        const readResult = await readResponse.json();
+        if (!readResponse.ok || !readResult.success) {
+          throw new Error(readResult.message || "Could not mark notification as read");
+        }
+        window.dispatchEvent(new Event("notifications:updated"));
+      } catch (readError) {
+        console.error("Mark painter notification read error:", readError);
+        toast.error(readError.message || "Could not mark notification as read");
+      }
     } catch (error) {
       console.error("Fetch notification details error:", error);
 
@@ -56,7 +69,15 @@ const PainterNotificationDetails = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
+
+  useEffect(() => {
+    if (id) {
+      fetchNotificationDetails();
+    } else {
+      setLoading(false);
+    }
+  }, [id, fetchNotificationDetails]);
 
   const formatDateTime = (date) => {
     if (!date) return "";

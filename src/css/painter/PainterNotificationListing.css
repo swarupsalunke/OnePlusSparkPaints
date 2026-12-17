@@ -119,21 +119,6 @@
     color: #64748b;
 }
 
-.painter-notification-icon.push {
-    background: #fff1e8;
-    color: #e87524;
-}
-
-.painter-notification-icon.email {
-    background: #eef4ff;
-    color: #4f73c9;
-}
-
-.painter-notification-icon.sms {
-    background: #ecfdf5;
-    color: #16a34a;
-}
-
 .painter-notification-content {
     flex: 1;
     min-width: 0;
@@ -154,17 +139,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-}
-
-.painter-notification-category {
-    flex-shrink: 0;
-    padding: 5px 10px;
-    border-radius: 6px;
-    background: #f1f5f9;
-    color: #475569;
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
 }
 
 .painter-notification-state {
@@ -247,8 +221,4 @@
         white-space: normal;
     }
 
-    .painter-notification-category {
-        font-size: 9px;
-        padding: 4px 7px;
-    }
 }

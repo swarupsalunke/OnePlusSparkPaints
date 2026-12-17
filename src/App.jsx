@@ -52,6 +52,19 @@ import SupplierVendorManagement from "./pages/superadmin/SupplierVendorManagemen
 import InternalCommunication from "./pages/superadmin/InternalCommunication";
 import ProductSales from "./pages/superadmin/ProductSales";
 
+const AdminNotificationManagementRoute = () => {
+  let user = {};
+  try {
+    user = JSON.parse(localStorage.getItem("user") || "{}") || {};
+  } catch (error) {
+    console.error("Could not read notification management user:", error);
+  }
+
+  return String(user.role || "").toUpperCase() === "SUPER_ADMIN"
+    ? <DashboardLayout><NotificationManagement /></DashboardLayout>
+    : <Navigate to="/notifications" replace />;
+};
+
 // painter
 import PainterDashboard from "./pages/painter/PainterDashboard";
 import PainterLayout from "./layouts/PainterLayout";
@@ -161,6 +174,7 @@ import DealerPaymentOutstanding from "./pages/dealer/DealerPaymentOutstanding";
 import DealerPurchaseAnalytics from "./pages/dealer/DealerPurchaseAnalytics";
 import DealerReferEarn from "./pages/dealer/DealerReferEarn";
 import DealerNotifications from "./pages/dealer/DealerNotifications";
+import { NotificationInbox } from "./pages/dealer/DealerNotifications";
 import DealerComplaintManagement from "./pages/dealer/DealerComplaintManagement";
 import DealerProfileManagement from "./pages/dealer/DealerProfileManagement";
 import DealerContactSupport from "./pages/dealer/DealerContactSupport";
@@ -228,7 +242,8 @@ const App = () => {
         <Route path="/inbound-material-management" element={<DashboardLayout><InboundMaterialManagement /></DashboardLayout>} />
         <Route path="/employee-hr-management" element={<DashboardLayout><EmployeeHRManagement /></DashboardLayout>} />
         <Route path="/commission-management" element={<DashboardLayout><CommissionManagement /></DashboardLayout>} />
-        <Route path="/notification-management" element={<DashboardLayout><NotificationManagement /></DashboardLayout>} />
+        <Route path="/notification-management" element={<AdminNotificationManagementRoute />} />
+        <Route path="/notifications" element={<DashboardLayout><NotificationInbox audienceType="STORE_MANAGERS" /></DashboardLayout>} />
         <Route path="/document-management" element={<DashboardLayout><DocumentManagement /></DashboardLayout>} />
         <Route path="/birthday-management" element={<DashboardLayout><BirthdayManagement /></DashboardLayout>} />
         <Route path="/feedback-management" element={<DashboardLayout><FeedbackManagement /></DashboardLayout>} />

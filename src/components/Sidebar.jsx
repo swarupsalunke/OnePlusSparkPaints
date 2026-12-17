@@ -54,6 +54,10 @@ const Sidebar = () => {
   const isStoreManager = ["STORE_MANAGER", "MANAGER"].includes(
     String(currentUser.role || "").toUpperCase()
   );
+  const notificationPath =
+    String(currentUser.role || "").toUpperCase() === "SUPER_ADMIN"
+      ? "/notification-management"
+      : "/notifications";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [storeOpen, setStoreOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
@@ -114,6 +118,7 @@ const Sidebar = () => {
     "/loyalty-tier-management": "Loyalty Tier Management",
     "/sales-visit-planning": "Sales Visit Planning",
     "/notification-management": "Notification Management",
+    "/notifications": "Notifications",
     "/system-settings": "System Settings",
     "/supplier-vendor-management": "Supplier & Vendor Management",
     "/internal-communication": "Internal Communication",
@@ -492,13 +497,13 @@ const Sidebar = () => {
           </NavLink>
 
           <NavLink
-            to="/notification-management"
+            to={notificationPath}
             className={({ isActive }) =>
               `dashboard-nav-item ${isActive ? "active" : ""}`
             }
           >
             <Bell size={19} />
-            <span>Notification Management</span>
+            <span>{notificationPath === "/notification-management" ? "Notification Management" : "Notifications"}</span>
           </NavLink>
 
           {/* Internal Communication */}

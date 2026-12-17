@@ -31,6 +31,16 @@ const Navbar = () => {
     : "";
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2)
     .map((word) => word.charAt(0).toUpperCase()).join("");
+  const userRole = String(user?.role || "").toUpperCase();
+  const notificationInboxPath = {
+    SUPER_ADMIN: "/notification-management",
+    PAINTER: "/painter/notification-listing",
+    DEALER: "/dealer/notifications",
+    SALES_EXECUTIVE: "/sales-executive/notifications",
+    STORE_MANAGER: "/notifications",
+    MANAGER: "/notifications",
+    STORE_CASHIER: "/notifications",
+  }[userRole] || "/notifications";
 
   return (
     <header className="top-navbar">
@@ -65,9 +75,8 @@ const Navbar = () => {
 
         {/* Notification */}
         <NotificationBell
-          userType="SUPER_ADMIN"
           buttonClassName="navbar-icon-btn notification-btn"
-          inboxPath="/notification-management"
+          inboxPath={notificationInboxPath}
         />
 
 

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { API_BASE_URL } from "../../config/api.js";
 import "../../css/dealer/DealerNotifications.css";
 
@@ -35,14 +36,7 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
         );
       }
 
-      setNotifications(
-        (response.data.notifications || []).filter(
-          (notification) =>
-            notification.status === "SENT" &&
-            (notification.userType === audienceType ||
-              notification.userType === "ALL_USERS")
-        )
-      );
+      setNotifications(response.data.notifications || []);
       if (notifyBell) window.dispatchEvent(new Event("notifications:updated"));
     } catch (error) {
       console.error("Notification fetch error:", error);
@@ -54,7 +48,36 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
     } finally {
       setLoading(false);
     }
-  }, [audienceType]);
+  }, []);
+
+  const markNotificationRead = useCallback(async (notification) => {
+    if (!notification?._id || notification.isRead) return;
+
+    try {
+      const token = localStorage.getItem("token");
+      await axios.post(
+        `${API_BASE_URL}/api/notifications/${notification._id}/read`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setNotifications((current) =>
+        current.map((item) =>
+          item._id === notification._id ? { ...item, isRead: true } : item
+        )
+      );
+      setSelectedNotification((current) =>
+        current?._id === notification._id
+          ? { ...current, isRead: true }
+          : current
+      );
+      window.dispatchEvent(new Event("notifications:updated"));
+    } catch (error) {
+      console.error("Mark notification read error:", error);
+      toast.error(
+        error.response?.data?.message || "Could not mark notification as read"
+      );
+    }
+  }, []);
 
   useEffect(() => {
     fetchNotifications();
@@ -67,12 +90,13 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
     if (notification) {
       openedLocationKey.current = location.key;
       setSelectedNotification(notification);
+      markNotificationRead(notification);
     }
     navigate(`${location.pathname}${location.search}${location.hash}`, {
       replace: true,
       state: null,
     });
-  }, [location, loading, error, navigate, notifications]);
+  }, [location, loading, error, navigate, notifications, markNotificationRead]);
 
   const formatDate = (date) => {
     if (!date) return "-";
@@ -151,7 +175,6 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
               <thead>
                 <tr>
                   <th>Title</th>
-                  <th>Channel</th>
                   <th>Message</th>
                   <th>Sent On</th>
                   <th>Action</th>
@@ -169,10 +192,6 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
                     </td>
 
                     <td>
-                      {notification.channel || "-"}
-                    </td>
-
-                    <td>
                       <div className="notification-message-preview">
                         {notification.message || "-"}
                       </div>
@@ -186,9 +205,10 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
                       <button
                         type="button"
                         className="notification-view-btn"
-                        onClick={() =>
-                          setSelectedNotification(notification)
-                        }
+                        onClick={() => {
+                          setSelectedNotification(notification);
+                          markNotificationRead(notification);
+                        }}
                       >
                         View Details
                       </button>
@@ -239,13 +259,6 @@ export const NotificationInbox = ({ audienceType = "DEALERS" }) => {
                 <span>Title</span>
                 <strong>
                   {selectedNotification.title || "-"}
-                </strong>
-              </div>
-
-              <div className="notification-detail-item">
-                <span>Channel</span>
-                <strong>
-                  {selectedNotification.channel || "-"}
                 </strong>
               </div>
 

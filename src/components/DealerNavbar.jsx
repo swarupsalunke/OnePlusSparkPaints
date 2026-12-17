@@ -76,7 +76,6 @@ const DealerNavbar = ({ onMenuClick }) => {
         </div>
 
         <NotificationBell
-          userType="DEALERS"
           buttonClassName="dealer-navbar-icon-btn"
           inboxPath="/dealer/notifications"
         />

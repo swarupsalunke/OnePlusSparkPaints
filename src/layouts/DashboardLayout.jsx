@@ -24,7 +24,7 @@ const DashboardLayout = ({ children }) => {
     "/feedback-management",
     "/follow-up-management",
     "/social-media-activities",
-    "/notification-management",
+    "/notifications",
     "/internal-communication",
   ];
 

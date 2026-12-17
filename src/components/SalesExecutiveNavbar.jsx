@@ -86,7 +86,6 @@ const SalesExecutiveNavbar = ({ onMenuClick }) => {
 
       <div className="sales-executive-navbar-actions">
         <NotificationBell
-          userType="SALES_EXECUTIVES"
           buttonClassName="sales-executive-navbar-icon"
           inboxPath="/sales-executive/notifications"
         />

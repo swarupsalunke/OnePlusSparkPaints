@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import "../../css/painter/PainterNotificationListing.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const PainterNotificationListing = () => {
+  const location = useLocation();
   const navigate = useNavigate();
+  const openedLocationKey = useRef(null);
 
   const [notifications, setNotifications] = useState([]);
   const [activeTab, setActiveTab] = useState("ALL");
@@ -16,6 +18,19 @@ const PainterNotificationListing = () => {
   useEffect(() => {
     fetchNotifications();
   }, []);
+
+  useEffect(() => {
+    const notificationId = location.state?.notificationId;
+    if (!notificationId || loading || openedLocationKey.current === location.key) {
+      return;
+    }
+
+    openedLocationKey.current = location.key;
+    navigate(`/painter/notification-details/${notificationId}`, {
+      replace: true,
+      state: null,
+    });
+  }, [location, loading, navigate]);
 
   const fetchNotifications = async () => {
     try {
@@ -52,22 +67,6 @@ const PainterNotificationListing = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const getNotificationIconClass = (channel) => {
-    if (channel === "PUSH") {
-      return "painter-notification-icon push";
-    }
-
-    if (channel === "EMAIL") {
-      return "painter-notification-icon email";
-    }
-
-    if (channel === "SMS") {
-      return "painter-notification-icon sms";
-    }
-
-    return "painter-notification-icon";
   };
 
   const filteredNotifications =
@@ -169,11 +168,7 @@ const PainterNotificationListing = () => {
                   handleNotificationClick(notification._id)
                 }
               >
-                <div
-                  className={getNotificationIconClass(
-                    notification.channel
-                  )}
-                >
+                <div className="painter-notification-icon">
                   <Bell size={18} />
                 </div>
 
@@ -183,9 +178,6 @@ const PainterNotificationListing = () => {
                   <p>{notification.message}</p>
                 </div>
 
-                <span className="painter-notification-category">
-                  {notification.channel}
-                </span>
               </button>
             ))}
           </div>

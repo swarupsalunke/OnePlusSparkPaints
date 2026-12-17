@@ -53,19 +53,6 @@ const CUSTOM_FILTER_FIELDS = {
             { value: "equals", label: "is" },
         ],
     },
-    channel: {
-        label: "Channel",
-        type: "select",
-        options: [
-            ["PUSH", "Push"],
-            ["EMAIL", "Email"],
-            ["SMS", "SMS"],
-        ],
-        operators: [
-            { value: "equals", label: "is" },
-            { value: "notEquals", label: "is not" },
-        ],
-    },
     userType: {
         label: "User Type",
         type: "select",
@@ -76,20 +63,13 @@ const CUSTOM_FILTER_FIELDS = {
             ["PAINTERS", "Painters"],
             ["SALES_EXECUTIVES", "Sales Executives"],
             ["REFERRERS", "Referrers"],
+            ["STORE_MANAGERS", "Store Managers"],
             ["STORE_STAFF", "Store Staff"],
             ["SUBSCRIBERS", "Subscribers"],
         ],
         operators: [
             { value: "equals", label: "is" },
             { value: "notEquals", label: "is not" },
-        ],
-    },
-    territory: {
-        label: "Territory",
-        type: "text",
-        operators: [
-            { value: "contains", label: "contains" },
-            { value: "equals", label: "is" },
         ],
     },
     status: {
@@ -129,20 +109,8 @@ const CUSTOM_FILTER_FIELDS = {
 
 const emptyNotification = {
     title: "",
-    channel: "PUSH",
     userType: "ALL_USERS",
     message: "",
-    territory: "",
-    status: "PENDING",
-};
-
-const channelLabel = (value) => {
-    const map = {
-        PUSH: "Push",
-        EMAIL: "Email",
-        SMS: "SMS",
-    };
-    return map[value] || value || "-";
 };
 
 const userTypeLabel = (value) => {
@@ -153,6 +121,7 @@ const userTypeLabel = (value) => {
         PAINTERS: "Painters",
         SALES_EXECUTIVES: "Sales Executives",
         REFERRERS: "Referrers",
+        STORE_MANAGERS: "Store Managers",
         STORE_STAFF: "Store Staff",
         SUBSCRIBERS: "Subscribers",
     };
@@ -232,9 +201,7 @@ const NotificationManagement = () => {
 
     const [search, setSearch] = useState("");
     const [dateRange, setDateRange] = useState("");
-    const [channel, setChannel] = useState("ALL");
     const [userType, setUserType] = useState("ALL_USERS");
-    const [territory, setTerritory] = useState("ALL");
     const [status, setStatus] = useState("ALL_STATUS");
     const [trendRange, setTrendRange] = useState("This Week");
     const [trendStartDate, setTrendStartDate] = useState(
@@ -328,7 +295,6 @@ const NotificationManagement = () => {
                     item._id ||
                     "-",
                 title: item.title || item.notificationTitle || "-",
-                channel: item.channel || "PUSH",
                 userType: item.userType || "ALL_USERS",
                 targetAudience:
                     item.targetAudience || item.audience || "-",
@@ -337,7 +303,6 @@ const NotificationManagement = () => {
                 status: item.status || "SENT",
                 openRate: item.openRate ?? "-",
                 clickRate: item.clickRate ?? "-",
-                territory: item.territory || "",
             })),
         [notifications]
     );
@@ -353,16 +318,8 @@ const NotificationManagement = () => {
                 String(item.userType).toLowerCase().includes(value) ||
                 String(item.targetAudience).toLowerCase().includes(value);
 
-            const matchesChannel =
-                channel === "ALL" || item.channel === channel;
-
             const matchesUserType =
                 userType === "ALL_USERS" || item.userType === userType;
-
-            const matchesTerritory =
-                territory === "ALL" ||
-                !territory ||
-                item.territory === territory;
 
             const matchesStatus =
                 status === "ALL_STATUS" || item.status === status;
@@ -428,9 +385,7 @@ const NotificationManagement = () => {
 
             return (
                 matchesSearch &&
-                matchesChannel &&
                 matchesUserType &&
-                matchesTerritory &&
                 matchesStatus &&
                 matchesAttention &&
                 matchesCustomFilters &&
@@ -440,9 +395,7 @@ const NotificationManagement = () => {
     }, [
         normalizedNotifications,
         search,
-        channel,
         userType,
-        territory,
         status,
         dateRange,
         attentionFilter,
@@ -468,18 +421,6 @@ const NotificationManagement = () => {
     const stats = useMemo(() => {
         const total = normalizedNotifications.length;
 
-        const push = normalizedNotifications.filter(
-            (x) => x.channel === "PUSH"
-        ).length;
-
-        const email = normalizedNotifications.filter(
-            (x) => x.channel === "EMAIL"
-        ).length;
-
-        const sms = normalizedNotifications.filter(
-            (x) => x.channel === "SMS"
-        ).length;
-
         const sentTo = normalizedNotifications.reduce(
             (sum, item) => sum + Number(item.sentTo || 0),
             0
@@ -493,9 +434,6 @@ const NotificationManagement = () => {
 
         return {
             total,
-            push,
-            email,
-            sms,
             sentTo,
             sent,
             failed,
@@ -505,9 +443,7 @@ const NotificationManagement = () => {
     const resetFilters = () => {
         setSearch("");
         setDateRange("");
-        setChannel("ALL");
         setUserType("ALL_USERS");
-        setTerritory("ALL");
         setStatus("ALL_STATUS");
         setAttentionFilter("");
         setCustomFilters([]);
@@ -579,9 +515,7 @@ const NotificationManagement = () => {
     const openNotificationList = (filter) => {
         setSearch("");
         setDateRange("");
-        setChannel("ALL");
         setUserType("ALL_USERS");
-        setTerritory("ALL");
         setStatus(filter === "FAILED" ? "FAILED" : "ALL_STATUS");
         setAttentionFilter(filter);
         setCustomFilters([]);
@@ -683,9 +617,7 @@ const NotificationManagement = () => {
                     day: "2-digit",
                     month: "short",
                 }),
-                PUSH: 0,
-                EMAIL: 0,
-                SMS: 0,
+                notifications: 0,
             });
         }
 
@@ -693,9 +625,7 @@ const NotificationManagement = () => {
             if (item.status !== "SENT" || !item.sentOn) return;
             const sentDate = new Date(item.sentOn);
             const point = dailyCounts.get(getDateKey(sentDate));
-            if (point && point[item.channel] !== undefined) {
-                point[item.channel] += 1;
-            }
+            if (point) point.notifications += 1;
         });
 
         return Array.from(dailyCounts.values());
@@ -708,7 +638,7 @@ const NotificationManagement = () => {
 
     const maxTrendValue = Math.max(
         1,
-        ...trendData.map((item) => item.PUSH + item.EMAIL + item.SMS)
+        ...trendData.map((item) => item.notifications)
     );
     const trendTickInterval = Math.max(
         0,
@@ -725,11 +655,8 @@ const NotificationManagement = () => {
         setEditingNotification(notification);
         setForm({
             title: notification.title || "",
-            channel: notification.channel || "PUSH",
             userType: notification.userType || "ALL_USERS",
             message: notification.message || "",
-            territory: notification.territory || "",
-            status: notification.status || "SENT",
         });
         setShowAddModal(true);
     };
@@ -806,7 +733,6 @@ const NotificationManagement = () => {
         const headers = [
             "Notification ID",
             "Title",
-            "Channel",
             "User Type",
             "Sent On",
             "Sent To",
@@ -818,7 +744,6 @@ const NotificationManagement = () => {
         const rows = filteredNotifications.map((item) => [
             item.notificationId,
             item.title,
-            channelLabel(item.channel),
             userTypeLabel(item.userType),
             formatDateTime(item.sentOn),
             item.sentTo,
@@ -851,27 +776,6 @@ const NotificationManagement = () => {
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
     };
-
-    const channelData = [
-        { label: "Push", value: stats.push, className: "push" },
-        { label: "Email", value: stats.email, className: "email" },
-        { label: "SMS", value: stats.sms, className: "sms" },
-    ];
-
-    const channelTotal = channelData.reduce(
-        (sum, item) => sum + item.value,
-        0
-    );
-
-    const getPercent = (value, total) =>
-        total ? ((value / total) * 100).toFixed(1) : "0.0";
-    const channelDonutBackground = channelTotal
-        ? `conic-gradient(
-            #2563eb 0 ${(stats.push / channelTotal) * 100}%,
-            #16a34a ${(stats.push / channelTotal) * 100}% ${((stats.push + stats.email) / channelTotal) * 100}%,
-            #f59e0b ${((stats.push + stats.email) / channelTotal) * 100}% 100%
-        )`
-        : "#e9edf5";
 
     return (
         <div className="notification-management-page">
@@ -1032,24 +936,6 @@ const NotificationManagement = () => {
                     </div>
 
                     <div className="notification-filter-field">
-                        <label htmlFor="notification-channel-filter">Channel</label>
-                        <select
-                            id="notification-channel-filter"
-                            value={channel}
-                            onChange={(e) => {
-                                setChannel(e.target.value);
-                                setAttentionFilter("");
-                                setCurrentPage(1);
-                            }}
-                        >
-                            <option value="ALL">All Channels</option>
-                            <option value="PUSH">Push</option>
-                            <option value="EMAIL">Email</option>
-                            <option value="SMS">SMS</option>
-                        </select>
-                    </div>
-
-                    <div className="notification-filter-field">
                         <label htmlFor="notification-user-type-filter">User Type</label>
                         <select
                             id="notification-user-type-filter"
@@ -1066,27 +952,8 @@ const NotificationManagement = () => {
                             <option value="PAINTERS">Painters</option>
                             <option value="SALES_EXECUTIVES">Sales Executives</option>
                             <option value="REFERRERS">Referrers</option>
-                            <option value="STORE_STAFF">Store Staff</option>
+                            <option value="STORE_MANAGERS">Store Managers</option>
                             <option value="SUBSCRIBERS">Subscribers</option>
-                        </select>
-                    </div>
-
-                    <div className="notification-filter-field">
-                        <label htmlFor="notification-territory-filter">Territory</label>
-                        <select
-                            id="notification-territory-filter"
-                            value={territory}
-                            onChange={(e) => {
-                                setTerritory(e.target.value);
-                                setAttentionFilter("");
-                                setCurrentPage(1);
-                            }}
-                        >
-                            <option value="ALL">All Territories</option>
-                            <option value="North">North</option>
-                            <option value="South">South</option>
-                            <option value="East">East</option>
-                            <option value="West">West</option>
                         </select>
                     </div>
 
@@ -1335,75 +1202,6 @@ const NotificationManagement = () => {
             <div className="notification-main-dashboard-grid">
 
                 {/* =====================================================
-        NOTIFICATION OVERVIEW - BY CHANNEL
-    ===================================================== */}
-
-                <section className="notification-panel notification-channel-panel">
-
-                    <div className="notification-panel-header">
-                        <div>
-                            <h3>Notification Overview (By Channel)</h3>
-                        </div>
-                    </div>
-
-                    <div className="notification-donut-layout">
-
-                        <div
-                            className="notification-donut"
-                            style={{
-                                background: channelDonutBackground,
-                            }}
-                        >
-                            <div>
-                                <strong>
-                                    {formatNumber(stats.total)}
-                                </strong>
-
-                                <span>Total</span>
-                            </div>
-                        </div>
-
-
-                        <div className="notification-chart-legend">
-
-                            {channelData.map((item) => (
-                                <div
-                                    className="notification-legend-row"
-                                    key={item.label}
-                                >
-
-                                    <span
-                                        className={`legend-dot ${item.className}`}
-                                    />
-
-                                    <span className="legend-label">
-                                        {item.label}
-                                    </span>
-
-                                    <strong>
-                                        {formatNumber(item.value)}
-                                    </strong>
-
-                                    <small>
-                                        (
-                                        {getPercent(
-                                            item.value,
-                                            channelTotal
-                                        )}
-                                        %)
-                                    </small>
-
-                                </div>
-                            ))}
-
-                        </div>
-
-                    </div>
-
-                </section>
-
-
-                {/* =====================================================
         NOTIFICATION TREND
     ===================================================== */}
 
@@ -1461,26 +1259,9 @@ const NotificationManagement = () => {
                         </div>
                     )}
 
-                    <div className="notification-trend-legend">
-                        <span>
-                            <i className="trend-dot push" />
-                            Push
-                        </span>
-
-                        <span>
-                            <i className="trend-dot email" />
-                            Email
-                        </span>
-
-                        <span>
-                            <i className="trend-dot sms" />
-                            SMS
-                        </span>
-                    </div>
-
                     <div className="notification-trend-chart">
                         {trendData.some(
-                            (item) => item.PUSH + item.EMAIL + item.SMS > 0
+                            (item) => item.notifications > 0
                         ) ? (
                             <ResponsiveContainer width="100%" height="100%">
                                 <LineChart
@@ -1506,33 +1287,9 @@ const NotificationManagement = () => {
                                     <Tooltip />
                                     <Line
                                         type="monotone"
-                                        dataKey="PUSH"
-                                        name="Push"
+                                        dataKey="notifications"
+                                        name="Notifications"
                                         stroke="#5138ee"
-                                        strokeWidth={2}
-                                        dot={
-                                            trendData.length === 1
-                                                ? { r: 3 }
-                                                : false
-                                        }
-                                    />
-                                    <Line
-                                        type="monotone"
-                                        dataKey="EMAIL"
-                                        name="Email"
-                                        stroke="#16a36d"
-                                        strokeWidth={2}
-                                        dot={
-                                            trendData.length === 1
-                                                ? { r: 3 }
-                                                : false
-                                        }
-                                    />
-                                    <Line
-                                        type="monotone"
-                                        dataKey="SMS"
-                                        name="SMS"
-                                        stroke="#f59e0b"
                                         strokeWidth={2}
                                         dot={
                                             trendData.length === 1
@@ -1611,10 +1368,6 @@ const NotificationManagement = () => {
                                     </th>
 
                                     <th>
-                                        Channel
-                                    </th>
-
-                                    <th>
                                         User Type
                                     </th>
 
@@ -1646,7 +1399,7 @@ const NotificationManagement = () => {
                                     <tr>
 
                                         <td
-                                            colSpan="8"
+                                            colSpan="7"
                                             className="notification-empty"
                                         >
                                             Loading notification data...
@@ -1659,7 +1412,7 @@ const NotificationManagement = () => {
                                     <tr>
 
                                         <td
-                                            colSpan="8"
+                                            colSpan="7"
                                             className="notification-empty"
                                         >
                                             No notification data available
@@ -1688,21 +1441,6 @@ const NotificationManagement = () => {
                                                     <strong>
                                                         {item.title}
                                                     </strong>
-                                                </td>
-
-
-                                                <td>
-
-                                                    <span
-                                                        className={`channel-badge ${String(
-                                                            item.channel
-                                                        ).toLowerCase()}`}
-                                                    >
-                                                        {channelLabel(
-                                                            item.channel
-                                                        )}
-                                                    </span>
-
                                                 </td>
 
 
@@ -1917,10 +1655,7 @@ const NotificationManagement = () => {
                                         ? "Edit Notification"
                                         : "Create Notification"}
                                 </h2>
-                                <p>
-                                    Send notifications through multiple
-                                    channels
-                                </p>
+                                <p>Send an in-app notification to selected users</p>
                             </div>
 
                             <button
@@ -1952,24 +1687,6 @@ const NotificationManagement = () => {
                                 </div>
 
                                 <div className="notification-form-group">
-                                    <label htmlFor="notification-channel">Channel *</label>
-                                    <select
-                                        id="notification-channel"
-                                        value={form.channel}
-                                        onChange={(e) =>
-                                            setForm({
-                                                ...form,
-                                                channel: e.target.value,
-                                            })
-                                        }
-                                    >
-                                        <option value="PUSH">Push</option>
-                                        <option value="EMAIL">Email</option>
-                                        <option value="SMS">SMS</option>
-                                    </select>
-                                </div>
-
-                                <div className="notification-form-group">
                                     <label htmlFor="notification-user-type">User Type *</label>
                                     <select
                                         id="notification-user-type"
@@ -1995,8 +1712,8 @@ const NotificationManagement = () => {
                                         <option value="REFERRERS">
                                             Referrers
                                         </option>
-                                        <option value="STORE_STAFF">
-                                            Store Staff
+                                        <option value="STORE_MANAGERS">
+                                            Store Managers
                                         </option>
                                         <option value="SUBSCRIBERS">
                                             Subscribers
@@ -2004,23 +1721,8 @@ const NotificationManagement = () => {
                                     </select>
                                 </div>
 
-                                <div className="notification-form-group">
-                                    <label htmlFor="notification-territory">Territory</label>
-                                    <input
-                                        id="notification-territory"
-                                        value={form.territory}
-                                        onChange={(e) =>
-                                            setForm({
-                                                ...form,
-                                                territory: e.target.value,
-                                            })
-                                        }
-                                        placeholder="Enter territory"
-                                    />
-                                </div>
-
                                 <p className="notification-delivery-hint full">
-                                    Delivery status updates automatically: Push is marked Sent when published in-app, Email after the mail provider accepts it, and SMS stays Pending until an SMS provider is connected.
+                                    This notification will be sent immediately to the selected users.
                                 </p>
 
                                 <div className="notification-form-group full">
@@ -2096,15 +1798,6 @@ const NotificationManagement = () => {
                                 <span>Title</span>
                                 <strong>
                                     {selectedNotification.title}
-                                </strong>
-                            </div>
-
-                            <div>
-                                <span>Channel</span>
-                                <strong>
-                                    {channelLabel(
-                                        selectedNotification.channel
-                                    )}
                                 </strong>
                             </div>
 
