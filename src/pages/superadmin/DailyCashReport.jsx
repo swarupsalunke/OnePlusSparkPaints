@@ -17,12 +17,14 @@ import {
     Wallet,
     X,
     ClipboardCheck,
+    Sparkles,
 } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
 import { getDownloadErrorMessage, saveBlob } from "../../utils/documentDownloads";
 import CentralizedDailyOperationsDashboard from "./CentralizedDailyOperationsDashboard";
 import RecoveryManagement from "./RecoveryManagement";
 import AttendanceManagement from "./AttendanceManagement";
+import StoreSparkClubManagement from "./StoreSparkClubManagement";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import "../../css/superadmin/storeManagement.css";
 
@@ -446,8 +448,11 @@ export default function DailyCashReport() {
     const canViewRecovery = isAdmin || userRole === "STORE_OWNER" ||
         (["STORE_MANAGER", "MANAGER"].includes(userRole) && userPermissions.includes("store:financial:view"));
     const canViewAttendance = isAdmin || ["STORE_MANAGER", "MANAGER"].includes(userRole);
+    const canViewSparkClub = isAdmin || ["STORE_OWNER", "STORE_MANAGER", "MANAGER"].includes(userRole);
     const requestedTab = searchParams.get("tab");
-    const initialTab = requestedTab === "attendance" && canViewAttendance
+    const initialTab = requestedTab === "spark-club" && canViewSparkClub
+        ? "spark-club"
+        : requestedTab === "attendance" && canViewAttendance
         ? "attendance"
         : requestedTab === "recovery" && canViewRecovery
         ? "recovery"
@@ -1464,39 +1469,58 @@ export default function DailyCashReport() {
         (store) => (store.ownershipType || "COMPANY_OWNED") === reportOwnershipType
     );
     const reportManagers = [...new Set(dailyReports.map((report) => report.storeManagerName).filter(Boolean))].sort();
+    const selectStoreTab = (tab) => {
+        setActiveTab(tab);
+        navigate(`/store-management?tab=${tab}`);
+    };
+
+    useEffect(() => {
+        const allowed = requestedTab === "spark-club" ? canViewSparkClub
+            : requestedTab === "recovery" ? canViewRecovery
+                : requestedTab === "attendance" ? canViewAttendance
+                    : requestedTab === "dashboard" ? canViewDashboard
+                        : requestedTab === "create" ? canCreateStore
+                            : ["list", "reports"].includes(requestedTab);
+        if (allowed && requestedTab) setActiveTab(requestedTab);
+    }, [requestedTab, canViewSparkClub, canViewRecovery, canViewAttendance, canViewDashboard, canCreateStore]);
 
     return (
         <div className="store-management-page">
             <header className="store-page-header">
                 <div>
-                    <p className="store-breadcrumb">Store Management / Store Master</p>
-                    <h1>{activeTab === "recovery" ? "Recovery Management" : activeTab === "attendance" ? "Attendance Management" : "Daily Multi Shop Operation Report"}</h1>
-                    <p className="store-page-subtitle">{activeTab === "recovery" ? "Track customer outstanding invoices, aging and follow-up history." : activeTab === "attendance" ? "Manage centralized employee attendance and corrections." : "Create stores and manage store assignments."}</p>
+                    <p className="store-breadcrumb">{activeTab === "spark-club" ? "Store Management / Spark Club" : "Store Management / Store Master"}</p>
+                    <h1>{activeTab === "recovery" ? "Recovery Management" : activeTab === "attendance" ? "Attendance Management" : activeTab === "spark-club" ? "Spark Club Management" : "Daily Multi Shop Operation Report"}</h1>
+                    <p className="store-page-subtitle">{activeTab === "recovery" ? "Track customer outstanding invoices, aging and follow-up history." : activeTab === "attendance" ? "Manage centralized employee attendance and corrections." : activeTab === "spark-club" ? "Store-wise Painter registrations, follow-ups, loyalty and activity." : "Create stores and manage store assignments."}</p>
                 </div>
-                {canCreateStore && !["dashboard", "recovery", "attendance"].includes(activeTab) && <button className="store-primary-button" type="button" onClick={beginCreate}>
+                {canCreateStore && !["dashboard", "recovery", "attendance", "spark-club"].includes(activeTab) && <button className="store-primary-button" type="button" onClick={beginCreate}>
                     <Plus size={16} /> New Store
                 </button>}
             </header>
 
             <nav className="store-tabs" aria-label="Store management sections">
-                {canViewDashboard && <button className={activeTab === "dashboard" ? "active" : ""} type="button" onClick={() => setActiveTab("dashboard")}>
+                {canViewDashboard && <button className={activeTab === "dashboard" ? "active" : ""} type="button" onClick={() => selectStoreTab("dashboard")}>
                     <LayoutDashboard size={16} /> Dashboard
                 </button>}
-                {canCreateStore && <button className={activeTab === "create" ? "active" : ""} type="button" onClick={() => setActiveTab("create")}>
+                {canCreateStore && <button className={activeTab === "create" ? "active" : ""} type="button" onClick={() => selectStoreTab("create")}>
                     <Building2 size={16} /> {editingStoreId ? "Edit Store" : "Store Creation"}
                 </button>}
-                <button className={activeTab === "list" ? "active" : ""} type="button" onClick={() => setActiveTab("list")}>
+                <button className={activeTab === "list" ? "active" : ""} type="button" onClick={() => selectStoreTab("list")}>
                     <Store size={16} /> View Stores <span>{stores.length}</span>
                 </button>
                 <button className={activeTab === "reports" ? "active" : ""} type="button" onClick={() => {
-                    setActiveTab("reports");
+                    selectStoreTab("reports");
                 }}>
                     <FileText size={16} /> Daily Reports
                 </button>
-                {canViewRecovery && <button className={activeTab === "recovery" ? "active" : ""} type="button" onClick={() => setActiveTab("recovery")}>
+                {canViewRecovery && <button className={activeTab === "recovery" ? "active" : ""} type="button" onClick={() => selectStoreTab("recovery")}>
                     <Wallet size={16} /> Recovery
                 </button>}
-                {canViewAttendance && <button className={activeTab === "attendance" ? "active" : ""} type="button" onClick={() => setActiveTab("attendance")}>
+                {canViewSparkClub && <button className={activeTab === "spark-club" ? "active" : ""} type="button" onClick={() => {
+                    selectStoreTab("spark-club");
+                }}>
+                    <Sparkles size={16} /> Spark Club
+                </button>}
+                {canViewAttendance && <button className={activeTab === "attendance" ? "active" : ""} type="button" onClick={() => selectStoreTab("attendance")}>
                     <ClipboardCheck size={16} /> Attendance Management
                 </button>}
             </nav>
@@ -1506,6 +1530,8 @@ export default function DailyCashReport() {
 
             {activeTab === "dashboard" ? (
                 <CentralizedDailyOperationsDashboard />
+            ) : activeTab === "spark-club" ? (
+                <StoreSparkClubManagement embedded />
             ) : activeTab === "create" ? (
                 <form className="store-form" onSubmit={submitStore}>
                     <div className="store-form-topline">

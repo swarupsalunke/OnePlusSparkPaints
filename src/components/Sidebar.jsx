@@ -36,6 +36,7 @@ import {
   X,
   House,
   MoreHorizontal,
+  Activity,
 
 } from "lucide-react";
 
@@ -51,7 +52,7 @@ const Sidebar = () => {
   } catch (error) {
     console.error("Could not read sidebar user:", error);
   }
-  const isStoreManager = ["STORE_MANAGER", "MANAGER"].includes(
+  const isStoreManager = ["STORE_OWNER", "STORE_MANAGER", "MANAGER"].includes(
     String(currentUser.role || "").toUpperCase()
   );
   const notificationPath =
@@ -111,6 +112,7 @@ const Sidebar = () => {
     "/birthday-management": "Birthday Management",
     "/feedback-management": "Feedback Management",
     "/follow-up-management": "Follow-up Management",
+    "/painter-crm": "Painter CRM",
     "/bank-payment-sheet": "Bank Payment Sheet",
     "/approval-workflow": "Approval Workflow",
     "/directory": "Directory",
@@ -124,8 +126,7 @@ const Sidebar = () => {
     "/internal-communication": "Internal Communication",
   };
 
-  const currentPageTitle =
-    mobilePageTitles[location.pathname] || "Dashboard";
+  const currentPageTitle = mobilePageTitles[location.pathname] || "Dashboard";
 
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
@@ -191,6 +192,8 @@ const Sidebar = () => {
             }
           }}
         >
+
+          {isStoreManager && <div className="dashboard-nav-section store-manager-section-label">STORE MANAGEMENT</div>}
 
           {/* Dashboard */}
           <NavLink
@@ -433,6 +436,16 @@ const Sidebar = () => {
           >
             <Users size={19} />
             <span>Follow-up Management</span>
+          </NavLink>
+
+          <NavLink
+            to="/painter-crm"
+            className={({ isActive }) =>
+              `dashboard-nav-item ${isActive ? "active" : ""}`
+            }
+          >
+            <Contact size={19} />
+            <span>Painter CRM</span>
           </NavLink>
 
           <NavLink

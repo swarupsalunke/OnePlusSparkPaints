@@ -1,10 +1,12 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import "../../css/painter/PainterEmailSupport.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 const PainterEmailSupport = () => {
+  const [requests, setRequests] = useState([]);
+  const [requestsLoading, setRequestsLoading] = useState(true);
   const [formData, setFormData] = useState({
     subject: "",
     email: "",
@@ -12,6 +14,31 @@ const PainterEmailSupport = () => {
   });
 
   const [loading, setLoading] = useState(false);
+
+  const fetchRequests = useCallback(async () => {
+    try {
+      setRequestsLoading(true);
+      const response = await fetch(`${API_BASE_URL}/api/painter/support/email`, {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
+        },
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to fetch support requests");
+      }
+      setRequests(result.requests || []);
+    } catch (error) {
+      console.error("Painter support request history error:", error);
+      toast.error(error.message || "Failed to load support request history");
+    } finally {
+      setRequestsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchRequests();
+  }, [fetchRequests]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -34,6 +61,7 @@ const PainterEmailSupport = () => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
           },
           body: JSON.stringify(formData),
         }
@@ -46,6 +74,7 @@ const PainterEmailSupport = () => {
       }
 
       toast.success("Support request submitted successfully.");
+      await fetchRequests();
 
       setFormData({
         subject: "",
@@ -115,6 +144,31 @@ const PainterEmailSupport = () => {
             </button>
           </div>
         </form>
+      </div>
+
+      <div className="painter-email-support-history">
+        <h2>My Support Requests</h2>
+        {requestsLoading ? (
+          <p>Loading your support requests...</p>
+        ) : requests.length ? (
+          requests.map((request) => (
+            <article className="painter-email-support-request" key={request._id}>
+              <div>
+                <strong>{request.subject}</strong>
+                <time dateTime={request.createdAt}>
+                  {new Date(request.createdAt).toLocaleDateString("en-IN", {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </time>
+              </div>
+              <p>{request.message}</p>
+            </article>
+          ))
+        ) : (
+          <p>No support requests submitted yet.</p>
+        )}
       </div>
     </div>
   );

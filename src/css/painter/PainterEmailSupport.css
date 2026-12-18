@@ -115,6 +115,49 @@
   background: #e96d00;
 }
 
+.painter-email-support-history {
+  margin-top: 20px;
+  padding: 24px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+  color: #1f2937;
+}
+
+.painter-email-support-history h2 {
+  margin: 0 0 16px;
+  color: #111827;
+  font-size: 19px;
+}
+
+.painter-email-support-request {
+  padding: 14px 0;
+  border-top: 1px solid #e2e8f0;
+}
+
+.painter-email-support-request > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.painter-email-support-request strong {
+  color: #111827;
+}
+
+.painter-email-support-request time,
+.painter-email-support-history > p {
+  color: #718096;
+  font-size: 12px;
+}
+
+.painter-email-support-request p {
+  margin: 8px 0 0;
+  color: #475569;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
 @media (max-width: 750px) {
   .painter-email-support-page {
     padding: 18px 20px 35px;
@@ -127,6 +170,10 @@
 
   .painter-email-support-card {
     padding: 24px;
+  }
+
+  .painter-email-support-history {
+    padding: 20px;
   }
 }
 
@@ -147,6 +194,10 @@
   .painter-email-support-card {
     padding: 20px 16px;
     border-radius: 10px;
+  }
+
+  .painter-email-support-history {
+    padding: 18px 16px;
   }
 
   .painter-email-support-card h2 {

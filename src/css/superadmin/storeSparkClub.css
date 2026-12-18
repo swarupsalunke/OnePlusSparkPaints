@@ -1,0 +1,700 @@
+.store-spark-page {
+  display: grid;
+  gap: 20px;
+  color: #172033;
+}
+
+.store-spark-header,
+.store-spark-header-actions,
+.store-spark-detail-header,
+.store-spark-table-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.store-spark-header > div:first-child > span {
+  color: #f56b14;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+
+.store-spark-header h1 {
+  margin: 4px 0;
+  color: #101828;
+  font-size: 25px;
+}
+
+.store-spark-header p,
+.store-spark-detail-header p {
+  margin: 0;
+  color: #667085;
+  font-size: 13px;
+}
+
+.store-spark-header-actions select,
+.store-spark-filters select,
+.store-spark-custom-range input,
+.store-spark-form input,
+.store-spark-form select,
+.store-spark-form textarea {
+  min-height: 40px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #fff;
+  color: #344054;
+  font: inherit;
+  padding: 8px 11px;
+}
+
+.store-spark-refresh,
+.store-spark-form button,
+.store-spark-empty button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 8px;
+  background: #f56b14;
+  color: white;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.store-spark-refresh:disabled,
+.store-spark-form button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+.store-spark-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
+  gap: 13px;
+}
+
+.store-spark-cards-embedded {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.store-spark-menus {
+  padding: 18px 0 4px;
+  border-top: 1px solid #d0d5dd;
+}
+
+.store-spark-menus h2 {
+  margin: 0 0 10px;
+  color: #344054;
+  font-size: 15px;
+}
+
+.store-spark-menus > div {
+  display: grid;
+}
+
+.store-spark-menus button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: #344054;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.store-spark-menus button svg {
+  color: #f56b14;
+}
+
+.store-spark-menus button:hover span {
+  color: #c94d00;
+  text-decoration: underline;
+}
+
+.store-spark-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 92px;
+  padding: 16px;
+  border: 1px solid #eaecf0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, .035);
+}
+
+.store-spark-stat-card > span {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 11px;
+  background: #fff1e8;
+  color: #f56b14;
+}
+
+.store-spark-stat-card small,
+.store-spark-stat-card strong {
+  display: block;
+}
+
+.store-spark-stat-card small {
+  color: #667085;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.store-spark-stat-card strong {
+  margin-top: 5px;
+  color: #101828;
+  font-size: 21px;
+}
+
+.store-spark-panel,
+.store-spark-form {
+  padding: 19px;
+  border: 1px solid #eaecf0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, .035);
+}
+
+.store-spark-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.store-spark-filters select {
+  min-width: 154px;
+  font-size: 12px;
+}
+
+.store-spark-search {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  color: #667085;
+}
+
+.store-spark-search input {
+  width: 100%;
+  min-width: 100px;
+  border: 0;
+  outline: 0;
+  color: #344054;
+  font: inherit;
+  font-size: 12px;
+}
+
+.store-spark-custom-range {
+  display: flex;
+  gap: 6px;
+}
+
+.store-spark-custom-range input {
+  width: 92px;
+  min-height: 38px;
+  font-size: 12px;
+}
+
+.store-spark-table-heading {
+  justify-content: flex-start;
+  margin: 2px 0 14px;
+  color: #344054;
+  font-size: 14px;
+}
+
+.store-spark-table-heading svg {
+  color: #f56b14;
+}
+
+.store-spark-table-wrap {
+  overflow: auto;
+  border: 1px solid #eaecf0;
+  border-radius: 9px;
+}
+
+.store-spark-table {
+  width: 100%;
+  min-width: 970px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.store-spark-table th {
+  padding: 12px 13px;
+  background: #f9fafb;
+  color: #667085;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.store-spark-table td {
+  padding: 12px 13px;
+  border-top: 1px solid #eaecf0;
+  color: #344054;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.store-spark-table td:first-child {
+  min-width: 160px;
+}
+
+.store-spark-table td:first-child small {
+  display: block;
+  margin-top: 4px;
+  color: #98a2b3;
+  font-size: 10px;
+}
+
+.store-spark-painter-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #175cd3;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.store-spark-painter-link:disabled {
+  color: #344054;
+  cursor: default;
+}
+
+.store-spark-kyc,
+.store-spark-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #f2f4f7;
+  color: #475467;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.store-spark-kyc-verified,
+.store-spark-status-completed {
+  background: #ecfdf3;
+  color: #027a48;
+}
+
+.store-spark-kyc-pending,
+.store-spark-status-pending {
+  background: #fffaeb;
+  color: #b54708;
+}
+
+.store-spark-kyc-rejected,
+.store-spark-status-overdue {
+  background: #fef3f2;
+  color: #b42318;
+}
+
+.store-spark-empty,
+.store-spark-loading {
+  padding: 24px;
+  color: #667085;
+  text-align: center;
+  font-size: 13px;
+}
+
+.store-spark-form {
+  display: grid;
+  gap: 17px;
+}
+
+.store-spark-form-heading h2 {
+  margin: 0 0 5px;
+  font-size: 19px;
+}
+
+.store-spark-form-heading p {
+  margin: 0;
+  color: #667085;
+  font-size: 12px;
+}
+
+.store-spark-form label {
+  display: grid;
+  gap: 6px;
+  color: #344054;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.store-spark-form-grid,
+.store-spark-document-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.store-spark-form-wide {
+  grid-column: 1 / -1;
+}
+
+.store-spark-form textarea {
+  min-height: 90px;
+  resize: vertical;
+}
+
+.store-spark-document-grid input {
+  padding: 8px;
+  font-size: 11px;
+}
+
+.store-spark-document-grid small {
+  color: #027a48;
+  font-weight: 400;
+}
+
+.store-spark-form > button {
+  justify-self: start;
+  min-width: 190px;
+}
+
+.store-spark-feedback-list {
+  display: grid;
+  gap: 10px;
+}
+
+.store-spark-feedback {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 14px;
+  padding: 14px;
+  border: 1px solid #eaecf0;
+  border-radius: 9px;
+}
+
+.store-spark-feedback strong,
+.store-spark-feedback span {
+  display: block;
+}
+
+.store-spark-feedback div span {
+  margin-top: 5px;
+  color: #667085;
+  font-size: 11px;
+}
+
+.store-spark-feedback p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #475467;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.store-spark-detail-header {
+  align-items: flex-start;
+  flex-direction: column;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #eaecf0;
+}
+
+.store-spark-detail-header h2 {
+  margin: 0;
+}
+
+.store-spark-back {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #175cd3;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.store-spark-followup-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, .75fr) minmax(0, 1.25fr);
+  gap: 18px;
+  padding-top: 18px;
+}
+
+.store-spark-followup-form {
+  align-content: start;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.store-spark-followup-form h3,
+.store-spark-history h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.store-spark-history h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.store-spark-history h3 span {
+  color: #667085;
+  font-size: 11px;
+}
+
+.store-spark-history-item {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 10px;
+  padding: 13px;
+  border: 1px solid #eaecf0;
+  border-radius: 9px;
+}
+
+.store-spark-history-item > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.store-spark-history-item p {
+  margin: 0;
+  color: #344054;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.store-spark-history-item small {
+  color: #667085;
+  font-size: 10px;
+}
+
+.store-spark-history-item button {
+  justify-self: start;
+  padding: 5px 9px;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  background: #fff;
+  color: #344054;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.store-spark-task-form,
+.store-spark-daily-report-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 14px;
+  border: 1px solid #eaecf0;
+  border-radius: 9px;
+}
+
+.store-spark-task-form label,
+.store-spark-daily-report-form label {
+  display: grid;
+  gap: 6px;
+  color: #344054;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.store-spark-task-store {
+  display: grid;
+  gap: 5px;
+  min-height: 39px;
+  align-content: center;
+  color: #667085;
+  font-size: 11px;
+}
+
+.store-spark-task-store strong {
+  color: #344054;
+  font-size: 13px;
+}
+
+.store-spark-task-form input,
+.store-spark-task-form textarea,
+.store-spark-task-form select,
+.store-spark-daily-report-form input,
+.store-spark-daily-report-form textarea {
+  min-height: 39px;
+  border: 1px solid #d0d5dd;
+  border-radius: 7px;
+  background: white;
+  padding: 8px 10px;
+  color: #344054;
+  font: inherit;
+  font-size: 12px;
+}
+
+.store-spark-task-form textarea,
+.store-spark-daily-report-form textarea {
+  min-height: 70px;
+  resize: vertical;
+}
+
+.store-spark-task-description,
+.store-spark-report-wide {
+  grid-column: 1 / -1;
+}
+
+.store-spark-task-form button,
+.store-spark-daily-report-form button {
+  justify-self: start;
+  min-height: 38px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 7px;
+  background: #f56b14;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.store-spark-task-form button:disabled,
+.store-spark-daily-report-form button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+.store-spark-task-list,
+.store-spark-report-history {
+  display: grid;
+  gap: 10px;
+}
+
+.store-spark-report-history h3 {
+  margin: 2px 0 4px;
+  color: #344054;
+  font-size: 14px;
+}
+
+.store-spark-task,
+.store-spark-report-card {
+  display: grid;
+  gap: 8px;
+  padding: 13px;
+  border: 1px solid #eaecf0;
+  border-radius: 9px;
+}
+
+.store-spark-task-title,
+.store-spark-report-card > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.store-spark-task p,
+.store-spark-report-card p {
+  margin: 0;
+  color: #475467;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.store-spark-task small,
+.store-spark-report-card small {
+  color: #667085;
+  font-size: 10px;
+  white-space: pre-wrap;
+}
+
+.store-spark-task button {
+  justify-self: start;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  background: #fff;
+  color: #344054;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .store-spark-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .store-spark-header-actions {
+    width: 100%;
+  }
+
+  .store-spark-header-actions select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .store-spark-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .store-spark-stat-card {
+    min-height: 76px;
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .store-spark-stat-card > span {
+    width: 34px;
+    height: 34px;
+    flex-basis: 34px;
+  }
+
+  .store-spark-stat-card strong {
+    font-size: 17px;
+  }
+
+  .store-spark-panel,
+  .store-spark-form {
+    padding: 13px;
+  }
+
+  .store-spark-form-grid,
+  .store-spark-document-grid,
+  .store-spark-followup-layout,
+  .store-spark-task-form,
+  .store-spark-daily-report-form {
+    grid-template-columns: 1fr;
+  }
+
+  .store-spark-form-wide,
+  .store-spark-task-description,
+  .store-spark-report-wide {
+    grid-column: auto;
+  }
+}

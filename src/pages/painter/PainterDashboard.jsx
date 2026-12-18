@@ -4,16 +4,19 @@ import {
   Bell,
   Gift,
   HelpCircle,
+  Building2,
   QrCode,
+  ShieldCheck,
   ShoppingBag,
   Star,
   User,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import "../../css/painter/PainterDashboard.css";
 
 const PainterDashboard = () => {
+  const location = useLocation();
   const [dashboardData, setDashboardData] = useState({
     painter: null,
     summary: {
@@ -27,7 +30,7 @@ const PainterDashboard = () => {
     activeSchemes: [],
   });
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const API_URL =
     import.meta.env.VITE_API_URL || "https://oneplussparkpaintsserver.onrender.com";
@@ -64,6 +67,12 @@ const PainterDashboard = () => {
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
+
+  useEffect(() => {
+    if (loading || !location.hash) return;
+    const target = document.getElementById(location.hash.slice(1));
+    target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [loading, location.hash]);
 
   const {
     painter,
@@ -255,6 +264,36 @@ const PainterDashboard = () => {
         </Link>
 
       </div>
+
+      <section className="painter-account-context painter-dashboard-card">
+        <div className="painter-account-affiliation" id="account-affiliation">
+          <div className="painter-account-icon"><Building2 size={20} /></div>
+          <div>
+            <span>My Store / Dealer / Franchise</span>
+            <strong>{painter?.registrationSource?.name || "Not linked to a Store, Dealer or Franchise"}</strong>
+            <small>
+              {painter?.registrationSource?.label || "Registration channel"}
+              {painter?.registrationSource?.identifier
+                ? ` · ID: ${painter.registrationSource.identifier}`
+                : ""}
+            </small>
+            {painter?.registrationSource?.location && (
+              <small>{painter.registrationSource.location}</small>
+            )}
+          </div>
+        </div>
+        <div className="painter-account-kyc" id="kyc-status">
+          <div className="painter-account-icon"><ShieldCheck size={20} /></div>
+          <div>
+            <span>KYC Status</span>
+            <strong className={`painter-account-kyc-badge ${String(painter?.kycStatus || "NOT_SUBMITTED").toLowerCase()}`}>
+              {String(painter?.kycStatus || "NOT_SUBMITTED").replaceAll("_", " ")}
+            </strong>
+            <small>Account status: {String(painter?.accountStatus || "ACTIVE").replaceAll("_", " ")}</small>
+          </div>
+          <Link to="/painter/profile" className="painter-account-profile-link">My Account</Link>
+        </div>
+      </section>
 
       {/* ==========================================
           MIDDLE SECTION

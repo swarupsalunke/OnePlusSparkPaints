@@ -51,6 +51,8 @@ import HelpSupport from "./pages/superadmin/HelpSupport";
 import SupplierVendorManagement from "./pages/superadmin/SupplierVendorManagement";
 import InternalCommunication from "./pages/superadmin/InternalCommunication";
 import ProductSales from "./pages/superadmin/ProductSales";
+import PainterCRM from "./pages/superadmin/PainterCRM";
+import StoreSparkClubManagement from "./pages/superadmin/StoreSparkClubManagement";
 
 const AdminNotificationManagementRoute = () => {
   let user = {};
@@ -170,6 +172,7 @@ import DealerOffers from "./pages/dealer/DealerOffers";
 import DealerProductCatalogue from "./pages/dealer/DealerProductCatalogue";
 import DealerDownloadCentre from "./pages/dealer/DealerDownloadCentre";
 import DealerPainterEnquiries from "./pages/dealer/DealerPainterEnquiries";
+import DealerSparkClub from "./pages/dealer/DealerSparkClub";
 import DealerPaymentOutstanding from "./pages/dealer/DealerPaymentOutstanding";
 import DealerPurchaseAnalytics from "./pages/dealer/DealerPurchaseAnalytics";
 import DealerReferEarn from "./pages/dealer/DealerReferEarn";
@@ -202,6 +205,21 @@ import SalesFollowUpManagement from "./pages/salesExecutive/FollowUpManagement";
 import SalesProfileManagement from "./pages/salesExecutive/SalesProfileManagement";
 import SalesExecutiveInternalCommunication from "./pages/salesExecutive/SalesExecutiveInternalCommunication";
 
+const PainterCRMRoute = () => {
+  let role = "";
+  try {
+    role = String(JSON.parse(localStorage.getItem("user") || "{}").role || "").toUpperCase();
+  } catch (error) {
+    console.error("Could not read Painter CRM role:", error);
+  }
+
+  if (role === "DEALER") return <DealerLayout><PainterCRM /></DealerLayout>;
+  if (role === "SALES_EXECUTIVE") return <SalesExecutiveLayout><PainterCRM /></SalesExecutiveLayout>;
+  if (["STORE_OWNER", "STORE_MANAGER", "MANAGER"].includes(role)) {
+    return <DashboardLayout><PainterCRM /></DashboardLayout>;
+  }
+  return <DashboardLayout><PainterCRM /></DashboardLayout>;
+};
 
 
 
@@ -249,6 +267,9 @@ const App = () => {
         <Route path="/feedback-management" element={<DashboardLayout><FeedbackManagement /></DashboardLayout>} />
         <Route path="/loyalty-tier-management" element={<DashboardLayout><LoyaltyTierManagement /></DashboardLayout>} />
         <Route path="/follow-up-management" element={<DashboardLayout><FollowUpManagement /></DashboardLayout>} />
+        <Route path="/painter-crm" element={<PainterCRMRoute />} />
+        <Route path="/store-management/spark-club/:section" element={<DashboardLayout><StoreSparkClubManagement /></DashboardLayout>} />
+        <Route path="/store-management/spark-club/painters/:painterId/follow-ups" element={<DashboardLayout><StoreSparkClubManagement /></DashboardLayout>} />
         <Route path="/recovery-management" element={<Navigate to="/store-management?tab=recovery" replace />} />
         <Route path="/sales-visit-planning" element={<DashboardLayout><SalesVisitPlanning /></DashboardLayout>} />
         <Route path="/bank-payment-sheet" element={<DashboardLayout><BankPaymentSheet /></DashboardLayout>} />
@@ -373,6 +394,8 @@ const App = () => {
         <Route path="/dealer/product-catalogue" element={<DealerLayout><DealerProductCatalogue /></DealerLayout>} />
         <Route path="/dealer/download-centre" element={<DealerLayout><DealerDownloadCentre /></DealerLayout>} />
         <Route path="/dealer/painter-enquiries" element={<DealerLayout><DealerPainterEnquiries /></DealerLayout>} />
+        <Route path="/dealer/spark-club/:section" element={<DealerLayout><DealerSparkClub /></DealerLayout>} />
+        <Route path="/dealer/spark-club/painters/:painterId/follow-ups" element={<DealerLayout><DealerSparkClub /></DealerLayout>} />
         <Route path="/dealer/payment-outstanding" element={<DealerLayout><DealerPaymentOutstanding /></DealerLayout>} />
         <Route path="/dealer/purchase-analytics" element={<DealerLayout><DealerPurchaseAnalytics /></DealerLayout>} />
         <Route path="/dealer/refer-earn" element={<DealerLayout><DealerReferEarn /></DealerLayout>} />

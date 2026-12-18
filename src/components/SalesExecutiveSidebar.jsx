@@ -19,6 +19,7 @@ import {
   Download,
   Activity,
   CalendarDays,
+  Contact,
 } from "lucide-react";
 import "../css/salesExecutive/SalesExecutiveSidebar.css";
 
@@ -46,6 +47,7 @@ const SalesExecutiveSidebar = ({
     { label: "Download Centre", path: "/sales-executive/download-centre", icon: Download },
     { label: "Analytics Dashboard", path: "/sales-executive/analytics-dashboard", icon: Activity },
     { label: "Follow Up Management", path: "/sales-executive/follow-up-management", icon: CalendarDays },
+    { label: "Painter CRM", path: "/painter-crm", icon: Contact },
     { label: "Profile Management", path: "/sales-executive/profile-management", icon: Users },
     { label: "Internal Chat", icon: MessageSquare, path: "/sales-executive/internal-communication" },
   ];

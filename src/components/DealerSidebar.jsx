@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -18,6 +18,9 @@ import {
   UserCircle,
   X,
   MessageSquare,
+  Contact,
+  Sparkles,
+  ChevronRight,
 } from "lucide-react";
 import "../css/dealer/DealerSidebar.css";
 
@@ -28,6 +31,18 @@ const DealerSidebar = ({
   onClose,
 }) => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const isSparkClubOpen = location.pathname.startsWith("/dealer/spark-club");
+  const sparkClubSections = [
+    ["dashboard", "Painter Dashboard"],
+    ["painters", "Registered Painters"],
+    ["register", "New Registration"],
+    ["follow-ups", "Painter Follow-ups"],
+    ["pending-kyc", "Pending KYC"],
+    ["scans", "Scan Activity"],
+    ["rewards", "Painter Rewards"],
+    ["reports", "Daily Activity Reports"],
+  ];
 
   const menuItems = [
     { label: "Dashboard", icon: LayoutDashboard },
@@ -39,6 +54,8 @@ const DealerSidebar = ({
     { label: "Product Catalogue", icon: Package },
     { label: "Download Center", icon: Download },
     { label: "Painter Enquiries", icon: Users },
+    { label: "Spark Club – My Painters", icon: Sparkles },
+    { label: "Painter CRM", icon: Contact },
     { label: "Payment & Outstanding", icon: Wallet },
     { label: "Purchase Analytics", icon: BarChart3 },
     { label: "Refer & Earn", icon: UserPlus },
@@ -86,6 +103,14 @@ const DealerSidebar = ({
 
     if (label === "Painter Enquiries") {
       navigate("/dealer/painter-enquiries");
+    }
+
+    if (label === "Spark Club – My Painters") {
+      navigate("/dealer/spark-club/dashboard");
+    }
+
+    if (label === "Painter CRM") {
+      navigate("/painter-crm");
     }
 
     if (label === "Payment & Outstanding") {
@@ -154,18 +179,42 @@ const DealerSidebar = ({
               const isActive = activeMenu === item.label;
 
               return (
-                <button
-                  type="button"
-                  key={item.label}
-                  className={`dealer-sidebar-menu-item ${isActive ? "active" : ""
-                    }`}
-                  onClick={() => handleMenuClick(item.label)}
-                >
-                  <div className="dealer-sidebar-menu-left">
-                    <Icon size={19} strokeWidth={1.8} />
-                    <span>{item.label}</span>
-                  </div>
-                </button>
+                <React.Fragment key={item.label}>
+                  <button
+                    type="button"
+                    className={`dealer-sidebar-menu-item ${isActive ? "active" : ""
+                      }`}
+                    onClick={() => handleMenuClick(item.label)}
+                  >
+                    <div className="dealer-sidebar-menu-left">
+                      <Icon size={19} strokeWidth={1.8} />
+                      <span>{item.label}</span>
+                    </div>
+                  </button>
+                  {item.label === "Spark Club – My Painters" && isSparkClubOpen && (
+                    <div className="dealer-spark-sidebar-submenu">
+                      {sparkClubSections.map(([section, label]) => {
+                        const active = location.pathname === `/dealer/spark-club/${section}` ||
+                          (section === "follow-ups" && location.pathname.includes("/painters/"));
+                        return (
+                          <button
+                            type="button"
+                            key={section}
+                            className={active ? "active" : ""}
+                            onClick={() => {
+                              navigate(`/dealer/spark-club/${section}`);
+                              onMenuClick?.(item.label);
+                              onClose?.();
+                            }}
+                          >
+                            <ChevronRight size={14} />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </React.Fragment>
               );
             })}
           </nav>

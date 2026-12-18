@@ -57,9 +57,12 @@
     gap: 8px;
     margin-bottom: 16px;
     border-bottom: 1px solid #e6e9ef;
+    overflow-x: auto;
 }
 
 .store-tabs button {
+    flex: 0 0 auto;
+    white-space: nowrap;
     padding: 11px 14px;
     border: 0;
     border-bottom: 2px solid transparent;

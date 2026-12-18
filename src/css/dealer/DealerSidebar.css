@@ -125,6 +125,41 @@
   text-overflow: ellipsis;
 }
 
+.dealer-spark-sidebar-submenu {
+  display: grid;
+  gap: 2px;
+  margin: -1px 0 7px 20px;
+  padding-left: 9px;
+  border-left: 1px solid #444;
+}
+
+.dealer-spark-sidebar-submenu button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 8px;
+  color: #eee;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.dealer-spark-sidebar-submenu button:hover,
+.dealer-spark-sidebar-submenu button.active {
+  color: #ff851b;
+  background: #21160f;
+}
+
+.dealer-spark-sidebar-submenu button span {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Sidebar Footer */
 .dealer-sidebar-footer {
   flex-shrink: 0;

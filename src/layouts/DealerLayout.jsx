@@ -84,6 +84,14 @@ const DealerLayout = ({ children }) => {
       return "Painter Enquiries";
     }
 
+    if (location.pathname.startsWith("/dealer/spark-club/")) {
+      return "Spark Club – My Painters";
+    }
+
+    if (location.pathname === "/painter-crm") {
+      return "Painter CRM";
+    }
+
     if (location.pathname === "/dealer/payment-outstanding") {
       return "Payment & Outstanding";
     }

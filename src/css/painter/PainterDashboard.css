@@ -204,6 +204,104 @@
   color: #111827;
 }
 
+.painter-account-context {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 18px;
+  margin-bottom: 22px;
+  padding: 18px;
+}
+
+.painter-account-affiliation,
+.painter-account-kyc {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #e1e6ec;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.painter-account-icon {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: #ff7a00;
+  background: #fff1e5;
+}
+
+.painter-account-affiliation > div:last-child,
+.painter-account-kyc > div:nth-child(2) {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.painter-account-affiliation span,
+.painter-account-kyc span {
+  color: #7b8794;
+  font-size: 11px;
+}
+
+.painter-account-affiliation strong {
+  overflow-wrap: anywhere;
+  color: #111827;
+  font-size: 15px;
+}
+
+.painter-account-affiliation small,
+.painter-account-kyc small {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.painter-account-kyc {
+  align-items: center;
+}
+
+.painter-account-kyc-badge {
+  width: fit-content;
+  border-radius: 20px;
+  padding: 5px 9px;
+  color: #92400e;
+  background: #fff1e5;
+  font-size: 11px;
+  text-transform: capitalize;
+}
+
+.painter-account-kyc-badge.approved {
+  color: #166534;
+  background: #eaf8ef;
+}
+
+.painter-account-kyc-badge.rejected {
+  color: #b91c1c;
+  background: #fee2e2;
+}
+
+.painter-account-kyc-badge.correction_required {
+  color: #92400e;
+  background: #fff1e5;
+}
+
+.painter-account-profile-link {
+  margin-left: auto;
+  color: #e86f00;
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.painter-account-profile-link:hover {
+  text-decoration: underline;
+}
+
 /* ==========================================
    QUICK ACTIONS
 ========================================== */
@@ -599,6 +697,11 @@
   .painter-dashboard {
     padding: 15px;
     padding-top: 88px;
+  }
+
+  .painter-account-context {
+    grid-template-columns: 1fr;
+    padding: 12px;
   }
 
   .painter-dashboard-header {

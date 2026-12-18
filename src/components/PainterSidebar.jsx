@@ -4,6 +4,7 @@ import {
   FileText, Gift, HelpCircle, Home, LockKeyhole, MapPin,
   MessageSquare, Package, QrCode, ShoppingBag, Share2,
   Star, Target, User, UserPlus, X, BarChart3, Trophy,
+  Building2, ShieldCheck,
 } from "lucide-react";
 
 import { useLocation } from "react-router-dom";
@@ -22,6 +23,16 @@ const PainterSidebar = ({ isOpen, onClose }) => {
       label: "Dashboard",
       icon: Home,
       path: "/painter/dashboard",
+    },
+    {
+      label: "My Store / Dealer / Franchise",
+      icon: Building2,
+      path: "/painter/dashboard#account-affiliation",
+    },
+    {
+      label: "KYC Management",
+      icon: ShieldCheck,
+      path: "/painter/dashboard#kyc-status",
     },
     {
       label: "Scan & Rewards",
@@ -1029,7 +1040,14 @@ const PainterSidebar = ({ isOpen, onClose }) => {
             const isAnalytics =
               item.label === "Analytics";
 
-            const isActive = isScanRewards
+            const isAffiliation = item.label === "My Store / Dealer / Franchise";
+            const isKycManagement = item.label === "KYC Management";
+
+            const isActive = isAffiliation
+              ? location.pathname === "/painter/dashboard" && location.hash === "#account-affiliation"
+              : isKycManagement
+                ? location.pathname === "/painter/dashboard" && location.hash === "#kyc-status"
+                : isScanRewards
               ? isScanRewardsSectionActive
               : isRewards
                 ? isRewardAnalyticsSectionActive
@@ -2281,7 +2299,7 @@ const PainterSidebar = ({ isOpen, onClose }) => {
               <button
                 key={item.path}
                 type="button"
-                className={`painter-sidebar-item ${isActive
+                className={`painter-sidebar-item ${isAffiliation || isKycManagement ? "painter-sidebar-item-context" : ""} ${isActive
                   ? "painter-sidebar-main-active"
                   : ""
                   }`}

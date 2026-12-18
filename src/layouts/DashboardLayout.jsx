@@ -13,7 +13,7 @@ const DashboardLayout = ({ children }) => {
     console.error("Could not read dashboard user:", error);
   }
 
-  const isStoreManager = ["STORE_MANAGER", "MANAGER"].includes(
+  const isStoreManager = ["STORE_OWNER", "STORE_MANAGER", "MANAGER"].includes(
     String(user.role || "").toUpperCase()
   );
   const allowedStoreManagerPaths = [
@@ -23,6 +23,7 @@ const DashboardLayout = ({ children }) => {
     "/document-management",
     "/feedback-management",
     "/follow-up-management",
+    "/painter-crm",
     "/social-media-activities",
     "/notifications",
     "/internal-communication",
@@ -31,9 +32,13 @@ const DashboardLayout = ({ children }) => {
   const isStoreManagementOperation = /^\/daily-cash-report\/[^/]+\/operations$/.test(
     location.pathname
   );
+  const isStoreSparkClubPath = location.pathname.startsWith(
+    "/store-management/spark-club/"
+  );
   if (
     isStoreManager &&
     !allowedStoreManagerPaths.includes(location.pathname) &&
+    !isStoreSparkClubPath &&
     !isStoreManagementOperation
   ) {
     return <Navigate to="/dashboard" replace />;
