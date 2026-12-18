@@ -149,6 +149,7 @@ const EmployeeHRManagement = () => {
 
     const [selectedEmployee, setSelectedEmployee] = useState(null);
     const [showEmployeeDetails, setShowEmployeeDetails] = useState(false);
+    const [employeeAttendanceHistory, setEmployeeAttendanceHistory] = useState([]);
 
     /* Delete confirmation */
     const [deleteTarget, setDeleteTarget] = useState(null);
@@ -725,6 +726,12 @@ const EmployeeHRManagement = () => {
     const handleViewEmployee = (employee) => {
         setSelectedEmployee(employee);
         setShowEmployeeDetails(true);
+        fetch(`${ATTENDANCE_API}?employee=${employee._id}`, {
+            headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
+        })
+            .then((response) => response.json())
+            .then((data) => setEmployeeAttendanceHistory(data.data || []))
+            .catch(() => setEmployeeAttendanceHistory([]));
     };
 
     /* =========================================================
@@ -2675,6 +2682,21 @@ const EmployeeHRManagement = () => {
                                 <span>Joining Date</span>
                                 <strong>{formatDate(selectedEmployee.joiningDate)}</strong>
                             </div>
+                        </div>
+
+                        <div className="employee-attendance-history">
+                            <h4>Attendance History</h4>
+                            {employeeAttendanceHistory.length ? (
+                                <div className="employee-attendance-history-list">
+                                    {employeeAttendanceHistory.slice(0, 20).map((record) => (
+                                        <div key={record._id}>
+                                            <strong>{formatDate(record.date)}</strong>
+                                            <span>{String(record.status).replaceAll("_", " ")}</span>
+                                            <small>{record.checkIn || "-"} - {record.checkOut || "-"}</small>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : <p>No attendance history found.</p>}
                         </div>
 
                         <div className="details-footer">

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
-import { AlertTriangle, Bell, CalendarClock, RefreshCw, Search, X } from "lucide-react";
+import { Bell, CalendarClock, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { API_BASE_URL } from "../../config/api";
+import { isRecoveryAlertSeen, markRecoveryAlertSeen } from "../../utils/recoveryAlertDismissal";
 import "../../css/superadmin/recoveryManagement.css";
 
 const API_URL = `${API_BASE_URL}/api/recovery`;
@@ -63,6 +64,7 @@ export default function RecoveryManagement({ embedded = false }) {
   const [savingFollowUp, setSavingFollowUp] = useState(false);
   const [creditDays, setCreditDays] = useState({});
   const [savingInvoiceId, setSavingInvoiceId] = useState("");
+  const [dueAlertDismissed, setDueAlertDismissed] = useState(false);
   const assigneeRequestId = useRef(0);
 
   const fetchDashboard = useCallback(async (quiet = false) => {
@@ -74,6 +76,11 @@ export default function RecoveryManagement({ embedded = false }) {
         throw new Error(response.data.message || "Invalid recovery dashboard response");
       }
       setDashboard(response.data);
+      const dueFollowUps = response.data.dueFollowUps || [];
+      setDueAlertDismissed(isRecoveryAlertSeen(dueFollowUps));
+      if (dueFollowUps.length > 0 && !isRecoveryAlertSeen(dueFollowUps)) {
+        markRecoveryAlertSeen(dueFollowUps);
+      }
       setCreditDays(Object.fromEntries(response.data.invoices.map((row) => [
         row.invoiceId,
         String(row.creditPeriodDays),
@@ -217,7 +224,7 @@ export default function RecoveryManagement({ embedded = false }) {
       </header>
 
       {error && <div className="recovery-error" role="alert">{error}</div>}
-      {dashboard.dueFollowUps?.length > 0 && (
+      {dashboard.dueFollowUps?.length > 0 && !dueAlertDismissed && (
         <section className="recovery-due-alert" aria-live="polite">
           <Bell size={20} />
           <div>
@@ -227,7 +234,17 @@ export default function RecoveryManagement({ embedded = false }) {
               `${item.customerName} · ${money(item.outstandingAmount)} · Assigned to ${getName(item.assignedTo)}`
             ).join("  |  ")}</small>
           </div>
-          <AlertTriangle size={20} />
+          <button
+            type="button"
+            className="recovery-due-alert-close"
+            aria-label="Dismiss follow-up alert"
+            onClick={() => {
+              markRecoveryAlertSeen(dashboard.dueFollowUps);
+              setDueAlertDismissed(true);
+            }}
+          >
+            <X size={18} />
+          </button>
         </section>
       )}
 

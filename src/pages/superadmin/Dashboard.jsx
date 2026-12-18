@@ -12,6 +12,7 @@ import {
   Server,
   UserPlus,
   PackagePlus,
+  X,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -28,6 +29,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import { isRecoveryAlertSeen, markRecoveryAlertSeen } from "../../utils/recoveryAlertDismissal";
 import "../../css/superadmin/admindashboard.css";
 import { getMediaUrl } from "../../utils/mediaUrl";
 
@@ -136,6 +138,7 @@ const Dashboard = () => {
   });
   const [recoveryAlerts, setRecoveryAlerts] = useState([]);
   const [recoveryAlertsLoaded, setRecoveryAlertsLoaded] = useState(false);
+  const [recoveryAlertDismissed, setRecoveryAlertDismissed] = useState(false);
 
 
   const fetchDashboardPreferences = async () => {
@@ -292,7 +295,12 @@ const Dashboard = () => {
       headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
     }).then((response) => {
       if (active && response.data.success) {
-        setRecoveryAlerts(response.data.dueFollowUps || []);
+        const dueFollowUps = response.data.dueFollowUps || [];
+        setRecoveryAlerts(dueFollowUps);
+        setRecoveryAlertDismissed(isRecoveryAlertSeen(dueFollowUps));
+        if (dueFollowUps.length > 0 && !isRecoveryAlertSeen(dueFollowUps)) {
+          markRecoveryAlertSeen(dueFollowUps);
+        }
       }
     }).catch((error) => {
       if (active) console.error("Recovery follow-up alert error:", error?.response?.data || error);
@@ -464,19 +472,32 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {recoveryAlertsLoaded && recoveryAlerts.length > 0 && (
-        <button
-          type="button"
-          className="dashboard-recovery-alert"
-          onClick={() => navigate("/store-management?tab=recovery")}
-        >
+      {recoveryAlertsLoaded && recoveryAlerts.length > 0 && !recoveryAlertDismissed && (
+        <div className="dashboard-recovery-alert">
           <Bell size={20} />
           <span>
             <strong>{recoveryAlerts.length} recovery follow-up{recoveryAlerts.length === 1 ? "" : "s"} due</strong>
             <small>{recoveryAlerts.slice(0, 3).map((item) => item.customerName).join(" · ")}</small>
           </span>
-          <span className="dashboard-recovery-alert-link">Review follow-ups</span>
-        </button>
+          <button
+            type="button"
+            className="dashboard-recovery-alert-link"
+            onClick={() => navigate("/store-management?tab=recovery")}
+          >
+            Review follow-ups
+          </button>
+          <button
+            type="button"
+            className="dashboard-recovery-alert-close"
+            aria-label="Dismiss recovery follow-up alert"
+            onClick={() => {
+              markRecoveryAlertSeen(recoveryAlerts);
+              setRecoveryAlertDismissed(true);
+            }}
+          >
+            <X size={18} />
+          </button>
+        </div>
       )}
 
       {visibleViews.includes("statistics") && (

@@ -1826,6 +1826,39 @@
     overflow-wrap: anywhere;
 }
 
+.employee-attendance-history {
+    margin: 0 16px 16px;
+    border: 1px solid #edf0f4;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.employee-attendance-history h4 {
+    margin: 0 0 8px;
+    color: #35425e;
+    font-size: 11px;
+}
+
+.employee-attendance-history-list {
+    display: grid;
+    gap: 6px;
+}
+
+.employee-attendance-history-list div {
+    display: grid;
+    grid-template-columns: 120px 100px 1fr;
+    align-items: center;
+    padding: 7px 8px;
+    border-radius: 6px;
+    background: #f8fafc;
+    color: #526077;
+    font-size: 9px;
+}
+
+.employee-attendance-history-list small {
+    color: #7f899c;
+}
+
 .details-footer {
     min-height: 58px;
     padding: 10px 16px;

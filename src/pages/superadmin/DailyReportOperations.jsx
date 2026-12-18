@@ -705,7 +705,7 @@ export default function DailyReportOperations() {
     </>;
     if (key === "attendance") return <>
       <h3>ERP-linked attendance for this Store</h3><SourceTable rows={sources.attendance} columns={[["employeeName", "Employee"], ["status", "Status"], ["checkIn", "Check-in"], ["checkOut", "Check-out"]]} />
-      <h3>Manual attendance corrections</h3><RowsEditor section={key} rows={data.manualRows || []} onChange={setRows} disabled={disabled} />
+      <p className="daily-report-hint">Attendance data is read-only and comes from the centralized Attendance Database. Changes require an approved correction in Attendance Management.</p>
       <label className="daily-report-hint">Advance salary</label>
       {(data.advanceSalary || report.advanceSalary || []).map((row, index) => <div className="daily-report-edit-row" key={`salary-${index}`}>
         <label>Employee<select disabled={disabled} value={row.employeeId?._id || row.employeeId || ""} onChange={(event) => {
