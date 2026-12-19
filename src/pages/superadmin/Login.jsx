@@ -8,10 +8,6 @@ import {
   Lock,
   ShieldCheck,
   Smartphone,
-  Paintbrush,
-  Store,
-  Factory,
-  Calculator,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import "../../css/superadmin/login.css";
@@ -21,7 +17,6 @@ const Login = () => {
 
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
-  const [selectedRole, setSelectedRole] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -49,28 +44,7 @@ const Login = () => {
 
       console.log("Login response:", data);
 
-      // Validate selected role against the authenticated user's role.
       const userRole = data.user?.role;
-      const roleMap = {
-        ADMIN: ["SUPER_ADMIN", "DIRECTOR"],
-
-        // Future mein separate ADMIN role chahiye toh:
-        // ADMIN: ["SUPER_ADMIN", "DIRECTOR", "ADMIN"],
-
-        PAINTER: ["PAINTER"],
-        DEALER: ["DEALER"],
-        SALES_EXECUTIVE: ["SALES_EXECUTIVE"],
-        PRODUCTION_MANAGER: ["PRODUCTION_MANAGER"],
-        ACCOUNTANT: ["ACCOUNTANT"],
-      };
-
-      if (
-        selectedRole &&
-        !roleMap[selectedRole]?.includes(userRole)
-      ) {
-        setError("Selected role does not match this account.");
-        return;
-      }
 
       localStorage.setItem("token", data.token);
       localStorage.setItem("user", JSON.stringify(data.user));
@@ -97,13 +71,14 @@ const Login = () => {
     }
   };
 
+  /*
   const roleCredentials = {
     ADMIN: {
       email: "admin@oneplusspark.com",
       password: "Admin@465",
     },
     PAINTER: {
-      email: "dinesh@gmail.com",
+      email: "dinesh@gmail.com",n
       password: "Dinesh1@",
     },
     DEALER: {
@@ -123,19 +98,7 @@ const Login = () => {
       password: "Account1@",
     },
   };
-
-  const roles = [
-    { value: "ADMIN", label: "Admin", Icon: ShieldCheck },
-    { value: "PAINTER", label: "Painter", Icon: Paintbrush },
-    { value: "DEALER", label: "Dealer", Icon: Store },
-    {
-      value: "SALES_EXECUTIVE",
-      label: "Sales Executive",
-      Icon: Smartphone,
-    },
-    // { value: "PRODUCTION_MANAGER", label: "Production Manager", Icon: Factory },
-    // { value: "ACCOUNTANT", label: "Accountant", Icon: Calculator },
-  ];
+  */
 
   return (
     <div className="auth-page">
@@ -331,44 +294,6 @@ const Login = () => {
 
           <div className="create-account-prompt">
             New to Oneplus Spark? <Link to="/create-account">Create Account</Link>
-          </div>
-
-          {/* OR Divider */}
-          <div className="or-divider">
-            <span></span>
-            <p>OR</p>
-            <span></span>
-          </div>
-
-          {/* Selectable User Roles */}
-          <div className="role-access">
-            <p className="role-access-title">SELECT USER ROLE</p>
-
-            <div className="role-access-list">
-              {roles.map(({ value, label, Icon }) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={`role-access-item ${selectedRole === value ? "selected" : ""
-                    }`}
-                  onClick={() => {
-                    setSelectedRole(value);
-                    setError("");
-
-                    const credentials = roleCredentials[value];
-
-                    setFormData({
-                      email: credentials.email,
-                      password: credentials.password,
-                    });
-                  }}
-                  aria-pressed={selectedRole === value}
-                >
-                  <Icon size={17} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
           </div>
 
           {/* Security Features */}

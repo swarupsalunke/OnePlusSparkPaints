@@ -26,6 +26,13 @@
   color: #6b7280;
 }
 
+.painter-profile-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .painter-profile-card {
   width: 100%;
   max-width: 900px;
@@ -38,10 +45,72 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 }
 
-.painter-profile-top {
+.painter-personal-card {
+  margin-top: 20px;
+}
+
+.painter-personal-photo {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.painter-personal-photo-upload {
+  display: grid;
+  gap: 8px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.painter-personal-photo-upload span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.painter-personal-photo-upload input {
+  max-width: 100%;
+  font-size: 12px;
+}
+
+.painter-personal-photo-upload small {
+  color: #64748b;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.painter-personal-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.painter-personal-fields label {
+  display: grid;
+  gap: 7px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.painter-personal-fields input {
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  color: #1f2937;
+  font: inherit;
+}
+
+.painter-personal-fields input:focus {
+  outline: 2px solid #cbd5e1;
+  border-color: #64748b;
+}
+
+.painter-personal-fields input[readonly] {
+  background: #f8fafc;
 }
 
 .painter-profile-image {
@@ -62,21 +131,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.painter-profile-main-info {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.painter-profile-main-info h2 {
-  width: 100%;
-  margin: 0 0 2px;
-  font-size: 22px;
-  font-weight: 700;
-  color: #111827;
 }
 
 .painter-profile-tier,
@@ -108,62 +162,6 @@
 .painter-profile-kyc.rejected {
   background: #fef2f2;
   color: #b91c1c;
-}
-
-.painter-profile-divider {
-  width: 100%;
-  height: 1px;
-  background: #e5e7eb;
-  margin: 28px 0;
-}
-
-.painter-profile-details {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-}
-
-.painter-profile-detail-item {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  padding: 16px;
-  background: #f8fafc;
-  border: 1px solid #eef2f7;
-  border-radius: 10px;
-  min-width: 0;
-}
-
-.painter-profile-detail-icon {
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  border-radius: 9px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #475569;
-}
-
-.painter-profile-detail-item > div:last-child {
-  min-width: 0;
-}
-
-.painter-profile-detail-item span {
-  display: block;
-  margin-bottom: 5px;
-  font-size: 12px;
-  color: #64748b;
-}
-
-.painter-profile-detail-item strong {
-  display: block;
-  font-size: 14px;
-  font-weight: 600;
-  color: #1f2937;
-  word-break: break-word;
 }
 
 .painter-profile-loading {
@@ -324,12 +322,9 @@
     padding: 22px;
   }
 
-  .painter-profile-details {
-    grid-template-columns: 1fr;
-  }
-
   .painter-kyc-fields,
-  .painter-kyc-files {
+  .painter-kyc-files,
+  .painter-personal-fields {
     grid-template-columns: 1fr;
   }
 }
@@ -358,9 +353,8 @@
     flex-direction: column;
   }
 
-  .painter-profile-top {
+  .painter-personal-photo {
     align-items: flex-start;
-    gap: 14px;
   }
 
   .painter-profile-image {
@@ -369,27 +363,9 @@
     min-width: 70px;
   }
 
-  .painter-profile-main-info h2 {
-    font-size: 18px;
-  }
-
   .painter-profile-tier,
   .painter-profile-kyc {
     font-size: 11px;
     padding: 5px 9px;
-  }
-
-  .painter-profile-divider {
-    margin: 22px 0;
-  }
-
-  .painter-profile-detail-item {
-    padding: 13px;
-  }
-
-  .painter-profile-detail-icon {
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
   }
 }

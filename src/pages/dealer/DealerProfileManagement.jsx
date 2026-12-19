@@ -1,9 +1,20 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { getMediaUrl } from "../../utils/mediaUrl";
-import { Camera, Lock, Save, Upload, User, Building2, Landmark, Bell, Share2, Copy, MessageCircle, ShieldCheck } from "lucide-react";
+import { Camera, Lock, Save, Upload, User, Share2, Copy, MessageCircle, ShieldCheck } from "lucide-react";
 import "../../css/dealer/DealerProfileManagement.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
+const hasCompletePersonalInfo = (details) => [
+    details.dealerName,
+    details.businessName,
+    details.mobileNumber,
+    details.email,
+    details.businessAddress,
+    details.city,
+    details.district,
+    details.state,
+    details.pinCode,
+].every((value) => String(value || "").trim());
 
 const DealerProfileManagement = () => {
     const [profile, setProfile] = useState(null);
@@ -14,35 +25,21 @@ const DealerProfileManagement = () => {
     const [kycDocuments, setKycDocuments] = useState({});
     const [kycFiles, setKycFiles] = useState({});
     const [kycSubmitting, setKycSubmitting] = useState(false);
+    const [personalInfoSaved, setPersonalInfoSaved] = useState(false);
 
     const [profileForm, setProfileForm] = useState({
         dealerName: "",
         businessName: "",
         mobileNumber: "",
         email: "",
-        gstNumber: "",
-        panNumber: "",
-        shopActNumber: "",
         registrationDate: "",
         businessAddress: "",
         city: "",
         district: "",
         state: "",
         pinCode: "",
-    });
-
-    const [bankForm, setBankForm] = useState({
         bankName: "",
         accountHolder: "",
-        accountNumber: "",
-        ifsc: "",
-    });
-
-    const [notificationForm, setNotificationForm] = useState({
-        orderUpdates: true,
-        paymentUpdates: true,
-        rewardUpdates: true,
-        promotionalCampaigns: true,
     });
 
     const [passwordForm, setPasswordForm] = useState({
@@ -54,7 +51,6 @@ const DealerProfileManagement = () => {
     const [profileImagePreview, setProfileImagePreview] = useState("");
 
     const token = localStorage.getItem("token");
-
     const fetchKycStatus = useCallback(async () => {
         const response = await fetch(`${API_BASE_URL}/api/dealer/profile/kyc-status`, {
             headers: { Authorization: `Bearer ${token}` },
@@ -86,6 +82,7 @@ const DealerProfileManagement = () => {
             }
 
             setProfile(data.profile);
+            setPersonalInfoSaved(hasCompletePersonalInfo(data.profile));
             try {
                 await fetchKycStatus();
             } catch (error) {
@@ -97,9 +94,6 @@ const DealerProfileManagement = () => {
                 businessName: data.profile.businessName || "",
                 mobileNumber: data.profile.mobileNumber || "",
                 email: data.profile.email || "",
-                gstNumber: data.profile.gstNumber || "",
-                panNumber: data.profile.panNumber || "",
-                shopActNumber: data.profile.shopActNumber || "",
                 registrationDate: data.profile.registrationDate
                     ? data.profile.registrationDate.split("T")[0]
                     : "",
@@ -108,23 +102,8 @@ const DealerProfileManagement = () => {
                 district: data.profile.district || "",
                 state: data.profile.state || "",
                 pinCode: data.profile.pinCode || "",
-            });
-
-            setBankForm({
                 bankName: data.profile.bankDetails?.bankName || "",
                 accountHolder: data.profile.bankDetails?.accountHolder || "",
-                accountNumber: data.profile.bankDetails?.accountNumber || "",
-                ifsc: data.profile.bankDetails?.ifsc || "",
-            });
-
-            setNotificationForm({
-                orderUpdates: data.profile.notificationPreferences?.orderUpdates ?? true,
-                paymentUpdates:
-                    data.profile.notificationPreferences?.paymentUpdates ?? true,
-                rewardUpdates:
-                    data.profile.notificationPreferences?.rewardUpdates ?? true,
-                promotionalCampaigns:
-                    data.profile.notificationPreferences?.promotionalCampaigns ?? true,
             });
 
             if (data.profile.profilePicture) {
@@ -150,6 +129,7 @@ const DealerProfileManagement = () => {
             ...prev,
             [name]: value,
         }));
+        setPersonalInfoSaved(false);
     };
 
     const handleKycDetailChange = (event) => {
@@ -167,8 +147,6 @@ const DealerProfileManagement = () => {
         event.preventDefault();
         const requiredFiles = [
             ["aadhaar", "Aadhaar"],
-            ["panCard", "PAN Card"],
-            ["gstCertificate", "GST Certificate"],
             ["shopPhotograph", "Shop Photograph"],
             ["cancelledCheque", "Cancelled Cheque"],
             ["bankPassbook", "Bank Passbook"],
@@ -206,24 +184,6 @@ const DealerProfileManagement = () => {
         }
     };
 
-    const handleBankChange = (e) => {
-        const { name, value } = e.target;
-
-        setBankForm((prev) => ({
-            ...prev,
-            [name]: value,
-        }));
-    };
-
-    const handleNotificationChange = (e) => {
-        const { name, checked } = e.target;
-
-        setNotificationForm((prev) => ({
-            ...prev,
-            [name]: checked,
-        }));
-    };
-
     const handlePasswordChange = (e) => {
         const { name, value } = e.target;
 
@@ -255,74 +215,7 @@ const DealerProfileManagement = () => {
             }
 
             setProfile(data.profile);
-            alert(data.message);
-        } catch (error) {
-            alert(error.message);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleBankSubmit = async (e) => {
-        e.preventDefault();
-
-        try {
-            setLoading(true);
-
-            const response = await fetch(
-                `${API_BASE_URL}/api/dealer/profile/bank-details`,
-                {
-                    method: "PUT",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`,
-                    },
-                    body: JSON.stringify(bankForm),
-                }
-            );
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.message || "Failed to update bank details");
-            }
-
-            setProfile(data.profile);
-            alert(data.message);
-        } catch (error) {
-            alert(error.message);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleNotificationSubmit = async (e) => {
-        e.preventDefault();
-
-        try {
-            setLoading(true);
-
-            const response = await fetch(
-                `${API_BASE_URL}/api/dealer/profile/notification-preferences`,
-                {
-                    method: "PUT",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`,
-                    },
-                    body: JSON.stringify(notificationForm),
-                }
-            );
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    data.message || "Failed to update notification preferences"
-                );
-            }
-
-            setProfile(data.profile);
+            setPersonalInfoSaved(true);
             alert(data.message);
         } catch (error) {
             alert(error.message);
@@ -439,7 +332,7 @@ const DealerProfileManagement = () => {
         try {
             await navigator.clipboard.writeText(getDealerProfileLink());
             alert("Profile link copied successfully");
-        } catch (error) {
+        } catch {
             alert("Failed to copy profile link");
         }
     };
@@ -486,14 +379,16 @@ const DealerProfileManagement = () => {
                     <p className="dealer-kyc-message">Your KYC is approved. All Dealer portal features are now available.</p>
                 ) : kycStatus === "PENDING" ? (
                     <p className="dealer-kyc-message">Your documents are under review. Portal features will be available after approval.</p>
+                ) : !personalInfoSaved ? (
+                    <p className="dealer-kyc-message">Save your personal and business information below before uploading KYC documents.</p>
                 ) : (
                     <form className="dealer-kyc-form" onSubmit={handleKycSubmit}>
                         <div className="dealer-kyc-form-grid">
                             {[
                                 ["aadhaarNumber", "Aadhaar Number", "text"],
-                                ["panNumber", "PAN Number", "text"],
-                                ["gstNumber", "GST Number", "text"],
-                                ["shopActLicenceNumber", "Shop Licence Number", "text"],
+                                ["panNumber", "PAN Number (optional)", "text"],
+                                ["gstNumber", "GST Number (optional)", "text"],
+                                ["shopActLicenceNumber", "Shop Licence Number (optional)", "text"],
                                 ["bankAccountNumber", "Bank Account Number", "text"],
                                 ["ifscCode", "IFSC Code", "text"],
                             ].map(([name, label, type]) => (
@@ -504,7 +399,7 @@ const DealerProfileManagement = () => {
                                         name={name}
                                         value={kycDetails[name] || ""}
                                         onChange={handleKycDetailChange}
-                                        required={["aadhaarNumber", "panNumber", "bankAccountNumber", "ifscCode"].includes(name)}
+                                        required={["aadhaarNumber", "bankAccountNumber", "ifscCode"].includes(name)}
                                         maxLength={name === "aadhaarNumber" ? 12 : name === "panNumber" ? 10 : name === "ifscCode" ? 11 : undefined}
                                     />
                                 </label>
@@ -513,8 +408,8 @@ const DealerProfileManagement = () => {
                         <div className="dealer-kyc-documents">
                             {[
                                 ["aadhaar", "Aadhaar Document", kycDocuments.aadhaar],
-                                ["panCard", "PAN Card", kycDocuments.panCard],
-                                ["gstCertificate", "GST Certificate", kycDocuments.gstCertificate],
+                                ["panCard", "PAN Card (optional)", kycDocuments.panCard],
+                                ["gstCertificate", "GST Certificate (optional)", kycDocuments.gstCertificate],
                                 ["shopPhotograph", "Shop Photograph", kycDocuments.shopPhotograph],
                                 ["cancelledCheque", "Cancelled Cheque", kycDocuments.cancelledCheque],
                                 ["bankPassbook", "Bank Passbook", kycDocuments.bankPassbook],
@@ -560,8 +455,8 @@ const DealerProfileManagement = () => {
                 </div>
 
                 <div className="profile-image-info">
-                    <h3>{profileForm.dealerName || "Dealer Profile"}</h3>
-                    <p>{profileForm.businessName || "Business Name"}</p>
+                    <h3>Dealer Profile Photo</h3>
+                    <p>Update your account profile picture</p>
 
                     {profileImage && (
                         <button
@@ -577,11 +472,11 @@ const DealerProfileManagement = () => {
                 </div>
             </div>
 
-            <section className="dealer-profile-section">
+            <section className="dealer-profile-section dealer-personal-info-section">
                 <div className="section-title">
                     <User size={20} />
                     <div>
-                        <h2>Profile Details</h2>
+                        <h2>Personal &amp; Business Information</h2>
                         <p>Your personal and business information</p>
                     </div>
                 </div>
@@ -595,6 +490,7 @@ const DealerProfileManagement = () => {
                                 name="dealerName"
                                 value={profileForm.dealerName}
                                 onChange={handleProfileChange}
+                                required
                             />
                         </div>
 
@@ -605,16 +501,21 @@ const DealerProfileManagement = () => {
                                 name="businessName"
                                 value={profileForm.businessName}
                                 onChange={handleProfileChange}
+                                required
                             />
                         </div>
 
                         <div className="profile-form-group">
                             <label>Mobile Number</label>
                             <input
-                                type="text"
+                                type="tel"
                                 name="mobileNumber"
                                 value={profileForm.mobileNumber}
                                 onChange={handleProfileChange}
+                                inputMode="numeric"
+                                maxLength={10}
+                                pattern="[0-9]{10}"
+                                required
                             />
                         </div>
 
@@ -625,36 +526,7 @@ const DealerProfileManagement = () => {
                                 name="email"
                                 value={profileForm.email}
                                 onChange={handleProfileChange}
-                            />
-                        </div>
-
-                        <div className="profile-form-group">
-                            <label>GST Number</label>
-                            <input
-                                type="text"
-                                name="gstNumber"
-                                value={profileForm.gstNumber}
-                                onChange={handleProfileChange}
-                            />
-                        </div>
-
-                        <div className="profile-form-group">
-                            <label>PAN Number</label>
-                            <input
-                                type="text"
-                                name="panNumber"
-                                value={profileForm.panNumber}
-                                onChange={handleProfileChange}
-                            />
-                        </div>
-
-                        <div className="profile-form-group">
-                            <label>Shop Act Number</label>
-                            <input
-                                type="text"
-                                name="shopActNumber"
-                                value={profileForm.shopActNumber}
-                                onChange={handleProfileChange}
+                                required
                             />
                         </div>
 
@@ -675,6 +547,7 @@ const DealerProfileManagement = () => {
                                 value={profileForm.businessAddress}
                                 onChange={handleProfileChange}
                                 rows="3"
+                                required
                             />
                         </div>
 
@@ -685,6 +558,7 @@ const DealerProfileManagement = () => {
                                 name="city"
                                 value={profileForm.city}
                                 onChange={handleProfileChange}
+                                required
                             />
                         </div>
 
@@ -695,6 +569,7 @@ const DealerProfileManagement = () => {
                                 name="district"
                                 value={profileForm.district}
                                 onChange={handleProfileChange}
+                                required
                             />
                         </div>
 
@@ -705,6 +580,7 @@ const DealerProfileManagement = () => {
                                 name="state"
                                 value={profileForm.state}
                                 onChange={handleProfileChange}
+                                required
                             />
                         </div>
 
@@ -715,35 +591,20 @@ const DealerProfileManagement = () => {
                                 name="pinCode"
                                 value={profileForm.pinCode}
                                 onChange={handleProfileChange}
+                                inputMode="numeric"
+                                maxLength={6}
+                                pattern="[0-9]{6}"
+                                required
                             />
                         </div>
-                    </div>
 
-                    <button className="profile-save-btn" type="submit" disabled={loading}>
-                        <Save size={17} />
-                        Save Profile
-                    </button>
-                </form>
-            </section>
-
-            <section className="dealer-profile-section">
-                <div className="section-title">
-                    <Landmark size={20} />
-                    <div>
-                        <h2>Bank Details</h2>
-                        <p>Manage your registered bank account details</p>
-                    </div>
-                </div>
-
-                <form onSubmit={handleBankSubmit}>
-                    <div className="profile-form-grid">
                         <div className="profile-form-group">
                             <label>Bank Name</label>
                             <input
                                 type="text"
                                 name="bankName"
-                                value={bankForm.bankName}
-                                onChange={handleBankChange}
+                                value={profileForm.bankName}
+                                onChange={handleProfileChange}
                             />
                         </div>
 
@@ -752,106 +613,15 @@ const DealerProfileManagement = () => {
                             <input
                                 type="text"
                                 name="accountHolder"
-                                value={bankForm.accountHolder}
-                                onChange={handleBankChange}
-                            />
-                        </div>
-
-                        <div className="profile-form-group">
-                            <label>Account Number</label>
-                            <input
-                                type="text"
-                                name="accountNumber"
-                                value={bankForm.accountNumber}
-                                onChange={handleBankChange}
-                            />
-                        </div>
-
-                        <div className="profile-form-group">
-                            <label>IFSC</label>
-                            <input
-                                type="text"
-                                name="ifsc"
-                                value={bankForm.ifsc}
-                                onChange={handleBankChange}
+                                value={profileForm.accountHolder}
+                                onChange={handleProfileChange}
                             />
                         </div>
                     </div>
 
                     <button className="profile-save-btn" type="submit" disabled={loading}>
                         <Save size={17} />
-                        Save Bank Details
-                    </button>
-                </form>
-            </section>
-
-            <section className="dealer-profile-section">
-                <div className="section-title">
-                    <Bell size={20} />
-                    <div>
-                        <h2>Notification Preferences</h2>
-                        <p>Choose which notifications you want to receive</p>
-                    </div>
-                </div>
-
-                <form onSubmit={handleNotificationSubmit}>
-                    <div className="notification-list">
-                        <label className="notification-item">
-                            <div>
-                                <strong>Order Updates</strong>
-                                <span>Receive notifications about your orders</span>
-                            </div>
-                            <input
-                                type="checkbox"
-                                name="orderUpdates"
-                                checked={notificationForm.orderUpdates}
-                                onChange={handleNotificationChange}
-                            />
-                        </label>
-
-                        <label className="notification-item">
-                            <div>
-                                <strong>Payment Updates</strong>
-                                <span>Receive payment related notifications</span>
-                            </div>
-                            <input
-                                type="checkbox"
-                                name="paymentUpdates"
-                                checked={notificationForm.paymentUpdates}
-                                onChange={handleNotificationChange}
-                            />
-                        </label>
-
-                        <label className="notification-item">
-                            <div>
-                                <strong>Reward Updates</strong>
-                                <span>Receive reward and points notifications</span>
-                            </div>
-                            <input
-                                type="checkbox"
-                                name="rewardUpdates"
-                                checked={notificationForm.rewardUpdates}
-                                onChange={handleNotificationChange}
-                            />
-                        </label>
-
-                        <label className="notification-item">
-                            <div>
-                                <strong>Promotional Campaigns</strong>
-                                <span>Receive promotional campaign notifications</span>
-                            </div>
-                            <input
-                                type="checkbox"
-                                name="promotionalCampaigns"
-                                checked={notificationForm.promotionalCampaigns}
-                                onChange={handleNotificationChange}
-                            />
-                        </label>
-                    </div>
-
-                    <button className="profile-save-btn" type="submit" disabled={loading}>
-                        <Save size={17} />
-                        Save Preferences
+                        Save Profile
                     </button>
                 </form>
             </section>

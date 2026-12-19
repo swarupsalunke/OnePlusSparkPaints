@@ -1,8 +1,30 @@
 .dealer-profile-page {
+    display: flex;
+    flex-direction: column;
     padding: 24px;
     background: #f6f8fb;
     min-height: 100vh;
     color: #1f2937
+}
+
+.dealer-profile-page > * {
+    order: 10;
+}
+
+.dealer-profile-header {
+    order: 0;
+}
+
+.dealer-profile-image-card {
+    order: 1;
+}
+
+.dealer-personal-info-section {
+    order: 2;
+}
+
+.dealer-kyc-section {
+    order: 3;
 }
 
 .dealer-profile-header {

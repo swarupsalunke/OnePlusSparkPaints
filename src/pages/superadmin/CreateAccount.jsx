@@ -187,7 +187,7 @@ const CreateAccount = () => {
                 </p>
               )}
               {success.role === "PAINTER" && (
-                <p className="registration-hint">You can sign in with your 10-digit mobile number and password.</p>
+                <p className="registration-hint">You can sign in with your email address or 10-digit mobile number and password.</p>
               )}
               <Link className="login-button registration-login-link" to="/">Go to Login</Link>
             </div>
@@ -230,6 +230,10 @@ const CreateAccount = () => {
                         placeholder: "10-digit mobile number",
                         autoComplete: "tel",
                       })}
+                      {renderField("email", "Email Address", {
+                        type: "email",
+                        autoComplete: "email",
+                      })}
                       <label className="registration-field">
                         <span>Channel Type</span>
                         <select name="channelType" value={form.channelType} onChange={handleChange} required>
@@ -264,7 +268,7 @@ const CreateAccount = () => {
                   ) : (
                     <>
                       {renderField("businessName", "Dealer / Firm Name", { autoComplete: "organization" })}
-                      {renderField("ownerName", "Owner Full Name", { autoComplete: "name" })}
+                      {renderField("ownerName", "Dealer Full Name", { autoComplete: "name" })}
                       {renderField("mobile", "Mobile Number", {
                         inputMode: "numeric",
                         maxLength: 10,

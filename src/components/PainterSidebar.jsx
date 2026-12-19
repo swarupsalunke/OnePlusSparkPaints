@@ -4,7 +4,7 @@ import {
   FileText, Gift, HelpCircle, Home, LockKeyhole, MapPin,
   MessageSquare, Package, QrCode, ShoppingBag, Share2,
   Star, Target, User, UserPlus, X, BarChart3, Trophy,
-  Building2, ShieldCheck,
+  Building2,
 } from "lucide-react";
 
 import { useLocation } from "react-router-dom";
@@ -498,31 +498,6 @@ const PainterSidebar = ({ isOpen, onClose }) => {
       label: "My Profile",
       icon: User,
       path: "/painter/profile",
-    },
-    {
-      label: "KYC Documents",
-      icon: ShieldCheck,
-      path: "/painter/profile#kyc-details",
-    },
-    {
-      label: "Edit Profile",
-      icon: User,
-      path: "/painter/profile/edit",
-    },
-    {
-      label: "Bank Details",
-      icon: FileText,
-      path: "/painter/profile/bank-details",
-    },
-    {
-      label: "Address Details",
-      icon: MapPin,
-      path: "/painter/profile/address-details",
-    },
-    {
-      label: "Notification Settings",
-      icon: Bell,
-      path: "/painter/profile/notification-settings",
     },
     {
       label: "Change Password",
