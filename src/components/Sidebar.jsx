@@ -52,7 +52,7 @@ const Sidebar = () => {
   } catch (error) {
     console.error("Could not read sidebar user:", error);
   }
-  const isStoreManager = ["STORE_OWNER", "STORE_MANAGER", "MANAGER"].includes(
+  const isStoreManager = ["STORE_OWNER", "STORE_MANAGER", "MANAGER", "FRANCHISE_MANAGER"].includes(
     String(currentUser.role || "").toUpperCase()
   );
   const notificationPath =

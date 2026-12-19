@@ -13,7 +13,7 @@ const DashboardLayout = ({ children }) => {
     console.error("Could not read dashboard user:", error);
   }
 
-  const isStoreManager = ["STORE_OWNER", "STORE_MANAGER", "MANAGER"].includes(
+  const isStoreManager = ["STORE_OWNER", "STORE_MANAGER", "MANAGER", "FRANCHISE_MANAGER"].includes(
     String(user.role || "").toUpperCase()
   );
   const allowedStoreManagerPaths = [

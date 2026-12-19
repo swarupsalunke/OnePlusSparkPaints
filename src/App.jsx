@@ -212,7 +212,7 @@ const PainterCRMRoute = () => {
 
   if (role === "DEALER") return <DealerLayout><PainterCRM /></DealerLayout>;
   if (role === "SALES_EXECUTIVE") return <SalesExecutiveLayout><PainterCRM /></SalesExecutiveLayout>;
-  if (["STORE_OWNER", "STORE_MANAGER", "MANAGER"].includes(role)) {
+  if (["STORE_OWNER", "STORE_MANAGER", "MANAGER", "FRANCHISE_MANAGER"].includes(role)) {
     return <DashboardLayout><PainterCRM /></DashboardLayout>;
   }
   return <DashboardLayout><PainterCRM /></DashboardLayout>;

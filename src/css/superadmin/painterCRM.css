@@ -4,6 +4,11 @@
   color: #172033;
 }
 
+.dealer-layout-content > .painter-crm-page {
+  padding: 20px 22px 32px;
+  box-sizing: border-box;
+}
+
 .painter-crm-header,
 .painter-crm-toolbar,
 .painter-crm-modal-header,
@@ -85,7 +90,7 @@
 
 .painter-crm-summary {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -154,10 +159,80 @@
   box-shadow: 0 4px 14px #13223808;
 }
 
+.painter-crm-filter-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 0;
+}
+
+.painter-crm-filter-heading > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ff7700;
+}
+
+.painter-crm-filter-heading strong {
+  color: #172033;
+  font-size: 14px;
+}
+
+.painter-crm-filter-heading > span {
+  padding: 4px 9px;
+  border-radius: 99px;
+  background: #fff3e6;
+  color: #a64b00;
+  font-size: 11px;
+  font-weight: 700;
+}
+
 .painter-crm-toolbar {
   flex-wrap: wrap;
   padding: 16px;
   border-bottom: 1px solid #edf1f6;
+}
+
+.painter-crm-smart-toolbar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+
+.painter-crm-smart-toolbar .painter-crm-filter-label,
+.painter-crm-smart-toolbar .painter-crm-search {
+  width: 100%;
+}
+
+.painter-crm-smart-toolbar .painter-crm-filter-label select {
+  width: 100%;
+}
+
+.painter-crm-filter-search {
+  grid-column: 1 / -1;
+}
+
+.painter-crm-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #dce4ee;
+  border-radius: 8px;
+  background: #fff;
+  color: #475467;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.painter-crm-reset:hover {
+  border-color: #ff7700;
+  color: #e86d00;
 }
 
 .painter-crm-search {
@@ -430,6 +505,31 @@
   font-size: 14px;
 }
 
+.painter-crm-kyc-documents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px;
+  border: 1px solid #e6edf5;
+  border-radius: 10px;
+  background: #f9fbfd;
+  font-size: 12px;
+}
+
+.painter-crm-kyc-documents strong {
+  flex-basis: 100%;
+}
+
+.painter-crm-kyc-documents a {
+  color: #d65f00;
+  font-weight: 700;
+}
+
+.painter-crm-kyc-documents > span {
+  color: #68778c;
+}
+
 .painter-crm-list-item {
   display: flex;
   align-items: flex-start;
@@ -650,7 +750,7 @@
 
 @media (max-width: 1000px) {
   .painter-crm-summary {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -674,6 +774,18 @@
   .painter-crm-toolbar {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .painter-crm-smart-toolbar {
+    display: flex;
+  }
+
+  .painter-crm-filter-search {
+    order: 10;
+  }
+
+  .painter-crm-reset {
+    align-self: flex-end;
   }
 
   .painter-crm-search,
@@ -702,5 +814,11 @@
 
   .painter-crm-modal {
     padding: 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  .dealer-layout-content > .painter-crm-page {
+    padding: 14px 12px 28px;
   }
 }

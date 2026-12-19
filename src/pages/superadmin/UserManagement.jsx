@@ -1441,6 +1441,7 @@ const UserManagement = () => {
                             <option>ACCOUNT_MANAGER</option>
                             <option>MARKETING_MANAGER</option>
                             <option>STORE_MANAGER</option>
+                            <option>FRANCHISE_MANAGER</option>
                             <option>HR_ADMIN_EXECUTIVE</option>
                             <option>SALES_EXECUTIVE</option>
                             <option>ACCOUNTANT</option>

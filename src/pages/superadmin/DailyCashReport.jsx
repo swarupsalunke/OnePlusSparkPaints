@@ -32,7 +32,7 @@ const STORES_API = `${API_BASE_URL}/api/stores`;
 const EMPLOYEES_API = `${API_BASE_URL}/api/hr/employees`;
 const USERS_API = `${API_BASE_URL}/api/users`;
 const DAILY_REPORTS_API = `${API_BASE_URL}/api/daily-cash-reports`;
-const managerRoles = ["STORE_MANAGER", "SALES_MANAGER", "PRODUCTION_MANAGER", "ACCOUNT_MANAGER", "MARKETING_MANAGER", "MANAGER"];
+const managerRoles = ["STORE_MANAGER", "FRANCHISE_MANAGER", "SALES_MANAGER", "PRODUCTION_MANAGER", "ACCOUNT_MANAGER", "MARKETING_MANAGER", "MANAGER"];
 const storeOwnershipTypes = [
     { value: "COMPANY_OWNED", label: "Company Owned" },
     { value: "FRANCHISE_OWNED", label: "Franchise Owned" },

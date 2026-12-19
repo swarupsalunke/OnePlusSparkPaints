@@ -1,6 +1,6 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Activity, CalendarClock, ClipboardList, Coins, Gift, RefreshCw, Search, UserPlus, Users, X } from "lucide-react";
+import { Activity, CalendarClock, ClipboardList, Coins, Gift, RefreshCw, RotateCcw, Search, UserPlus, Users, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { API_BASE_URL } from "../../config/api";
 import "../../css/superadmin/painterCRM.css";
@@ -21,6 +21,9 @@ const displayDate = (date) => date ? new Date(date).toLocaleString("en-IN") : "-
 const formatNumber = (value) => Number(value || 0).toLocaleString("en-IN");
 const formatMoney = (value) => `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const sourceLabel = (type) => SOURCE_TYPES.find(([value]) => value === type)?.[1] || type || "Unassigned";
+const channelKey = (source = {}) => source.referenceId
+  ? `${source.type || "UNKNOWN"}:${source.referenceId}`
+  : source.type || "UNKNOWN";
 const localDate = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -68,6 +71,7 @@ const PainterCRM = () => {
   });
   const role = String(user.role || "").toUpperCase();
   const canAssignSources = ["SUPER_ADMIN", "DIRECTOR"].includes(role);
+  const pageTitle = role === "SALES_EXECUTIVE" ? "My Assigned Painters" : "Centralized Registered Painters";
   const [painters, setPainters] = useState([]);
   const [summary, setSummary] = useState({ painters: 0, validScans: 0, points: 0, cashback: 0, followUps: 0, bySource: {} });
   const [sourceOptions, setSourceOptions] = useState({ stores: [], franchiseStores: [], dealers: [], salesExecutives: [] });
@@ -90,6 +94,7 @@ const PainterCRM = () => {
   const [sourceFilter, setSourceFilter] = useState("ALL");
   const [kycFilter, setKycFilter] = useState("ALL");
   const [scanFilter, setScanFilter] = useState("ALL");
+  const [sortBy, setSortBy] = useState("NAME_ASC");
   const [asOfDate, setAsOfDate] = useState(localDate);
   const [customScanRange, setCustomScanRange] = useState({ min: "", max: "" });
   const [selected, setSelected] = useState(null);
@@ -168,8 +173,8 @@ const PainterCRM = () => {
 
   const visiblePainters = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return painters.filter((painter) => {
-      const matchesSource = sourceFilter === "ALL" || painter.registrationSource?.type === sourceFilter;
+    const filteredPainters = painters.filter((painter) => {
+      const matchesSource = sourceFilter === "ALL" || channelKey(painter.registrationSource) === sourceFilter;
       const matchesSearch = !query || [
         painter.userId,
         painter.name,
@@ -183,15 +188,59 @@ const PainterCRM = () => {
       const matchesScan = scanFilter === "ALL"
         ? true
         : scanFilter === "NEVER"
-          ? cashDays === null
+          ? !painter.metrics?.lastCashScanAt
           : scanFilter === "CUSTOM"
-            ? cashDays !== null &&
+            ? Boolean(painter.metrics?.lastCashScanAt) && cashDays !== null &&
               (customScanRange.min === "" || cashDays >= Number(customScanRange.min)) &&
               (customScanRange.max === "" || cashDays <= Number(customScanRange.max))
-            : cashDays !== null && cashDays >= Number(scanFilter);
+            : Boolean(painter.metrics?.lastCashScanAt) && cashDays !== null && cashDays >= Number(scanFilter);
       return matchesSource && matchesSearch && matchesKyc && matchesScan;
     });
-  }, [painters, search, sourceFilter, kycFilter, scanFilter, asOfDate, customScanRange]);
+    return filteredPainters.sort((left, right) => {
+      if (sortBy === "NAME_DESC") return String(right.name || "").localeCompare(String(left.name || ""));
+      if (sortBy === "LOYALTY_DESC") return Number(right.metrics?.points || 0) - Number(left.metrics?.points || 0);
+      if (sortBy === "CASHBACK_DESC") return Number(right.metrics?.cashbackEarned || 0) - Number(left.metrics?.cashbackEarned || 0);
+      if (sortBy === "CASH_SCAN_NEWEST" || sortBy === "CASH_SCAN_OLDEST") {
+        const timeDifference = new Date(right.metrics?.lastCashScanAt || 0) - new Date(left.metrics?.lastCashScanAt || 0);
+        return sortBy === "CASH_SCAN_NEWEST" ? timeDifference : -timeDifference;
+      }
+      return String(left.name || "").localeCompare(String(right.name || ""));
+    });
+  }, [painters, search, sourceFilter, kycFilter, scanFilter, asOfDate, customScanRange, sortBy]);
+
+  const channelOptions = useMemo(() => {
+    const channels = new Map();
+    painters.forEach((painter) => {
+      const source = painter.registrationSource || {};
+      const key = channelKey(source);
+      if (!channels.has(key)) {
+        channels.set(key, {
+          key,
+          label: `${sourceLabel(source.type)}${source.name ? ` · ${source.name}` : ""}`,
+        });
+      }
+    });
+    return [...channels.values()].sort((left, right) => left.label.localeCompare(right.label));
+  }, [painters]);
+
+  const listCounts = useMemo(() => ({
+    pendingKyc: painters.filter((painter) => ["PENDING", "NOT_SUBMITTED", "CORRECTION_REQUIRED"].includes(painter.kycStatus)).length,
+    inactiveCashScan: painters.filter((painter) => {
+      const days = daysSinceDate(painter.metrics?.lastCashScanAt, asOfDate);
+      return Boolean(painter.metrics?.lastCashScanAt) && days !== null && days >= 30;
+    }).length,
+    neverCashScanned: painters.filter((painter) => !painter.metrics?.lastCashScanAt).length,
+  }), [painters, asOfDate]);
+
+  const resetFilters = () => {
+    setSearch("");
+    setSourceFilter("ALL");
+    setKycFilter("ALL");
+    setScanFilter("ALL");
+    setSortBy("NAME_ASC");
+    setCustomScanRange({ min: "", max: "" });
+    setAsOfDate(localDate());
+  };
 
   const loadPainter360 = useCallback(async (painterId) => {
     setDetailLoading(true);
@@ -366,14 +415,17 @@ const PainterCRM = () => {
       : sourceOptions.stores
         .filter((item) => item.ownershipType === "COMPANY_OWNED")
         .map((item) => ({ id: item._id, label: `${item.storeName} (${item.storeCode})` }));
+  const nextFollowUp = (detail?.followUps || [])
+    .filter((item) => item.status === "PENDING")
+    .sort((left, right) => new Date(left.nextFollowUpDate || left.followUpDate) - new Date(right.nextFollowUpDate || right.followUpDate))[0];
 
   return (
     <main className="painter-crm-page">
       <header className="painter-crm-header">
         <div>
           <p className="painter-crm-eyebrow">CENTRALIZED PAINTER MANAGEMENT</p>
-          <h1>Painter CRM</h1>
-          <p>One Painter ID across registration channels, rewards, feedback and follow-ups.</p>
+          <h1>{pageTitle}</h1>
+          <p>Spark Club Management / Painter Master · Authorized Painter activity, profile and shared follow-up history.</p>
         </div>
         <div className="painter-crm-header-actions">
           {canAssignSources && (
@@ -387,12 +439,11 @@ const PainterCRM = () => {
         </div>
       </header>
 
-      <section className="painter-crm-summary" aria-label="Painter CRM summary">
-        <SummaryCard icon={Users} label="Painters" value={formatNumber(summary.painters)} />
-        <SummaryCard icon={Activity} label="Valid token scans" value={formatNumber(summary.validScans)} />
-        <SummaryCard icon={Coins} label="Loyalty points" value={formatNumber(summary.points)} />
-        <SummaryCard icon={Gift} label="Cashback balance" value={formatMoney(summary.cashback)} />
-        <SummaryCard icon={CalendarClock} label="Follow-ups" value={formatNumber(summary.followUps)} />
+      <section className="painter-crm-summary" aria-label="Registered Painter activity summary">
+        <SummaryCard icon={Users} label="Total Painters" value={formatNumber(painters.length)} />
+        <SummaryCard icon={Activity} label="Pending KYC" value={formatNumber(listCounts.pendingKyc)} />
+        <SummaryCard icon={CalendarClock} label="No Cash Scan for 30+ Days" value={formatNumber(listCounts.inactiveCashScan)} />
+        <SummaryCard icon={Coins} label="Never Cash Scanned" value={formatNumber(listCounts.neverCashScanned)} />
       </section>
       {canAssignSources && (
         <div className="painter-crm-source-summary" aria-label="Painter count by registration source">
@@ -404,39 +455,60 @@ const PainterCRM = () => {
       )}
 
       <section className="painter-crm-panel">
-        <div className="painter-crm-toolbar">
-          <label className="painter-crm-search">
-            <Search size={18} />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search painter, ID, mobile or source" />
-          </label>
+        <div className="painter-crm-filter-heading">
+          <div><Search size={17} /><strong>Smart Filters</strong></div>
+          <span>{formatNumber(visiblePainters.length)} Painters found</span>
+        </div>
+        <div className="painter-crm-toolbar painter-crm-smart-toolbar">
           <label className="painter-crm-filter-label">As of date
             <input type="date" value={asOfDate} onChange={(event) => setAsOfDate(event.target.value)} />
           </label>
-          <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)} aria-label="Filter by registration source">
-            <option value="ALL">All channels</option>
-            {SOURCE_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-          <select value={kycFilter} onChange={(event) => setKycFilter(event.target.value)} aria-label="Filter by KYC status">
-            <option value="ALL">All KYC statuses</option>
-            <option value="VERIFIED">Verified</option>
-            <option value="PENDING">Pending</option>
-            <option value="CORRECTION_REQUIRED">Correction required</option>
-            <option value="REJECTED">Rejected</option>
-          </select>
-          <select value={scanFilter} onChange={(event) => setScanFilter(event.target.value)} aria-label="Filter by days since last cash token scan">
-            <option value="ALL">All scan activity</option>
-            <option value="15">15 days or more</option>
-            <option value="30">30 days or more</option>
-            <option value="60">60 days or more</option>
-            <option value="NEVER">Never scanned</option>
-            <option value="CUSTOM">Custom days range</option>
-          </select>
+          <label className="painter-crm-filter-label">Filter by Channel
+            <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}>
+              <option value="ALL">{canAssignSources ? "All channels" : "All authorized channels"}</option>
+              {channelOptions.map((channel) => <option key={channel.key} value={channel.key}>{channel.label}</option>)}
+            </select>
+          </label>
+          <label className="painter-crm-filter-label">Days Since Last Cash Token Scan
+            <select value={scanFilter} onChange={(event) => setScanFilter(event.target.value)}>
+              <option value="ALL">All scan activity</option>
+              <option value="15">15 Days or More</option>
+              <option value="30">30 Days or More</option>
+              <option value="60">60 Days or More</option>
+              <option value="NEVER">Never Scanned</option>
+              <option value="CUSTOM">Custom Days Range</option>
+            </select>
+          </label>
+          <label className="painter-crm-filter-label">KYC Status
+            <select value={kycFilter} onChange={(event) => setKycFilter(event.target.value)}>
+              <option value="ALL">All</option>
+              <option value="VERIFIED">Verified</option>
+              <option value="PENDING">Pending</option>
+              <option value="CORRECTION_REQUIRED">Correction required</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+          </label>
+          <label className="painter-crm-filter-label">Sort By
+            <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+              <option value="NAME_ASC">Painter Name – A to Z</option>
+              <option value="NAME_DESC">Painter Name – Z to A</option>
+              <option value="CASH_SCAN_NEWEST">Latest Cash Scan</option>
+              <option value="CASH_SCAN_OLDEST">Oldest Cash Scan</option>
+              <option value="LOYALTY_DESC">Highest Loyalty Points</option>
+              <option value="CASHBACK_DESC">Highest Cashback Earned</option>
+            </select>
+          </label>
+          <label className="painter-crm-search painter-crm-filter-search">
+            <Search size={18} />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Painter Name / Mobile Number / ID / Channel" />
+          </label>
           {scanFilter === "CUSTOM" && (
             <div className="painter-crm-custom-range">
               <label>From days<input type="number" min="0" value={customScanRange.min} onChange={(event) => setCustomScanRange((old) => ({ ...old, min: event.target.value }))} /></label>
               <label>To days<input type="number" min="0" value={customScanRange.max} onChange={(event) => setCustomScanRange((old) => ({ ...old, max: event.target.value }))} /></label>
             </div>
           )}
+          <button type="button" className="painter-crm-reset" onClick={resetFilters}><RotateCcw size={15} /> Reset</button>
         </div>
 
         <div className="painter-crm-table-wrap">
@@ -446,11 +518,11 @@ const PainterCRM = () => {
                 <th>Painter</th>
                 <th>Channel</th>
                 <th>Cash Scan Days</th>
+                <th>Cashback Earned</th>
                 <th>Point Scan Days</th>
-                <th>Follow-up Days</th>
-                <th>KYC</th>
-                <th>Total Follow-ups</th>
                 <th>Loyalty Points</th>
+                <th>Follow-up Days</th>
+                <th>Total Follow-ups</th>
               </tr>
             </thead>
             <tbody>
@@ -461,17 +533,18 @@ const PainterCRM = () => {
                   <td>
                     <button type="button" className="painter-crm-name" onClick={() => openPainter(painter)}>{painter.name}</button>
                     <span>{painter.userId} · {painter.mobile}</span>
+                    <KycBadge status={painter.kycStatus} />
                   </td>
                   <td>
                     <strong>{sourceLabel(painter.registrationSource?.type)}</strong>
                     <span>{painter.registrationSource?.name || "Source not assigned"}</span>
                   </td>
                   <td><ScanAgeCell date={painter.metrics.lastCashScanAt} asOfDate={asOfDate} /></td>
+                  <td>{formatMoney(painter.metrics.cashbackEarned)}</td>
                   <td><ScanAgeCell date={painter.metrics.lastPointScanAt} asOfDate={asOfDate} /></td>
+                  <td>{formatNumber(painter.metrics.points)}</td>
                   <td><ScanAgeCell date={painter.metrics.lastFollowUpAt} asOfDate={asOfDate} /></td>
-                  <td><KycBadge status={painter.kycStatus} /></td>
                   <td>{formatNumber(painter.metrics.followUpCount)}</td>
-                  <td>{formatNumber(painter.metrics.points)}<span>{painter.metrics.tierStatus}</span></td>
                 </tr>
               )) : (
                 <tr><td colSpan="8" className="painter-crm-empty">No painters match this search or source.</td></tr>
@@ -626,8 +699,15 @@ const PainterCRM = () => {
                     <DetailGrid items={[
                       ["Painter Name", detail.profile.name],
                       ["Mobile", detail.profile.mobile],
+                      ["Email", detail.profile.email],
                       ["Registration Date", displayDate(detail.profile.registrationDate)],
-                      ["Channel", `${sourceLabel(detail.profile.channel?.type)} · ${detail.profile.channel?.name || "Unassigned"}`],
+                      ["KYC Status", KYC_LABELS[detail.profile.kycStatus] || detail.profile.kycStatus],
+                      ["Store / Dealer / Franchise", `${sourceLabel(detail.profile.channel?.type)} · ${detail.profile.channel?.name || "Unassigned"}`],
+                      ["Cash Points / Cashback Earned", formatMoney(detail.cashToken.cashPoints)],
+                      ["Loyalty Points", formatNumber(detail.loyalty.totalPoints)],
+                      ["Cashback Earned", formatMoney(detail.cashback.earned)],
+                      ["Total Follow-ups", formatNumber(detail.followUps.length)],
+                      ["Next Follow-up Date", displayDate(nextFollowUp?.nextFollowUpDate || nextFollowUp?.followUpDate)],
                     ]} />
                     {detail.salesExecutiveAssignments?.length > 0 && (
                       <section className="painter-crm-detail-section">
@@ -674,6 +754,17 @@ const PainterCRM = () => {
                   <div className="painter-crm-detail-section">
                     <KycBadge status={detail.profile.kycStatus} />
                     <p>{detail.profile.kycRemarks || "No KYC correction remarks."}</p>
+                    <DetailGrid items={[
+                      ["Aadhaar Number", detail.profile.kycDetails?.aadhaarNumber],
+                      ["PAN Number", detail.profile.kycDetails?.panNumber],
+                    ]} />
+                    <div className="painter-crm-kyc-documents">
+                      <strong>Submitted documents</strong>
+                      {detail.profile.kycDetails?.documents?.map((document) => (
+                        <a key={document.label} href={document.url} target="_blank" rel="noreferrer">{document.label} · View</a>
+                      ))}
+                      {!detail.profile.kycDetails?.documents?.length && <span>No KYC documents uploaded.</span>}
+                    </div>
                   </div>
                 )}
                 {activeTab === "cash-tokens" && (
