@@ -285,8 +285,10 @@
 .dealer-spark-filters label,
 .dealer-spark-filters select,
 .dealer-spark-form input,
+.dealer-spark-form select,
 .dealer-spark-form textarea,
 .dealer-spark-followup-form input,
+.dealer-spark-followup-form select,
 .dealer-spark-followup-form textarea {
   min-height: 42px;
   border: 1px solid #dbe2ea;

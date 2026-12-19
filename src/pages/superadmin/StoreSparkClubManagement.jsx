@@ -119,8 +119,13 @@ const StoreSparkClubManagement = ({ embedded = false }) => {
   const [customMin, setCustomMin] = useState("");
   const [customMax, setCustomMax] = useState("");
   const [followUpForm, setFollowUpForm] = useState({
+    purpose: "",
+    contactMethod: "PHONE",
+    contactStatus: "CONTACTED",
     note: "",
-    followUpDate: todayDate(),
+    response: "",
+    nextAction: "",
+    status: "PENDING",
     nextFollowUpDate: "",
   });
   const [registrationForm, setRegistrationForm] = useState({
@@ -358,12 +363,7 @@ const StoreSparkClubManagement = ({ embedded = false }) => {
 
   const openFollowUp = (painter) => {
     if (!painter?._id || String(painter._id).startsWith("registration-")) return;
-    if (embedded) {
-      setEmbeddedSection("follow-ups");
-      setEmbeddedPainterId(String(painter._id));
-    } else {
-      navigate(`/store-management/spark-club/painters/${painter._id}/follow-ups`);
-    }
+    navigate(`/painter-crm?painterId=${encodeURIComponent(painter._id)}`);
   };
 
   const addFollowUp = async (event) => {
@@ -375,7 +375,16 @@ const StoreSparkClubManagement = ({ embedded = false }) => {
         method: "POST",
         body: JSON.stringify(followUpForm),
       });
-      setFollowUpForm({ note: "", followUpDate: todayDate(), nextFollowUpDate: "" });
+      setFollowUpForm({
+        purpose: "",
+        contactMethod: "PHONE",
+        contactStatus: "CONTACTED",
+        note: "",
+        response: "",
+        nextAction: "",
+        status: "PENDING",
+        nextFollowUpDate: "",
+      });
       toast.success("Follow-up saved in Painter history.");
       await Promise.all([loadPainterFollowUps(selectedPainter._id), loadData()]);
     } catch (error) {
@@ -541,6 +550,7 @@ const StoreSparkClubManagement = ({ embedded = false }) => {
             : isCompanyAdmin ? "Select a Store to view its Spark Club activity" : "Your assigned Store Painter overview"}</p>
         </div>
         <div className="store-spark-header-actions">
+          <button type="button" className="store-spark-refresh" onClick={() => navigate("/painter-crm")}>Common Painter CRM</button>
           {embedded && (activeSection !== "dashboard" || activePainterId) && (
             <button type="button" className="store-spark-back" onClick={() => selectSection("dashboard")}>← Spark Club Dashboard</button>
           )}
@@ -751,7 +761,7 @@ const TasksPanel = ({
   onCompleteTask,
 }) => (
   <section className="store-spark-panel">
-    <div className="store-spark-table-heading"><ClipboardList size={18} /><strong>Company-assigned Store tasks</strong></div>
+    <div className="store-spark-table-heading"><ClipboardList size={18} /><strong>Store tasks and Executive Painter task updates</strong></div>
     {isCompanyAdmin && (
       <form className="store-spark-task-form" onSubmit={onCreateTask}>
         <div className="store-spark-task-store">
@@ -766,12 +776,12 @@ const TasksPanel = ({
     )}
     <div className="store-spark-task-list">
       {tasks.length ? tasks.map((task) => {
-        const overdue = task.status === "PENDING" && task.dueDate &&
+        const overdue = task.status !== "COMPLETED" && task.dueDate &&
           new Date(task.dueDate) < new Date(new Date().setHours(0, 0, 0, 0));
         return (
           <article className="store-spark-task" key={task._id}>
             <div className="store-spark-task-title">
-              <strong>{task.title}</strong>
+              <strong>{task.isPainterExecutiveTask ? `Painter task · ${task.title}` : task.title}</strong>
               <span className={`store-spark-status store-spark-status-${overdue ? "overdue" : task.status.toLowerCase()}`}>
                 {overdue ? "Overdue" : humanize(task.status)}
               </span>
@@ -781,11 +791,12 @@ const TasksPanel = ({
               {task.storeId?.storeName || task.storeId?.storeCode || "Store"}
               {task.dueDate ? ` · Due ${displayDate(task.dueDate)}` : ""}
               {task.assignedBy?.name ? ` · Assigned by ${task.assignedBy.name}` : ""}
+              {task.isPainterExecutiveTask && task.assignedTo?.name ? ` · Assigned to ${task.assignedTo.name}` : ""}
             </small>
             {task.status === "COMPLETED" && task.completedAt && (
               <small>Completed by {task.completedBy?.name || "Store team"} · {displayDate(task.completedAt)}</small>
             )}
-            {task.status === "PENDING" && (
+            {task.status === "PENDING" && !task.isPainterExecutiveTask && (
               <button type="button" onClick={() => onCompleteTask(task)}>Mark complete</button>
             )}
           </article>
@@ -1069,9 +1080,15 @@ const FollowUpDetail = ({ painter, history, form, setForm, saving, onSubmit, onS
     <div className="store-spark-followup-layout">
       <form className="store-spark-form store-spark-followup-form" onSubmit={onSubmit}>
         <h3>Record Painter Follow-up</h3>
-        <label>Follow-up notes<textarea value={form.note} onChange={(event) => setForm((previous) => ({ ...previous, note: event.target.value }))} required maxLength={2000} /></label>
-        <label>Follow-up date<input type="date" value={form.followUpDate} onChange={(event) => setForm((previous) => ({ ...previous, followUpDate: event.target.value }))} required /></label>
-        <label>Next follow-up date (optional)<input type="date" value={form.nextFollowUpDate} onChange={(event) => setForm((previous) => ({ ...previous, nextFollowUpDate: event.target.value }))} /></label>
+        <label>Follow-up purpose<input value={form.purpose} onChange={(event) => setForm((previous) => ({ ...previous, purpose: event.target.value }))} maxLength={120} required /></label>
+        <label>Contact method<select value={form.contactMethod} onChange={(event) => setForm((previous) => ({ ...previous, contactMethod: event.target.value }))} required><option value="PHONE">Phone</option><option value="WHATSAPP">WhatsApp</option><option value="IN_PERSON">In person</option><option value="VIDEO">Video call</option><option value="OTHER">Other</option></select></label>
+        <label>Contact status<select value={form.contactStatus} onChange={(event) => setForm((previous) => ({ ...previous, contactStatus: event.target.value }))} required><option value="CONTACTED">Contacted</option><option value="NO_ANSWER">No answer</option><option value="UNREACHABLE">Unreachable</option><option value="RESCHEDULED">Rescheduled</option></select></label>
+        <label>Painter response / feedback<textarea value={form.response} onChange={(event) => setForm((previous) => ({ ...previous, response: event.target.value }))} required maxLength={1000} /></label>
+        <label>Comment / follow-up notes<textarea value={form.note} onChange={(event) => setForm((previous) => ({ ...previous, note: event.target.value }))} required maxLength={2000} /></label>
+        <label>Next action<textarea value={form.nextAction} onChange={(event) => setForm((previous) => ({ ...previous, nextAction: event.target.value }))} required maxLength={1000} /></label>
+        <label>Follow-up date & time<input type="text" value="Set automatically when saved" readOnly /></label>
+        <label>Next follow-up date<input type="date" value={form.nextFollowUpDate} onChange={(event) => setForm((previous) => ({ ...previous, nextFollowUpDate: event.target.value }))} required={form.status === "PENDING"} /></label>
+        <label>Task completion status<select value={form.status} onChange={(event) => setForm((previous) => ({ ...previous, status: event.target.value }))} required><option value="PENDING">Pending</option><option value="COMPLETED">Completed</option></select></label>
         <button type="submit" disabled={saving}>{saving ? "Saving…" : "Save Follow-up"}</button>
       </form>
       <div className="store-spark-history">
@@ -1082,7 +1099,10 @@ const FollowUpDetail = ({ painter, history, form, setForm, saving, onSubmit, onS
           return (
             <article className="store-spark-history-item" key={item._id}>
               <div><strong>{displayDate(item.followUpDate)}</strong><span className={`store-spark-status store-spark-status-${label.toLowerCase()}`}>{humanize(label)}</span></div>
+              <strong>{item.purpose} · {item.contactMethod} · {item.contactStatus}</strong>
+              {item.response && <p>Painter response: {item.response}</p>}
               <p>{item.note}</p>
+              {item.nextAction && <p>Next action: {item.nextAction}</p>}
               <small>{item.actor?.name || "Store Team"} · {humanize(item.actorRole)}</small>
               {item.nextFollowUpDate && <small>Next follow-up: {displayDate(item.nextFollowUpDate)}</small>}
               {item.statusHistory?.map((change, index) => (

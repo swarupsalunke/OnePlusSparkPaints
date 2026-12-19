@@ -33,10 +33,6 @@ const SECTIONS = [
   ["reports", "Daily Activity Reports", FileText],
 ];
 
-const today = () => {
-  const date = new Date();
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-};
 const number = (value) => Number(value || 0).toLocaleString("en-IN");
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const dateLabel = (value) => value
@@ -81,8 +77,13 @@ const DealerSparkClub = () => {
   const [painterLedger, setPainterLedger] = useState(null);
   const [ledgerLoading, setLedgerLoading] = useState(false);
   const [followUpForm, setFollowUpForm] = useState({
+    purpose: "",
+    contactMethod: "PHONE",
+    contactStatus: "CONTACTED",
     note: "",
-    followUpDate: today(),
+    response: "",
+    nextAction: "",
+    status: "PENDING",
     nextFollowUpDate: "",
   });
   const [registrationForm, setRegistrationForm] = useState({
@@ -195,7 +196,7 @@ const DealerSparkClub = () => {
       toast.info("Follow-ups are available after the Painter account is approved.");
       return;
     }
-    if (id) navigate(`/dealer/spark-club/painters/${id}/follow-ups`);
+    if (id) navigate(`/painter-crm?painterId=${encodeURIComponent(id)}`);
   };
   const selectedPainter = painters.find((painter) => String(painter._id) === String(painterId));
   const selectedReward = painters.find((painter) => String(painter._id) === selectedRewardPainter);
@@ -246,7 +247,16 @@ const DealerSparkClub = () => {
         method: "POST",
         body: JSON.stringify(followUpForm),
       });
-      setFollowUpForm({ note: "", followUpDate: today(), nextFollowUpDate: "" });
+      setFollowUpForm({
+        purpose: "",
+        contactMethod: "PHONE",
+        contactStatus: "CONTACTED",
+        note: "",
+        response: "",
+        nextAction: "",
+        status: "PENDING",
+        nextFollowUpDate: "",
+      });
       toast.success("Follow-up saved in Painter history.");
       await Promise.all([loadFollowUps(selectedPainter._id), loadData()]);
     } catch (error) {
@@ -550,9 +560,15 @@ const FollowUpPanel = ({ painter, followUps, loading, form, setForm, saving, onS
         <button type="button" className="dealer-spark-back" onClick={onBack}>← Registered Painters</button>
         <h2>{painter.name} · Follow-up History</h2>
         <form className="dealer-spark-followup-form" onSubmit={onSubmit}>
-          <label>Follow-up Date<input type="date" value={form.followUpDate} onChange={(event) => setForm((old) => ({ ...old, followUpDate: event.target.value }))} required /></label>
-          <label>Next Follow-up Date (optional)<input type="date" value={form.nextFollowUpDate} onChange={(event) => setForm((old) => ({ ...old, nextFollowUpDate: event.target.value }))} /></label>
-          <label className="dealer-spark-wide">Comment / Follow-up Notes<textarea value={form.note} onChange={(event) => setForm((old) => ({ ...old, note: event.target.value }))} maxLength={2000} required /></label>
+          <label>Follow-up purpose<input value={form.purpose} onChange={(event) => setForm((old) => ({ ...old, purpose: event.target.value }))} maxLength={120} required /></label>
+          <label>Contact method<select value={form.contactMethod} onChange={(event) => setForm((old) => ({ ...old, contactMethod: event.target.value }))} required><option value="PHONE">Phone</option><option value="WHATSAPP">WhatsApp</option><option value="IN_PERSON">In person</option><option value="VIDEO">Video call</option><option value="OTHER">Other</option></select></label>
+          <label>Contact status<select value={form.contactStatus} onChange={(event) => setForm((old) => ({ ...old, contactStatus: event.target.value }))} required><option value="CONTACTED">Contacted</option><option value="NO_ANSWER">No answer</option><option value="UNREACHABLE">Unreachable</option><option value="RESCHEDULED">Rescheduled</option></select></label>
+          <label className="dealer-spark-wide">Painter response / feedback<textarea value={form.response} onChange={(event) => setForm((old) => ({ ...old, response: event.target.value }))} maxLength={1000} required /></label>
+          <label className="dealer-spark-wide">Comment / follow-up notes<textarea value={form.note} onChange={(event) => setForm((old) => ({ ...old, note: event.target.value }))} maxLength={2000} required /></label>
+          <label className="dealer-spark-wide">Next action<textarea value={form.nextAction} onChange={(event) => setForm((old) => ({ ...old, nextAction: event.target.value }))} maxLength={1000} required /></label>
+          <label>Follow-up date & time<input type="text" value="Set automatically when saved" readOnly /></label>
+          <label>Next Follow-up Date<input type="date" value={form.nextFollowUpDate} onChange={(event) => setForm((old) => ({ ...old, nextFollowUpDate: event.target.value }))} required={form.status === "PENDING"} /></label>
+          <label>Task completion status<select value={form.status} onChange={(event) => setForm((old) => ({ ...old, status: event.target.value }))} required><option value="PENDING">Pending</option><option value="COMPLETED">Completed</option></select></label>
           <button type="submit" disabled={saving}>{saving ? "Saving…" : "Save Follow-up"}</button>
         </form>
       </div>
@@ -561,7 +577,10 @@ const FollowUpPanel = ({ painter, followUps, loading, form, setForm, saving, onS
         {loading ? <p>Loading follow-up history…</p> : followUps.length ? followUps.map((followUp) => (
           <article className="dealer-spark-followup-item" key={followUp._id}>
             <div><strong>{dateLabel(followUp.followUpDate)}</strong><span className={`dealer-spark-status ${String(followUp.status).toLowerCase()}`}>{followUp.status}</span></div>
+            <strong>{followUp.purpose} · {followUp.contactMethod} · {followUp.contactStatus}</strong>
+            {followUp.response && <p>Painter response: {followUp.response}</p>}
             <p>{followUp.note}</p>
+            {followUp.nextAction && <p>Next action: {followUp.nextAction}</p>}
             <small>By {followUp.actor?.name || "Dealer"} · Next: {dateLabel(followUp.nextFollowUpDate)}</small>
             {followUp.status === "PENDING" && <button type="button" onClick={() => onUpdate(followUp, "COMPLETED")}>Mark completed</button>}
           </article>

@@ -200,6 +200,11 @@ const FollowUpManagement = () => {
         if (saving || busyId) return;
         setFormError("");
 
+        if (formData.customerType === "Painter") {
+            setFormError("Painter follow-ups must be recorded from the linked Painter profile in Painter CRM.");
+            return;
+        }
+
         if (!formData.customerName.trim()) {
             setFormError("Please enter the customer name.");
             return;
@@ -604,17 +609,19 @@ const FollowUpManagement = () => {
                                                     <MessageSquare size={16} />
                                                 </button>
 
-                                                <button
-                                                    type="button"
-                                                    title="Edit follow-up"
-                                                    aria-label="Edit follow-up"
-                                                    disabled={Boolean(busyId) || saving}
-                                                    onClick={() => openEditForm(item)}
-                                                >
-                                                    <Pencil size={16} />
-                                                </button>
+                                                {item.customerType !== "Painter" && (
+                                                    <button
+                                                        type="button"
+                                                        title="Edit follow-up"
+                                                        aria-label="Edit follow-up"
+                                                        disabled={Boolean(busyId) || saving}
+                                                        onClick={() => openEditForm(item)}
+                                                    >
+                                                        <Pencil size={16} />
+                                                    </button>
+                                                )}
 
-                                                {item.status !== "Completed" && (
+                                                {item.customerType !== "Painter" && item.status !== "Completed" && (
                                                     <button
                                                         type="button"
                                                         title="Mark completed"
@@ -628,16 +635,18 @@ const FollowUpManagement = () => {
                                                     </button>
                                                 )}
 
-                                                <button
-                                                    type="button"
-                                                    className="delete"
-                                                    title="Delete follow-up"
-                                                    aria-label="Delete follow-up"
-                                                    disabled={Boolean(busyId) || saving}
-                                                    onClick={() => deleteFollowUp(item._id)}
-                                                >
-                                                    <Trash2 size={16} />
-                                                </button>
+                                                {item.customerType !== "Painter" && (
+                                                    <button
+                                                        type="button"
+                                                        className="delete"
+                                                        title="Delete follow-up"
+                                                        aria-label="Delete follow-up"
+                                                        disabled={Boolean(busyId) || saving}
+                                                        onClick={() => deleteFollowUp(item._id)}
+                                                    >
+                                                        <Trash2 size={16} />
+                                                    </button>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
@@ -692,7 +701,7 @@ const FollowUpManagement = () => {
                                         required
                                     >
                                         <option value="Dealer">Dealer</option>
-                                        <option value="Painter">Painter</option>
+                                        {formData.customerType === "Painter" && <option value="Painter" disabled>Painter (legacy record)</option>}
                                         <option value="Lead">Lead</option>
                                     </select>
                                 </label>
@@ -803,6 +812,11 @@ const FollowUpManagement = () => {
                                     />
                                 </label>
                             </div>
+                            {formData.customerType === "Painter" && (
+                                <p className="followup-form-error">
+                                    Painter history is now centralized. <a href="/painter-crm">Open Painter CRM</a> and select the Painter profile.
+                                </p>
+                            )}
 
                             {formError && (
                                 <p className="followup-form-error" role="alert">
@@ -819,7 +833,7 @@ const FollowUpManagement = () => {
                                 >
                                     Cancel
                                 </button>
-                                <button type="submit" className="followup-primary-btn" disabled={saving}>
+                                <button type="submit" className="followup-primary-btn" disabled={saving || formData.customerType === "Painter"}>
                                     {saving ? "Saving..." : editingId ? "Save Changes" : "Create Follow-up"}
                                 </button>
                             </div>
@@ -905,18 +919,22 @@ const FollowUpManagement = () => {
                             >
                                 Close
                             </button>
-                            <button
-                                type="button"
-                                className="followup-primary-btn"
-                                onClick={() => {
-                                    const item = selectedFollowUp;
-                                    setSelectedFollowUp(null);
-                                    openEditForm(item);
-                                }}
-                            >
-                                <Pencil size={16} />
-                                Edit Follow-up
-                            </button>
+                            {selectedFollowUp.customerType === "Painter" ? (
+                                <a className="followup-primary-btn" href="/painter-crm">Open Painter CRM</a>
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="followup-primary-btn"
+                                    onClick={() => {
+                                        const item = selectedFollowUp;
+                                        setSelectedFollowUp(null);
+                                        openEditForm(item);
+                                    }}
+                                >
+                                    <Pencil size={16} />
+                                    Edit Follow-up
+                                </button>
+                            )}
                         </div>
                     </section>
                 </div>
