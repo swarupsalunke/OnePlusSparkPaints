@@ -290,6 +290,19 @@
         padding: 16px
     }
 
+    .dealer-kyc-form-grid,
+    .dealer-kyc-documents {
+        grid-template-columns: 1fr
+    }
+
+    .dealer-kyc-section .section-title {
+        flex-wrap: wrap;
+    }
+
+    .dealer-kyc-status {
+        margin-left: 32px;
+    }
+
     .section-title h2 {
         font-size: 17px
     }
@@ -372,6 +385,127 @@
 .share-whatsapp-btn {
     background: #16a34a;
     color: #fff
+}
+
+.dealer-kyc-section .section-title {
+    align-items: center;
+}
+
+.dealer-kyc-status {
+    margin-left: auto;
+    padding: 7px 11px;
+    border-radius: 20px;
+    background: #fffbeb;
+    color: #a16207;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.dealer-kyc-approved {
+    background: #ecfdf5;
+    color: #047857;
+}
+
+.dealer-kyc-rejected,
+.dealer-kyc-correction_required {
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.dealer-kyc-remarks {
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border: 1px solid #fed7aa;
+    border-radius: 8px;
+    background: #fff7ed;
+    color: #9a3412;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.dealer-kyc-message {
+    margin: 0;
+    padding: 14px;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 14px;
+}
+
+.dealer-kyc-form-grid,
+.dealer-kyc-documents {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.dealer-kyc-field {
+    display: grid;
+    gap: 7px;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.dealer-kyc-field input {
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #d1d5db;
+    border-radius: 7px;
+    padding: 11px 12px;
+    background: #fff;
+    color: #1f2937;
+    font: inherit;
+}
+
+.dealer-kyc-documents {
+    margin-top: 20px;
+}
+
+.dealer-kyc-document {
+    display: grid;
+    gap: 8px;
+    padding: 13px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 12px;
+}
+
+.dealer-kyc-document span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+}
+
+.dealer-kyc-document input {
+    max-width: 100%;
+    font-size: 12px;
+}
+
+.dealer-kyc-document small {
+    color: #64748b;
+    overflow-wrap: anywhere;
+}
+
+.dealer-kyc-submit {
+    margin-top: 18px;
+    border: 1px solid #e8751a;
+    border-radius: 7px;
+    padding: 10px 16px;
+    background: #e8751a;
+    color: #fff;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.dealer-kyc-submit:disabled {
+    opacity: .6;
+    cursor: not-allowed;
 }
 
 @media(max-width:480px) {

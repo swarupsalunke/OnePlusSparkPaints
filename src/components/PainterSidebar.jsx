@@ -30,11 +30,6 @@ const PainterSidebar = ({ isOpen, onClose }) => {
       path: "/painter/dashboard#account-affiliation",
     },
     {
-      label: "KYC Management",
-      icon: ShieldCheck,
-      path: "/painter/dashboard#kyc-status",
-    },
-    {
       label: "Scan & Rewards",
       icon: QrCode,
       path: "/painter/barcode-scanner",
@@ -503,6 +498,11 @@ const PainterSidebar = ({ isOpen, onClose }) => {
       label: "My Profile",
       icon: User,
       path: "/painter/profile",
+    },
+    {
+      label: "KYC Documents",
+      icon: ShieldCheck,
+      path: "/painter/profile#kyc-details",
     },
     {
       label: "Edit Profile",
@@ -1041,13 +1041,9 @@ const PainterSidebar = ({ isOpen, onClose }) => {
               item.label === "Analytics";
 
             const isAffiliation = item.label === "My Store / Dealer / Franchise";
-            const isKycManagement = item.label === "KYC Management";
-
             const isActive = isAffiliation
               ? location.pathname === "/painter/dashboard" && location.hash === "#account-affiliation"
-              : isKycManagement
-                ? location.pathname === "/painter/dashboard" && location.hash === "#kyc-status"
-                : isScanRewards
+              : isScanRewards
               ? isScanRewardsSectionActive
               : isRewards
                 ? isRewardAnalyticsSectionActive
@@ -2299,7 +2295,7 @@ const PainterSidebar = ({ isOpen, onClose }) => {
               <button
                 key={item.path}
                 type="button"
-                className={`painter-sidebar-item ${isAffiliation || isKycManagement ? "painter-sidebar-item-context" : ""} ${isActive
+                className={`painter-sidebar-item ${isAffiliation ? "painter-sidebar-item-context" : ""} ${isActive
                   ? "painter-sidebar-main-active"
                   : ""
                   }`}

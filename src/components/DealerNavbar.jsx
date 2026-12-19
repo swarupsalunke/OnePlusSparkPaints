@@ -7,7 +7,7 @@ import "../css/dealer/DealerNavbar.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
-const DealerNavbar = ({ onMenuClick }) => {
+const DealerNavbar = ({ onMenuClick, kycOnly = false }) => {
   const [profile, setProfile] = useState(null);
 
   const token = localStorage.getItem("token");
@@ -75,10 +75,12 @@ const DealerNavbar = ({ onMenuClick }) => {
 
         </div>
 
-        <NotificationBell
-          buttonClassName="dealer-navbar-icon-btn"
-          inboxPath="/dealer/notifications"
-        />
+        {!kycOnly && (
+          <NotificationBell
+            buttonClassName="dealer-navbar-icon-btn"
+            inboxPath="/dealer/notifications"
+          />
+        )}
 
         <NavbarLogoutButton />
       </div>

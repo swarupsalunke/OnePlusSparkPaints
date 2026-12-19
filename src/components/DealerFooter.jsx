@@ -3,7 +3,7 @@ import { Home, ShoppingBag, Gift, Package, User } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "../css/dealer/DealerFooter.css";
 
-const DealerFooter = () => {
+const DealerFooter = ({ kycOnly = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -46,7 +46,7 @@ const DealerFooter = () => {
   return (
     <footer className="dealer-footer">
       <div className="dealer-footer-menu">
-        {menuItems.map((item) => {
+        {(kycOnly ? menuItems.filter((item) => item.label === "Profile") : menuItems).map((item) => {
           const Icon = item.icon;
 
           return (

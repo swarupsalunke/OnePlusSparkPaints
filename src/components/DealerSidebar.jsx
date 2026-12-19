@@ -29,6 +29,7 @@ const DealerSidebar = ({
   onMenuClick,
   isOpen = false,
   onClose,
+  kycOnly = false,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -65,6 +66,9 @@ const DealerSidebar = ({
     { label: "Contact Support", icon: MessageSquareWarning },
     { label: "Internal Chat", icon: MessageSquare },
   ];
+  const visibleMenuItems = kycOnly
+    ? menuItems.filter((item) => item.label === "Profile & Support")
+    : menuItems;
 
   const handleMenuClick = (label) => {
     onMenuClick?.(label);
@@ -174,7 +178,7 @@ const DealerSidebar = ({
 
         <div className="dealer-sidebar-menu-wrapper">
           <nav className="dealer-sidebar-menu">
-            {menuItems.map((item) => {
+            {visibleMenuItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeMenu === item.label;
 

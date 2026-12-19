@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { getMediaUrl } from "../../utils/mediaUrl";
-import { Camera, Lock, Save, Upload, User, Building2, Landmark, Bell, Share2, Copy, MessageCircle, } from "lucide-react";
+import { Camera, Lock, Save, Upload, User, Building2, Landmark, Bell, Share2, Copy, MessageCircle, ShieldCheck } from "lucide-react";
 import "../../css/dealer/DealerProfileManagement.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
@@ -8,6 +8,12 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 const DealerProfileManagement = () => {
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [kycStatus, setKycStatus] = useState("NOT_SUBMITTED");
+    const [kycRemarks, setKycRemarks] = useState("");
+    const [kycDetails, setKycDetails] = useState({});
+    const [kycDocuments, setKycDocuments] = useState({});
+    const [kycFiles, setKycFiles] = useState({});
+    const [kycSubmitting, setKycSubmitting] = useState(false);
 
     const [profileForm, setProfileForm] = useState({
         dealerName: "",
@@ -49,7 +55,21 @@ const DealerProfileManagement = () => {
 
     const token = localStorage.getItem("token");
 
-    const fetchProfile = async () => {
+    const fetchKycStatus = useCallback(async () => {
+        const response = await fetch(`${API_BASE_URL}/api/dealer/profile/kyc-status`, {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || "Failed to fetch Dealer KYC status");
+        }
+        setKycStatus(data.kycStatus || "NOT_SUBMITTED");
+        setKycRemarks(data.remarks || "");
+        setKycDetails(data.details || {});
+        setKycDocuments(data.documents || {});
+    }, [token]);
+
+    const fetchProfile = useCallback(async () => {
         try {
             setLoading(true);
 
@@ -66,6 +86,11 @@ const DealerProfileManagement = () => {
             }
 
             setProfile(data.profile);
+            try {
+                await fetchKycStatus();
+            } catch (error) {
+                console.error("Fetch Dealer KYC status error:", error);
+            }
 
             setProfileForm({
                 dealerName: data.profile.dealerName || "",
@@ -112,11 +137,11 @@ const DealerProfileManagement = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [fetchKycStatus, token]);
 
     useEffect(() => {
         fetchProfile();
-    }, []);
+    }, [fetchProfile]);
 
     const handleProfileChange = (e) => {
         const { name, value } = e.target;
@@ -125,6 +150,60 @@ const DealerProfileManagement = () => {
             ...prev,
             [name]: value,
         }));
+    };
+
+    const handleKycDetailChange = (event) => {
+        setKycDetails((current) => ({ ...current, [event.target.name]: event.target.value }));
+    };
+
+    const handleKycFileChange = (event) => {
+        setKycFiles((current) => ({
+            ...current,
+            [event.target.name]: event.target.files?.[0] || null,
+        }));
+    };
+
+    const handleKycSubmit = async (event) => {
+        event.preventDefault();
+        const requiredFiles = [
+            ["aadhaar", "Aadhaar"],
+            ["panCard", "PAN Card"],
+            ["gstCertificate", "GST Certificate"],
+            ["shopPhotograph", "Shop Photograph"],
+            ["cancelledCheque", "Cancelled Cheque"],
+            ["bankPassbook", "Bank Passbook"],
+        ];
+        const missing = requiredFiles
+            .filter(([name]) => !kycDocuments[name] && !kycFiles[name])
+            .map(([, label]) => label);
+        if (missing.length) {
+            alert(`Upload all required documents: ${missing.join(", ")}`);
+            return;
+        }
+
+        try {
+            setKycSubmitting(true);
+            const formData = new FormData();
+            Object.entries(kycDetails).forEach(([name, value]) => formData.append(name, value || ""));
+            Object.entries(kycFiles).forEach(([name, file]) => formData.append(name, file));
+            const response = await fetch(`${API_BASE_URL}/api/dealer/profile/kyc`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}` },
+                body: formData,
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                const missingDocuments = data.missingDocuments?.join(", ");
+                throw new Error(missingDocuments ? `${data.message}: ${missingDocuments}` : data.message || "Failed to submit KYC");
+            }
+            alert(data.message || "KYC submitted successfully");
+            setKycFiles({});
+            await fetchKycStatus();
+        } catch (error) {
+            alert(error.message || "Failed to submit KYC");
+        } finally {
+            setKycSubmitting(false);
+        }
     };
 
     const handleBankChange = (e) => {
@@ -384,6 +463,80 @@ const DealerProfileManagement = () => {
                     <p>Manage your dealer profile, bank details and settings</p>
                 </div>
             </div>
+
+            <section className="dealer-profile-section dealer-kyc-section" id="dealer-kyc">
+                <div className="section-title">
+                    <ShieldCheck size={20} />
+                    <div>
+                        <h2>Dealer KYC</h2>
+                        <p>Submit your KYC documents here. Dealer portal features unlock after Company Admin approval.</p>
+                    </div>
+                    <span className={`dealer-kyc-status dealer-kyc-${kycStatus.toLowerCase()}`}>
+                        {kycStatus.replaceAll("_", " ")}
+                    </span>
+                </div>
+
+                {kycRemarks && (
+                    <div className="dealer-kyc-remarks">
+                        <strong>Admin feedback:</strong> {kycRemarks}
+                    </div>
+                )}
+
+                {kycStatus === "APPROVED" ? (
+                    <p className="dealer-kyc-message">Your KYC is approved. All Dealer portal features are now available.</p>
+                ) : kycStatus === "PENDING" ? (
+                    <p className="dealer-kyc-message">Your documents are under review. Portal features will be available after approval.</p>
+                ) : (
+                    <form className="dealer-kyc-form" onSubmit={handleKycSubmit}>
+                        <div className="dealer-kyc-form-grid">
+                            {[
+                                ["aadhaarNumber", "Aadhaar Number", "text"],
+                                ["panNumber", "PAN Number", "text"],
+                                ["gstNumber", "GST Number", "text"],
+                                ["shopActLicenceNumber", "Shop Licence Number", "text"],
+                                ["bankAccountNumber", "Bank Account Number", "text"],
+                                ["ifscCode", "IFSC Code", "text"],
+                            ].map(([name, label, type]) => (
+                                <label className="dealer-kyc-field" key={name}>
+                                    {label}
+                                    <input
+                                        type={type}
+                                        name={name}
+                                        value={kycDetails[name] || ""}
+                                        onChange={handleKycDetailChange}
+                                        required={["aadhaarNumber", "panNumber", "bankAccountNumber", "ifscCode"].includes(name)}
+                                        maxLength={name === "aadhaarNumber" ? 12 : name === "panNumber" ? 10 : name === "ifscCode" ? 11 : undefined}
+                                    />
+                                </label>
+                            ))}
+                        </div>
+                        <div className="dealer-kyc-documents">
+                            {[
+                                ["aadhaar", "Aadhaar Document", kycDocuments.aadhaar],
+                                ["panCard", "PAN Card", kycDocuments.panCard],
+                                ["gstCertificate", "GST Certificate", kycDocuments.gstCertificate],
+                                ["shopPhotograph", "Shop Photograph", kycDocuments.shopPhotograph],
+                                ["cancelledCheque", "Cancelled Cheque", kycDocuments.cancelledCheque],
+                                ["bankPassbook", "Bank Passbook", kycDocuments.bankPassbook],
+                            ].map(([name, label, uploaded]) => (
+                                <label className="dealer-kyc-document" key={name}>
+                                    <span><Upload size={15} />{label}</span>
+                                    <input
+                                        type="file"
+                                        name={name}
+                                        accept={name === "shopPhotograph" ? ".jpg,.jpeg,.png,.webp" : ".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"}
+                                        onChange={handleKycFileChange}
+                                    />
+                                    <small>{kycFiles[name]?.name || (uploaded ? "Already submitted" : "No document submitted")}</small>
+                                </label>
+                            ))}
+                        </div>
+                        <button className="dealer-kyc-submit" type="submit" disabled={kycSubmitting}>
+                            {kycSubmitting ? "Submitting..." : "Submit KYC for Approval"}
+                        </button>
+                    </form>
+                )}
+            </section>
 
             <div className="dealer-profile-image-card">
                 <div className="dealer-profile-avatar">

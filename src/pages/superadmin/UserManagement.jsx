@@ -2723,6 +2723,42 @@ const UserManagement = () => {
 
                                 </div>
 
+                                {["DEALER", "PAINTER"].includes(selectedUser?.role) && (
+                                    <div className="view-user-section">
+                                        <h4>Submitted KYC Documents</h4>
+                                        <div className="view-user-grid">
+                                            {(
+                                                selectedUser.role === "DEALER"
+                                                    ? [
+                                                        ["Aadhaar", selectedUser.kyc?.aadhaarImage],
+                                                        ["PAN Card", selectedUser.kyc?.panImage],
+                                                        ["GST Certificate", selectedUser.kyc?.gstCertificate],
+                                                        ["Shop Photograph", selectedUser.kyc?.shopPhotograph],
+                                                        ["Cancelled Cheque", selectedUser.kyc?.cancelledChequeImage],
+                                                        ["Bank Passbook", selectedUser.kyc?.bankPassbook],
+                                                    ]
+                                                    : [
+                                                        ["Aadhaar", selectedUser.kyc?.aadhaarImage],
+                                                        ["Profile Photo", selectedUser.kyc?.profilePhoto],
+                                                        ["PAN Card", selectedUser.kyc?.panImage],
+                                                        ["Bank Passbook", selectedUser.kyc?.bankPassbook],
+                                                        ["Cancelled Cheque", selectedUser.kyc?.cancelledChequeImage],
+                                                    ]
+                                            ).map(([label, filePath]) => (
+                                                <div className="document-section" key={label}>
+                                                    <label>{label}</label>
+                                                    {filePath ? (
+                                                        <a href={getProfileImageUrl(filePath)} target="_blank" rel="noopener noreferrer">
+                                                            View Document
+                                                        </a>
+                                                    ) : (
+                                                        <strong>Not uploaded</strong>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
 
                                 {selectedUser?.isRegistrationRequest && (
                                     <div className="view-user-section">

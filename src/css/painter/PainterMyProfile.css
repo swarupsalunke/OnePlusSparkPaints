@@ -207,6 +207,112 @@
   opacity: 0.9;
 }
 
+.painter-kyc-card {
+  margin-top: 20px;
+}
+
+.painter-kyc-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.painter-kyc-heading h2 {
+  margin: 0;
+  color: #1f2937;
+  font-size: 19px;
+}
+
+.painter-kyc-heading p,
+.painter-kyc-notice {
+  margin: 7px 0 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.painter-kyc-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.painter-kyc-fields label {
+  display: grid;
+  gap: 7px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.painter-kyc-fields input {
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  color: #1f2937;
+  font: inherit;
+}
+
+.painter-kyc-fields input:focus {
+  outline: 2px solid #cbd5e1;
+  border-color: #64748b;
+}
+
+.painter-kyc-files {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.painter-kyc-file {
+  display: grid;
+  gap: 9px;
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 9px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12px;
+}
+
+.painter-kyc-file span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.painter-kyc-file input {
+  max-width: 100%;
+  font-size: 12px;
+}
+
+.painter-kyc-file small {
+  color: #64748b;
+  overflow-wrap: anywhere;
+}
+
+.painter-kyc-submit {
+  margin-top: 20px;
+  padding: 11px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: #1f2937;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.painter-kyc-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* Tablet */
 @media (max-width: 768px) {
   .painter-profile-page {
@@ -219,6 +325,11 @@
   }
 
   .painter-profile-details {
+    grid-template-columns: 1fr;
+  }
+
+  .painter-kyc-fields,
+  .painter-kyc-files {
     grid-template-columns: 1fr;
   }
 }
@@ -241,6 +352,10 @@
   .painter-profile-card {
     padding: 18px;
     border-radius: 11px;
+  }
+
+  .painter-kyc-heading {
+    flex-direction: column;
   }
 
   .painter-profile-top {

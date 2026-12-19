@@ -9,6 +9,18 @@ export const loginUser = async (loginData) => {
   return response.data;
 };
 
+export const registerAccount = async (registrationData) => {
+  const response = await axios.post(`${API_URL}/register`, registrationData);
+  return response.data;
+};
+
+export const getRegistrationChannels = async (type) => {
+  const response = await axios.get(`${API_URL}/registration-channels`, {
+    params: { type },
+  });
+  return response.data;
+};
+
 export const sendPasswordResetOtp = async (identifier) => {
   const response = await axios.post(`${API_URL}/forgot-password/send-otp`, {
     identifier,

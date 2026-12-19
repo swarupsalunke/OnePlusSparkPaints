@@ -8,6 +8,7 @@ import {
 import { Toaster } from "sonner";
 
 import Login from "./pages/superadmin/Login";
+import CreateAccount from "./pages/superadmin/CreateAccount";
 import ForgotPassword from "./pages/superadmin/ForgotPassword";
 import OTPVerification from "./pages/superadmin/OTPVerification";
 import ResetPassword from "./pages/superadmin/ResetPassword";
@@ -231,6 +232,7 @@ const App = () => {
 
         {/* AUTH PAGES */}
         <Route path="/" element={<Login />} />
+        <Route path="/create-account" element={<CreateAccount />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/verify-otp" element={<OTPVerification />} />
         <Route path="/reset-password" element={<ResetPassword />} />

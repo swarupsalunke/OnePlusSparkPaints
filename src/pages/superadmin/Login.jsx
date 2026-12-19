@@ -243,16 +243,16 @@ const Login = () => {
           <form onSubmit={handleSubmit}>
             {/* Email */}
             <div className="form-groups">
-              <label htmlFor="login-email">Username / Email</label>
+              <label htmlFor="login-email">Email or Mobile Number</label>
 
               <div className="input-wrappers">
                 <User size={20} />
 
                 <input
                   id="login-email"
-                  type="email"
+                  type="text"
                   name="email"
-                  placeholder="Enter username or email"
+                  placeholder="Email or 10-digit mobile number"
                   value={formData.email}
                   onChange={handleChange}
                   required
@@ -328,6 +328,10 @@ const Login = () => {
               {loading ? "LOGGING IN..." : "LOGIN"}
             </button>
           </form>
+
+          <div className="create-account-prompt">
+            New to Oneplus Spark? <Link to="/create-account">Create Account</Link>
+          </div>
 
           {/* OR Divider */}
           <div className="or-divider">
