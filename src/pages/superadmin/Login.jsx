@@ -22,7 +22,6 @@ const Login = () => {
       role: "ADMIN",
       label: "Admin",
       icon: <ShieldCheck size={17} />,
-      allowedRoles: ["SUPER_ADMIN", "DIRECTOR"],
       email: import.meta.env.VITE_DEMO_ADMIN_EMAIL,
       password: import.meta.env.VITE_DEMO_ADMIN_PASSWORD,
     },
@@ -30,7 +29,6 @@ const Login = () => {
       role: "PAINTER",
       label: "Painter",
       icon: <Paintbrush size={17} />,
-      allowedRoles: ["PAINTER"],
       email: import.meta.env.VITE_DEMO_PAINTER_EMAIL,
       password: import.meta.env.VITE_DEMO_PAINTER_PASSWORD,
     },
@@ -38,7 +36,6 @@ const Login = () => {
       role: "DEALER",
       label: "Dealer",
       icon: <Store size={17} />,
-      allowedRoles: ["DEALER"],
       email: import.meta.env.VITE_DEMO_DEALER_EMAIL,
       password: import.meta.env.VITE_DEMO_DEALER_PASSWORD,
     },
@@ -46,7 +43,6 @@ const Login = () => {
       role: "SALES_EXECUTIVE",
       label: "Sales Executive",
       icon: <Smartphone size={17} />,
-      allowedRoles: ["SALES_EXECUTIVE"],
       email: import.meta.env.VITE_DEMO_SALES_EXECUTIVE_EMAIL,
       password: import.meta.env.VITE_DEMO_SALES_EXECUTIVE_PASSWORD,
     },
@@ -54,7 +50,6 @@ const Login = () => {
 
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [loadingRole, setLoadingRole] = useState("");
   const [error, setError] = useState("");
 
   const [formData, setFormData] = useState({
@@ -71,10 +66,9 @@ const Login = () => {
     }));
   };
 
-  const authenticate = async (credentials, allowedRoles, roleLabel = "") => {
+  const authenticate = async (credentials) => {
     setError("");
     setLoading(true);
-    setLoadingRole(roleLabel);
 
     try {
       const data = await loginUser(credentials);
@@ -82,10 +76,6 @@ const Login = () => {
 
       if (!data?.token || !userRole) {
         throw new Error("The login response was incomplete. Please try again.");
-      }
-
-      if (allowedRoles && !allowedRoles.includes(userRole)) {
-        throw new Error("This demo account does not match the selected panel.");
       }
 
       localStorage.setItem("token", data.token);
@@ -106,8 +96,12 @@ const Login = () => {
       setError(message);
     } finally {
       setLoading(false);
-      setLoadingRole("");
     }
+  };
+
+  const selectDemoCredentials = ({ email, password }) => {
+    setFormData({ email, password });
+    setError("");
   };
 
   const handleSubmit = (e) => {
@@ -309,19 +303,19 @@ const Login = () => {
 
           <section className="role-access" aria-labelledby="role-access-title">
             <h3 className="role-access-title" id="role-access-title">
-              OPEN A PANEL
+              FILL DEMO CREDENTIALS
             </h3>
             <div className="role-access-list">
-              {demoCredentials.map(({ role, label, icon, allowedRoles, email, password }) => (
+              {demoCredentials.map(({ role, label, icon, email, password }) => (
                 <button
                   className="role-access-item"
                   disabled={loading || !email || !password}
                   key={role}
-                  onClick={() => authenticate({ email, password }, allowedRoles, label)}
+                  onClick={() => selectDemoCredentials({ email, password })}
                   type="button"
                 >
                   {icon}
-                  <span>{loadingRole === label ? "Opening..." : label}</span>
+                  <span>{label}</span>
                 </button>
               ))}
             </div>
