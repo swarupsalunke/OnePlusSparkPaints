@@ -7,6 +7,8 @@ import {
   User,
   Lock,
   ShieldCheck,
+  Paintbrush,
+  Store,
   Smartphone,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -15,9 +17,44 @@ import "../../css/superadmin/login.css";
 const Login = () => {
   const navigate = useNavigate();
 
+  const demoCredentials = [
+    {
+      role: "ADMIN",
+      label: "Admin",
+      icon: <ShieldCheck size={17} />,
+      allowedRoles: ["SUPER_ADMIN", "DIRECTOR"],
+      email: import.meta.env.VITE_DEMO_ADMIN_EMAIL,
+      password: import.meta.env.VITE_DEMO_ADMIN_PASSWORD,
+    },
+    {
+      role: "PAINTER",
+      label: "Painter",
+      icon: <Paintbrush size={17} />,
+      allowedRoles: ["PAINTER"],
+      email: import.meta.env.VITE_DEMO_PAINTER_EMAIL,
+      password: import.meta.env.VITE_DEMO_PAINTER_PASSWORD,
+    },
+    {
+      role: "DEALER",
+      label: "Dealer",
+      icon: <Store size={17} />,
+      allowedRoles: ["DEALER"],
+      email: import.meta.env.VITE_DEMO_DEALER_EMAIL,
+      password: import.meta.env.VITE_DEMO_DEALER_PASSWORD,
+    },
+    {
+      role: "SALES_EXECUTIVE",
+      label: "Sales Executive",
+      icon: <Smartphone size={17} />,
+      allowedRoles: ["SALES_EXECUTIVE"],
+      email: import.meta.env.VITE_DEMO_SALES_EXECUTIVE_EMAIL,
+      password: import.meta.env.VITE_DEMO_SALES_EXECUTIVE_PASSWORD,
+    },
+  ];
+
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingRole, setLoadingRole] = useState("");
   const [error, setError] = useState("");
 
   const [formData, setFormData] = useState({
@@ -34,71 +71,49 @@ const Login = () => {
     }));
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const authenticate = async (credentials, allowedRoles, roleLabel = "") => {
     setError("");
     setLoading(true);
+    setLoadingRole(roleLabel);
 
     try {
-      const data = await loginUser(formData);
+      const data = await loginUser(credentials);
+      const userRole = String(data?.user?.role || "").toUpperCase();
 
-      console.log("Login response:", data);
+      if (!data?.token || !userRole) {
+        throw new Error("The login response was incomplete. Please try again.");
+      }
 
-      const userRole = data.user?.role;
+      if (allowedRoles && !allowedRoles.includes(userRole)) {
+        throw new Error("This demo account does not match the selected panel.");
+      }
 
       localStorage.setItem("token", data.token);
       localStorage.setItem("user", JSON.stringify(data.user));
 
-      if (userRole === "PAINTER") {
-        navigate("/painter/dashboard");
-      } else if (userRole === "DEALER") {
-        navigate("/dealer/dashboard");
-      } else if (userRole === "SALES_EXECUTIVE") {
-        navigate("/sales-executive/dashboard");
-      } else {
-        navigate("/dashboard");
-      }
+      const dashboardPaths = {
+        PAINTER: "/painter/dashboard",
+        DEALER: "/dealer/dashboard",
+        SALES_EXECUTIVE: "/sales-executive/dashboard",
+      };
+      navigate(dashboardPaths[userRole] || "/dashboard");
     } catch (error) {
-      console.error("Login error:", error);
-
       const message =
         error.response?.data?.message ||
+        error.message ||
         "Unable to login. Please try again.";
 
       setError(message);
     } finally {
       setLoading(false);
+      setLoadingRole("");
     }
   };
 
-  /*
-  const roleCredentials = {
-    ADMIN: {
-      email: "admin@oneplusspark.com",
-      password: "Admin@465",
-    },
-    PAINTER: {
-      email: "dinesh@gmail.com",n
-      password: "Dinesh1@",
-    },
-    DEALER: {
-      email: "sarvesh@gmail.com",
-      password: "Sarvesh1@",
-    },
-    SALES_EXECUTIVE: {
-      email: "yogesh@gmail.com",
-      password: "Yogesh1@",
-    },
-    PRODUCTION_MANAGER: {
-      email: "production@oneplusspark.com",
-      password: "Production1@",
-    },
-    ACCOUNTANT: {
-      email: "accounts@oneplusspark.com",
-      password: "Account1@",
-    },
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    authenticate(formData);
   };
-  */
 
   return (
     <div className="auth-page">
@@ -291,6 +306,26 @@ const Login = () => {
               {loading ? "LOGGING IN..." : "LOGIN"}
             </button>
           </form>
+
+          <section className="role-access" aria-labelledby="role-access-title">
+            <h3 className="role-access-title" id="role-access-title">
+              OPEN A PANEL
+            </h3>
+            <div className="role-access-list">
+              {demoCredentials.map(({ role, label, icon, allowedRoles, email, password }) => (
+                <button
+                  className="role-access-item"
+                  disabled={loading || !email || !password}
+                  key={role}
+                  onClick={() => authenticate({ email, password }, allowedRoles, label)}
+                  type="button"
+                >
+                  {icon}
+                  <span>{loadingRole === label ? "Opening..." : label}</span>
+                </button>
+              ))}
+            </div>
+          </section>
 
           <div className="create-account-prompt">
             New to Oneplus Spark? <Link to="/create-account">Create Account</Link>
