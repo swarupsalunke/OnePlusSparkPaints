@@ -100,6 +100,13 @@ const Login = () => {
   };
 
   const selectDemoCredentials = ({ email, password }) => {
+    if (!email || !password) {
+      setError(
+        "Demo credentials are not configured for this panel on the live site."
+      );
+      return;
+    }
+
     setFormData({ email, password });
     setError("");
   };
@@ -309,7 +316,7 @@ const Login = () => {
               {demoCredentials.map(({ role, label, icon, email, password }) => (
                 <button
                   className="role-access-item"
-                  disabled={loading || !email || !password}
+                  disabled={loading}
                   key={role}
                   onClick={() => selectDemoCredentials({ email, password })}
                   type="button"
