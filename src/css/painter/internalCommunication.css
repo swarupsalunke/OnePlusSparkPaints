@@ -1,6 +1,6 @@
 
 .painter-chat-page {
-  padding: 24px;
+  padding: 88px 24px 24px;
   color: #263449;
   min-height: calc(100vh - 80px);
   background: #f7f8fa;
@@ -441,7 +441,7 @@
 
 @media (max-width: 768px) {
   .painter-chat-page {
-    padding: 14px;
+    padding: 80px 14px 14px;
   }
 
   .painter-chat-container {

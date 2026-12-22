@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Building2, Paintbrush, Store } from "lucide-react";
 import { getRegistrationChannels, registerAccount } from "../../services/authService";
+import SearchableStateSelect from "../../components/SearchableStateSelect";
 import "../../css/superadmin/login.css";
 
 const INITIAL_FORM = {
@@ -100,6 +101,10 @@ const CreateAccount = () => {
     }
     if (accountType === "PAINTER" && !form.channelId) {
       setError("Select a channel name.");
+      return;
+    }
+    if (accountType === "DEALER" && !form.state.trim()) {
+      setError("Select a state.");
       return;
     }
 
@@ -277,7 +282,13 @@ const CreateAccount = () => {
                         autoComplete: "tel",
                       })}
                       {renderField("email", "Email Address", { type: "email", autoComplete: "email" })}
-                      {renderField("state", "State", { autoComplete: "address-level1" })}
+                      <label className="registration-field">
+                        <span>State</span>
+                        <SearchableStateSelect
+                          value={form.state}
+                          onChange={(state) => setForm((current) => ({ ...current, state }))}
+                        />
+                      </label>
                       {renderField("district", "District", { autoComplete: "address-level2" })}
                       {renderField("city", "City / Taluka", { autoComplete: "address-level2" })}
                       {renderField("address", "Complete Business Address", { autoComplete: "street-address" })}

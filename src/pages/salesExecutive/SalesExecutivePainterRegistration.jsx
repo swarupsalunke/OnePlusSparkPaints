@@ -41,8 +41,7 @@ const documentFields = [
   { name: "aadhaar", label: "Aadhaar Document", required: true },
   { name: "panCard", label: "PAN Card", required: false },
   { name: "profilePhoto", label: "Profile Photo", required: true },
-  { name: "passbook", label: "Bank Passbook", required: false },
-  { name: "cancelledCheque", label: "Cancelled Cheque", required: false },
+  { name: "passbook", label: "Bank Passbook", required: true },
 ];
 
 const statusLabels = {
@@ -192,8 +191,8 @@ const SalesExecutivePainterRegistration = () => {
       return;
     }
 
-    if (!documents.passbook && !documents.cancelledCheque && !editingRegistration?.passbook && !editingRegistration?.cancelledCheque) {
-      toast.error("Please upload either Passbook or Cancelled Cheque.");
+    if (!documents.passbook && !editingRegistration?.passbook) {
+      toast.error("Please upload a Bank Passbook.");
       return;
     }
 
@@ -699,8 +698,7 @@ const SalesExecutivePainterRegistration = () => {
 
                 <p className="painter-form-help">
                   Maximum 10 MB per file. Upload PDF, JPG, PNG, WEBP, DOC or
-                  DOCX. Profile Photo must be JPG, PNG or WEBP. Aadhaar and Profile Photo are required. Passbook or
-                  Cancelled Cheque is required.
+                  DOCX. Profile Photo must be JPG, PNG or WEBP. Aadhaar, Profile Photo and Bank Passbook are required.
                 </p>
 
                 <div className="painter-document-upload-grid">

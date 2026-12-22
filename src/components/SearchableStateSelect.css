@@ -1,0 +1,98 @@
+.searchable-state-select {
+  position: relative;
+  width: 100%;
+}
+
+.searchable-state-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid #dfe5ed;
+  border-radius: 8px;
+  background: #fff;
+  color: #17243a;
+  font: inherit;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+
+.searchable-state-trigger:focus-visible {
+  outline: 2px solid #ff6900;
+  outline-offset: 1px;
+}
+
+.searchable-state-placeholder {
+  color: #718096;
+}
+
+.searchable-state-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  padding: 8px;
+  border: 1px solid #dfe5ed;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, .16);
+}
+
+.searchable-state-search {
+  width: 100%;
+  height: 38px !important;
+  margin-bottom: 6px;
+  padding: 0 10px !important;
+  border: 1px solid #d1d5db !important;
+  border-radius: 6px !important;
+  background: #fff !important;
+  color: #17243a !important;
+  font: inherit !important;
+}
+
+.searchable-state-options {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.searchable-state-option {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #17243a;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.searchable-state-option:hover,
+.searchable-state-option:focus-visible,
+.searchable-state-option.selected {
+  outline: none;
+  background: #fff1e7;
+  color: #e85d00;
+}
+
+.searchable-state-empty {
+  margin: 0;
+  padding: 9px 10px;
+  color: #718096;
+  font-size: 13px;
+}
+
+.registration-field .searchable-state-trigger {
+  font-size: 12px;
+}
+
+.painter-personal-fields .searchable-state-trigger {
+  font-size: 13px;
+}

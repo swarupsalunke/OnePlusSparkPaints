@@ -213,23 +213,10 @@
 
 .painter-sidebar-item span {
   min-width: 0;
-
-  overflow: hidden;
-
-  text-overflow: ellipsis;
-
-  white-space: nowrap;
-}
-
-.painter-sidebar-item-context {
-  min-height: 48px;
-}
-
-.painter-sidebar-item-context span {
-  white-space: normal;
   line-height: 1.3;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
-
 
 /* Hover */
 
@@ -241,211 +228,6 @@
 
 .painter-sidebar-item:hover svg {
   color: #ffffff;
-}
-
-
-/* =========================================================
-   DASHBOARD GROUP
-========================================================= */
-
-.painter-sidebar-group {
-  width: 100%;
-
-  margin-bottom: 3px;
-}
-
-
-/* =========================================================
-   DASHBOARD ROW
-========================================================= */
-
-.painter-sidebar-dashboard-row {
-  width: 100%;
-
-  display: flex;
-  align-items: stretch;
-
-  box-sizing: border-box;
-}
-
-
-/* Dashboard main button - DEFAULT (BLACK + WHITE) */
-
-.painter-sidebar-dashboard-row .painter-sidebar-dashboard-item {
-  flex: 1;
-
-  width: auto;
-
-  margin: 0;
-
-  border-radius: 8px 0 0 8px;
-
-  background: transparent;
-
-  color: #ffffff;
-
-  font-weight: 500;
-
-  box-shadow: none;
-}
-
-.painter-sidebar-dashboard-row .painter-sidebar-dashboard-item svg {
-  color: #ffffff;
-}
-
-
-/* Dashboard hover - DARK BACKGROUND */
-
-.painter-sidebar-dashboard-row .painter-sidebar-dashboard-item:hover {
-  background: #1b2934;
-
-  color: #ffffff;
-}
-
-
-/* =========================================================
-   DASHBOARD DROPDOWN BUTTON - DEFAULT (BLACK + WHITE)
-========================================================= */
-
-.painter-sidebar-dropdown-btn {
-  width: 35px;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  padding: 0;
-
-  border: none;
-
-  border-radius: 0 8px 8px 0;
-
-  background: transparent;
-
-  color: #ffffff;
-
-  cursor: pointer;
-
-  transition: background 0.2s ease;
-}
-
-.painter-sidebar-dropdown-btn:hover {
-  background: #1b2934;
-}
-
-.painter-sidebar-dropdown-btn svg {
-  stroke-width: 2;
-
-  transition: transform 0.25s ease;
-}
-
-
-/* =========================================================
-   DROPDOWN CHEVRON
-========================================================= */
-
-.painter-sidebar-chevron-open {
-  transform: rotate(180deg);
-}
-
-
-/* =========================================================
-   SUBMENU
-========================================================= */
-
-.painter-sidebar-submenu {
-  margin: 4px 0 5px 7px;
-
-  padding: 3px 0;
-
-  border-left: 1px solid #34434f;
-
-  box-sizing: border-box;
-
-  animation: painterSubmenuOpen 0.2s ease;
-}
-
-@keyframes painterSubmenuOpen {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-
-/* =========================================================
-   SUBMENU ITEM
-========================================================= */
-
-.painter-sidebar-subitem {
-  width: calc(100% - 5px);
-
-  min-height: 36px;
-
-  margin: 1px 0 1px 5px;
-
-  padding: 0 9px;
-
-  display: flex;
-  align-items: center;
-
-  gap: 10px;
-
-  border: none;
-  border-radius: 6px;
-
-  background: transparent;
-
-  color: #8f9ca8;
-
-  font-family: inherit;
-
-  font-size: 11.5px;
-  font-weight: 400;
-
-  text-align: left;
-
-  cursor: pointer;
-
-  box-sizing: border-box;
-
-  transition:
-    background 0.2s ease,
-    color 0.2s ease;
-}
-
-.painter-sidebar-subitem svg {
-  width: 14px;
-  height: 14px;
-
-  flex-shrink: 0;
-
-  color: #7e8c99;
-
-  stroke-width: 1.8;
-}
-
-.painter-sidebar-subitem span {
-  overflow: hidden;
-
-  text-overflow: ellipsis;
-
-  white-space: nowrap;
-}
-
-.painter-sidebar-subitem:hover {
-  background: #1b2934;
-
-  color: #ffffff;
-}
-
-.painter-sidebar-subitem:hover svg {
-  color: #ff7818;
 }
 
 
@@ -645,12 +427,6 @@
     height: 17px;
   }
 
-  .painter-sidebar-subitem {
-    min-height: 38px;
-
-    font-size: 12px;
-  }
-
   .painter-sidebar-footer {
     padding: 10px 10px 14px;
   }
@@ -694,31 +470,6 @@
     height: 16px;
   }
 
-  .painter-sidebar-dropdown-btn {
-    width: 34px;
-  }
-
-  .painter-sidebar-submenu {
-    margin-left: 6px;
-  }
-
-  .painter-sidebar-subitem {
-    min-height: 36px;
-
-    margin-left: 4px;
-
-    padding: 0 8px;
-
-    gap: 9px;
-
-    font-size: 11.5px;
-  }
-
-  .painter-sidebar-subitem svg {
-    width: 14px;
-    height: 14px;
-  }
-
   .painter-sidebar-footer {
     padding: 9px 8px 12px;
   }
@@ -739,65 +490,12 @@
     font-size: 11.5px;
   }
 
-  .painter-sidebar-subitem {
-    font-size: 11px;
-  }
 }
 
 
 /* =========================================================
    🟠 ACTIVE STATES - SIRF ACTIVE PAGE KO ORANGE
 ========================================================= */
-
-/* Active Dashboard Item - ORANGE */
-
-.painter-sidebar-dashboard-item.painter-sidebar-active {
-  background: #ff7818 !important;
-  color: #ffffff !important;
-  font-weight: 600;
-  box-shadow: 0 3px 8px rgba(255, 120, 24, 0.16);
-}
-
-.painter-sidebar-dashboard-item.painter-sidebar-active svg {
-  color: #ffffff !important;
-}
-
-
-/* Active Dropdown Button - ORANGE */
-
-.painter-sidebar-dropdown-active {
-  background: #ff7818 !important;
-  color: #ffffff !important;
-}
-
-.painter-sidebar-dropdown-active svg {
-  color: #ffffff !important;
-}
-
-
-/* Active Submenu Item - ORANGE */
-
-.painter-sidebar-subitem-active {
-  background: rgba(255, 120, 24, 0.13) !important;
-  color: #ff7818 !important;
-  font-weight: 600 !important;
-  border-left: 2px solid #ff7818;
-}
-
-.painter-sidebar-subitem-active svg {
-  color: #ff7818 !important;
-  stroke-width: 2;
-}
-
-.painter-sidebar-subitem-active:hover {
-  background: rgba(255, 120, 24, 0.17) !important;
-  color: #ff7818 !important;
-}
-
-.painter-sidebar-subitem-active:hover svg {
-  color: #ff7818 !important;
-}
-
 
 /* Active Main Menu Item - ORANGE */
 

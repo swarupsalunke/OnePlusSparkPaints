@@ -82,6 +82,8 @@ const toDateInputValue = (value) => {
 
 const LoyaltyTierManagement = () => {
     const [tiers, setTiers] = useState([]);
+    const [directCashRewardChart, setDirectCashRewardChart] = useState([]);
+    const [voiceMilestones, setVoiceMilestones] = useState([]);
     const [stats, setStats] = useState({
         total: 0,
         active: 0,
@@ -134,6 +136,8 @@ const LoyaltyTierManagement = () => {
             }
 
             setTiers(data.tiers || []);
+            setDirectCashRewardChart(data.directCashRewardChart || []);
+            setVoiceMilestones(data.voiceOfPainterMilestones || []);
         } catch (err) {
             setError(err.message || "Failed to load loyalty tiers");
         } finally {
@@ -1070,6 +1074,73 @@ const LoyaltyTierManagement = () => {
                         </tbody>
                     </table>
                 </div>
+            </div>
+
+            <div className="spark-club-extra-charts">
+                <section className="product-points-card spark-club-cash-chart">
+                    <div className="section-header product-points-header">
+                        <div>
+                            <h2>Direct Cash Rewards</h2>
+                            <p>Painter direct cashback rewards by product category and bucket size.</p>
+                        </div>
+                        <span className="product-points-note">Cash scan reward chart</span>
+                    </div>
+                    <div className="product-points-table-wrap">
+                        <table className="product-points-table">
+                            <thead>
+                                <tr>
+                                    <th>Category</th>
+                                    <th>Product</th>
+                                    <th>20 Ltr. Cash</th>
+                                    <th>10 Ltr. Cash</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {directCashRewardChart.map((item, index) => (
+                                    <tr key={`${item.category}-${item.product}-${index}`}>
+                                        <td><strong>{item.category}</strong></td>
+                                        <td>{item.product}</td>
+                                        <td>₹{Number(item.cash20L || 0).toLocaleString("en-IN")}</td>
+                                        <td>
+                                            {item.cash10L === "-"
+                                                ? "-"
+                                                : `₹${Number(item.cash10L || 0).toLocaleString("en-IN")}`}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section className="product-points-card spark-club-feedback-chart">
+                    <div className="section-header product-points-header">
+                        <div>
+                            <h2>Voice of Painter Rewards</h2>
+                            <p>Rewards for feedback and painter voice submissions.</p>
+                        </div>
+                    </div>
+                    <div className="product-points-table-wrap">
+                        <table className="product-points-table">
+                            <thead>
+                                <tr>
+                                    <th>Feedback Count</th>
+                                    <th>Reward</th>
+                                    <th>Benefit</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {voiceMilestones.map((item) => (
+                                    <tr key={item.feedbackCount}>
+                                        <td><strong>{item.feedbackCount} Feedback</strong></td>
+                                        <td>{item.reward}</td>
+                                        <td>{item.benefit}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
             </div>
 
             {/* =================================================

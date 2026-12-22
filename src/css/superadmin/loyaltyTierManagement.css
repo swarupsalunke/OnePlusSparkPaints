@@ -2111,6 +2111,28 @@
     background: #fff;
 }
 
+.spark-club-extra-charts {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.spark-club-extra-charts .product-points-card {
+    margin-bottom: 0;
+}
+
+.spark-club-cash-chart .product-points-table,
+.spark-club-feedback-chart .product-points-table {
+    min-width: 0;
+}
+
+@media (max-width: 1100px) {
+    .spark-club-extra-charts {
+        grid-template-columns: 1fr;
+    }
+}
+
 .loyalty-feedback {
     margin: 0 0 10px;
     padding: 9px 12px;

@@ -5,7 +5,7 @@
 .painter-product-images-page {
     width: 100%;
     min-height: 100vh;
-    padding: 24px;
+    padding: 88px 24px 24px;
     box-sizing: border-box;
     background: #ffffff;
     color: #1e293b;
@@ -215,7 +215,7 @@
 
 @media (max-width: 800px) {
     .painter-product-images-page {
-        padding: 20px;
+        padding: 88px 20px 20px;
     }
 
     .painter-product-images-card {
@@ -238,7 +238,7 @@
 
 @media (max-width: 520px) {
     .painter-product-images-page {
-        padding: 14px;
+        padding: 80px 14px 14px;
     }
 
     .painter-product-images-header {
@@ -289,7 +289,7 @@
 
 @media (max-width: 360px) {
     .painter-product-images-page {
-        padding: 12px;
+        padding: 80px 12px 12px;
     }
 
     .painter-product-images-card {

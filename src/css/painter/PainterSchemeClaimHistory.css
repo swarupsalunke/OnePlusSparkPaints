@@ -1,5 +1,5 @@
 .painter-scheme-claim-history-page {
-  padding: 24px;
+  padding: 88px 24px 24px;
 }
 
 .painter-scheme-claim-history-page header,
@@ -25,4 +25,30 @@
 
 .painter-scheme-claim-history-list h2 {
   margin: 0;
+}
+
+@media (max-width: 640px) {
+  .painter-scheme-claim-history-page {
+    padding: 80px 16px 16px;
+  }
+
+  .painter-scheme-claim-history-page header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .painter-scheme-claim-history-page header button {
+    min-height: 40px;
+  }
+
+  .painter-scheme-claim-history-list article {
+    padding: 14px;
+  }
+
+  .painter-scheme-claim-history-list article > div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
 }

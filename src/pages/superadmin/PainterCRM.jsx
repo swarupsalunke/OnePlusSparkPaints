@@ -1251,6 +1251,21 @@ const TaskList = ({ tasks, onUpdate, saving, role, actorId }) => {
 
 const FeedbackList = ({ entries }) => (
   <section className="painter-crm-detail-section">
+    <div className="painter-crm-voice-milestones">
+      {[
+        [5, "500 Points"],
+        [25, "Branded Guard + T-Shirt"],
+        [50, "Gift / Certificate"],
+        [100, "Trophy + Annual Event"],
+        [250, "Lucky Gift + Night Stay"],
+      ].map(([count, reward]) => (
+        <article key={count} className={entries.length >= count ? "achieved" : ""}>
+          <strong>{count} Feedback</strong>
+          <span>{reward}</span>
+          <small>{entries.length >= count ? "Achieved" : `${Math.max(0, count - entries.length)} remaining`}</small>
+        </article>
+      ))}
+    </div>
     {entries.map((item) => (
       <article className="painter-crm-list-item" key={`${item.submissionType}-${item._id}`}>
         <div>

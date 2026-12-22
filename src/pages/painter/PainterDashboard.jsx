@@ -269,7 +269,7 @@ const PainterDashboard = () => {
         <div className="painter-account-affiliation" id="account-affiliation">
           <div className="painter-account-icon"><Building2 size={20} /></div>
           <div>
-            <span>My Store / Dealer / Franchise</span>
+            <span>My Source</span>
             <strong>{painter?.registrationSource?.name || "Not linked to a Store, Dealer or Franchise"}</strong>
             <small>
               {painter?.registrationSource?.label || "Registration channel"}

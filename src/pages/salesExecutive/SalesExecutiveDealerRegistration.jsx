@@ -46,7 +46,6 @@ const DOCUMENT_FIELDS = [
   { name: "aadhaar", label: "Aadhaar", required: true },
   { name: "shopPhotograph", label: "Shop Photograph", required: true },
   { name: "businessLicence", label: "Business Licence", required: false },
-  { name: "cancelledCheque", label: "Cancelled Cheque", required: true },
   { name: "bankPassbook", label: "Bank Passbook", required: true },
 ];
 

@@ -148,7 +148,6 @@ const DealerProfileManagement = () => {
         const requiredFiles = [
             ["aadhaar", "Aadhaar"],
             ["shopPhotograph", "Shop Photograph"],
-            ["cancelledCheque", "Cancelled Cheque"],
             ["bankPassbook", "Bank Passbook"],
         ];
         const missing = requiredFiles
@@ -375,14 +374,19 @@ const DealerProfileManagement = () => {
                     </div>
                 )}
 
-                {kycStatus === "APPROVED" ? (
-                    <p className="dealer-kyc-message">Your KYC is approved. All Dealer portal features are now available.</p>
-                ) : kycStatus === "PENDING" ? (
+                {kycStatus === "APPROVED" && (
+                    <p className="dealer-kyc-message">
+                        Your KYC is approved. All Dealer portal features are now available.
+                        Submitted details remain editable; submitting changes will send them for verification again.
+                    </p>
+                )}
+                {kycStatus === "PENDING" && (
                     <p className="dealer-kyc-message">Your documents are under review. Portal features will be available after approval.</p>
-                ) : !personalInfoSaved ? (
+                )}
+                {!personalInfoSaved && (
                     <p className="dealer-kyc-message">Save your personal and business information below before uploading KYC documents.</p>
-                ) : (
-                    <form className="dealer-kyc-form" onSubmit={handleKycSubmit}>
+                )}
+                <form className="dealer-kyc-form" onSubmit={handleKycSubmit}>
                         <div className="dealer-kyc-form-grid">
                             {[
                                 ["aadhaarNumber", "Aadhaar Number", "text"],
@@ -411,7 +415,6 @@ const DealerProfileManagement = () => {
                                 ["panCard", "PAN Card (optional)", kycDocuments.panCard],
                                 ["gstCertificate", "GST Certificate (optional)", kycDocuments.gstCertificate],
                                 ["shopPhotograph", "Shop Photograph", kycDocuments.shopPhotograph],
-                                ["cancelledCheque", "Cancelled Cheque", kycDocuments.cancelledCheque],
                                 ["bankPassbook", "Bank Passbook", kycDocuments.bankPassbook],
                             ].map(([name, label, uploaded]) => (
                                 <label className="dealer-kyc-document" key={name}>
@@ -426,11 +429,10 @@ const DealerProfileManagement = () => {
                                 </label>
                             ))}
                         </div>
-                        <button className="dealer-kyc-submit" type="submit" disabled={kycSubmitting}>
+                        <button className="dealer-kyc-submit" type="submit" disabled={kycSubmitting || !personalInfoSaved}>
                             {kycSubmitting ? "Submitting..." : "Submit KYC for Approval"}
                         </button>
-                    </form>
-                )}
+                </form>
             </section>
 
             <div className="dealer-profile-image-card">

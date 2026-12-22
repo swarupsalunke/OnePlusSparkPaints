@@ -920,6 +920,48 @@
   color: #68778c;
 }
 
+.painter-crm-voice-milestones {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.painter-crm-voice-milestones article {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid #e6edf5;
+  border-radius: 9px;
+  background: #f9fbfd;
+}
+
+.painter-crm-voice-milestones article.achieved {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.painter-crm-voice-milestones strong,
+.painter-crm-voice-milestones span,
+.painter-crm-voice-milestones small {
+  display: block;
+}
+
+.painter-crm-voice-milestones strong {
+  color: #172033;
+  font-size: 11px;
+}
+
+.painter-crm-voice-milestones span {
+  color: #d65f00;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.painter-crm-voice-milestones small {
+  color: #68778c;
+  font-size: 10px;
+}
+
 .painter-crm-history-table {
   max-height: 380px;
 }
@@ -1187,6 +1229,10 @@
   }
 
   .painter-crm-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .painter-crm-voice-milestones {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

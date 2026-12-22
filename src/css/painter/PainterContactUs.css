@@ -48,6 +48,7 @@
 
 .painter-contact-item {
     min-height: 124px;
+    min-width: 0;
     padding: 24px 26px;
     box-sizing: border-box;
     display: flex;
@@ -171,7 +172,7 @@
     }
 
     .painter-contact-us-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 18px;
     }
 

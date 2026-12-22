@@ -5,6 +5,7 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import SearchableStateSelect from "../../components/SearchableStateSelect";
 import "../../css/painter/PainterMyProfile.css";
 
 const getProfileImageUrl = (image, apiBaseUrl) => {
@@ -135,6 +136,10 @@ const PainterMyProfile = () => {
       toast.error("Upload a profile photo before continuing to KYC");
       return;
     }
+    if (addressFieldsStarted && !personalDetails.state.trim()) {
+      toast.error("Select a state");
+      return;
+    }
 
     try {
       setSavingPersonalInfo(true);
@@ -177,8 +182,8 @@ const PainterMyProfile = () => {
       toast.error("Upload a profile photo");
       return;
     }
-    if (!docs.bankPassbook && !docs.cancelledCheque && !kycFiles.bankPassbook && !kycFiles.cancelledCheque) {
-      toast.error("Upload a bank passbook or cancelled cheque");
+    if (!docs.bankPassbook && !kycFiles.bankPassbook) {
+      toast.error("Upload a bank passbook");
       return;
     }
 
@@ -316,7 +321,13 @@ const PainterMyProfile = () => {
             </label>
             <label>
               State
-              <input name="state" value={personalDetails.state} onChange={handlePersonalDetailChange} required={addressFieldsStarted} />
+              <SearchableStateSelect
+                value={personalDetails.state}
+                onChange={(state) => {
+                  setPersonalDetails((current) => ({ ...current, state }));
+                  setPersonalInfoSaved(false);
+                }}
+              />
             </label>
             <label>
               PIN Code
@@ -357,10 +368,17 @@ const PainterMyProfile = () => {
           </span>
         </div>
 
-        {profile.kycStatus === "APPROVED" ? (
-          <p className="painter-kyc-notice">Your KYC has been approved. Your submitted documents are available for verification purposes.</p>
-        ) : (
-          <form className="painter-kyc-form" onSubmit={submitKyc}>
+        {profile.kycStatus === "APPROVED" && (
+          <p className="painter-kyc-notice">
+            Your KYC has been approved. Your submitted details and document status are shown below.
+            Submitting changes will send them for verification again.
+          </p>
+        )}
+        {profile.kycStatus === "PENDING" && (
+          <p className="painter-kyc-notice">Your KYC documents are under review.</p>
+        )}
+
+        <form className="painter-kyc-form" onSubmit={submitKyc}>
             <div className="painter-kyc-fields">
               <label>
                 Aadhaar Number
@@ -403,7 +421,6 @@ const PainterMyProfile = () => {
               {[
                 ["aadhaar", "Aadhaar Document", profile.kycDocuments?.aadhaar],
                 ["bankPassbook", "Bank Passbook", profile.kycDocuments?.bankPassbook],
-                ["cancelledCheque", "Cancelled Cheque", profile.kycDocuments?.cancelledCheque],
                 ["panCard", "PAN Card (optional)", profile.kycDocuments?.panCard],
               ].map(([name, label, uploaded]) => (
                 <label className="painter-kyc-file" key={name}>
@@ -422,8 +439,7 @@ const PainterMyProfile = () => {
             <button className="painter-kyc-submit" type="submit" disabled={submittingKyc || !personalInfoSaved}>
               {submittingKyc ? "Submitting..." : "Submit KYC for Verification"}
             </button>
-          </form>
-        )}
+        </form>
       </section>
     </div>
   );

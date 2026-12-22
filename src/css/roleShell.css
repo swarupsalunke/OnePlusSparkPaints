@@ -1,0 +1,398 @@
+:root {
+  --panel-sidebar: #071522;
+  --panel-background: #f4f6fa;
+  --panel-surface: #ffffff;
+  --panel-border: #e5eaf1;
+  --panel-text: #172554;
+  --panel-muted: #667085;
+  --panel-accent: #ff6b00;
+  --panel-radius: 12px;
+}
+
+.dashboard,
+.dealer-layout,
+.painter-layout,
+.sales-executive-layout {
+  background: var(--panel-background);
+  color: var(--panel-text);
+}
+
+.dashboard-sidebar,
+.dealer-sidebar,
+.painter-sidebar,
+.sales-executive-sidebar {
+  background: var(--panel-sidebar);
+  border-right-color: rgba(255, 255, 255, 0.08);
+}
+
+.dealer-sidebar-header,
+.painter-sidebar-header,
+.sales-executive-sidebar-header {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.dealer-sidebar-header span,
+.dealer-navbar-brand h2 {
+  color: var(--panel-accent);
+}
+
+.dealer-sidebar-menu-item.active {
+  color: #ffffff;
+  background: linear-gradient(90deg, #ff6500, #ff7b00);
+  box-shadow: 0 4px 12px rgba(255, 105, 0, 0.22);
+}
+
+.dealer-sidebar-menu-item:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.dealer-sidebar-menu-item.active:hover {
+  background: linear-gradient(90deg, #ff6500, #ff7b00);
+}
+
+.painter-sidebar-main-active,
+.painter-sidebar-subitem-active {
+  color: #ffffff !important;
+  background: linear-gradient(90deg, #ff6500, #ff7b00) !important;
+  border-left-color: transparent;
+}
+
+.painter-sidebar-main-active svg,
+.painter-sidebar-subitem-active svg {
+  color: #ffffff !important;
+}
+
+.painter-sidebar-main-active:hover,
+.painter-sidebar-subitem-active:hover {
+  color: #ffffff !important;
+  background: linear-gradient(90deg, #ff6500, #ff7b00) !important;
+}
+
+.painter-sidebar-main-active:hover svg,
+.painter-sidebar-subitem-active:hover svg {
+  color: #ffffff !important;
+}
+
+.dashboard-content,
+.dealer-layout-content,
+.painter-layout-content,
+.sales-executive-layout-content {
+  background: var(--panel-background);
+}
+
+.dealer-navbar {
+  width: calc(100% - 240px);
+  height: 70px;
+  margin-left: 240px;
+  background: var(--panel-surface);
+  border-bottom: 1px solid var(--panel-border);
+  box-shadow: none;
+}
+
+.dealer-navbar-brand span,
+.dealer-navbar-details strong {
+  color: var(--panel-text);
+}
+
+.dealer-navbar-details span {
+  color: var(--panel-muted);
+}
+
+.dealer-navbar-menu-btn,
+.dealer-navbar-icon-btn {
+  color: #344054;
+}
+
+.dealer-layout-content {
+  margin-left: 240px;
+}
+
+.painter-navbar {
+  left: 240px;
+  height: 70px;
+}
+
+.painter-layout-content {
+  margin-left: 240px;
+  background: var(--panel-background);
+}
+
+.painter-sidebar-header h2,
+.painter-sidebar-header span {
+  color: #ffffff;
+}
+
+.sales-executive-sidebar {
+  top: 0;
+  width: 240px;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.sales-executive-navbar {
+  width: calc(100% - 240px);
+  margin-left: 240px;
+}
+
+.sales-executive-layout-content {
+  margin-left: 240px;
+}
+
+.crm-dashboard,
+.dealer-dashboard,
+.painter-dashboard,
+.sales-executive-dashboard {
+  background: var(--panel-background);
+  color: var(--panel-text);
+}
+
+.dashboard-stat-card-new,
+.painter-summary-card,
+.painter-dashboard-card,
+.dealer-dashboard-card,
+.dealer-dashboard-section,
+.dealer-dashboard-quick-actions,
+.sales-executive-dashboard-card,
+.sales-executive-quick-actions {
+  border-color: var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.dashboard-stat-card-new:hover,
+.painter-summary-card-link:hover,
+.sales-executive-dashboard-card:hover {
+  border-color: #ffd2b3;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+.dashboard-page-header h1,
+.dealer-dashboard-header h1,
+.painter-dashboard-header h1,
+.sales-executive-dashboard-header h1 {
+  color: var(--panel-text);
+}
+
+.painter-quick-action,
+.painter-view-reward-btn,
+.dealer-dashboard-action-grid button,
+.sales-executive-quick-action,
+.dashboard-refresh-btn,
+.dashboard-customize-btn {
+  border-radius: 8px;
+}
+
+.painter-quick-action.active,
+.dealer-dashboard-empty button,
+.dealer-dashboard-action-grid button:hover,
+.sales-executive-quick-action:hover {
+  border-color: var(--panel-accent);
+  background: var(--panel-accent);
+  color: #ffffff;
+}
+
+.dealer-dashboard-action-grid button:hover svg,
+.sales-executive-quick-action:hover svg {
+  color: #ffffff;
+}
+
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) button,
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) input,
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) select,
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) textarea {
+  font-family: inherit;
+}
+
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) button:not([class*="icon"]):not([class*="Icon"]):not([class*="menu"]):not([class*="Menu"]):not([class*="close"]):not([class*="Close"]):not([class*="avatar"]):not([class*="Avatar"]):not([class*="circle"]):not([class*="Circle"]):not([class*="toggle"]):not([class*="Toggle"]):not([class*="more"]):not([class*="More"]):not([class*="dots"]):not([class*="Dots"]) {
+  border-radius: 8px;
+}
+
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) select,
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) textarea {
+  border-radius: 8px;
+}
+
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) button:focus-visible,
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) a:focus-visible,
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) input:focus-visible,
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) select:focus-visible,
+:where(
+  .dashboard-content,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content
+) textarea:focus-visible {
+  outline: 2px solid rgba(255, 107, 0, 0.55);
+  outline-offset: 2px;
+}
+
+@media (min-width: 1025px) {
+  .dashboard-sidebar,
+  .dealer-sidebar,
+  .painter-sidebar {
+    width: 240px;
+  }
+
+  .dashboard-main {
+    margin-left: 240px;
+  }
+
+  .dealer-sidebar {
+    top: 0;
+  }
+
+  .painter-sidebar-header {
+    min-height: 70px;
+  }
+
+  .painter-dashboard {
+    background: var(--panel-background);
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .dashboard-sidebar,
+  .dealer-sidebar,
+  .painter-sidebar,
+  .sales-executive-sidebar {
+    width: 220px;
+  }
+
+  .dashboard-main,
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content {
+    margin-left: 220px;
+  }
+
+  .dealer-navbar,
+  .sales-executive-navbar {
+    width: calc(100% - 220px);
+    margin-left: 220px;
+  }
+
+  .painter-navbar {
+    left: 220px;
+  }
+}
+
+@media (max-width: 768px) {
+  .dealer-navbar,
+  .sales-executive-navbar {
+    width: 100%;
+    margin-left: 0;
+    min-height: 64px;
+  }
+
+  .dealer-navbar {
+    height: 64px;
+  }
+
+  .dealer-sidebar {
+    top: 0;
+    background: var(--panel-sidebar);
+  }
+
+  .dealer-layout-content,
+  .painter-layout-content,
+  .sales-executive-layout-content {
+    margin-left: 0;
+  }
+
+  .painter-navbar {
+    left: 0;
+    height: 64px;
+  }
+
+  .sales-executive-sidebar {
+    top: 0;
+    width: min(300px, 84vw);
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .dealer-footer,
+  .sales-executive-footer {
+    background: var(--panel-surface);
+    border-top-color: var(--panel-border);
+  }
+
+  .dealer-footer-menu {
+    background: var(--panel-surface);
+  }
+
+  .dealer-footer-item {
+    color: #475467;
+  }
+
+  .dealer-footer-item.active {
+    color: var(--panel-accent);
+    background: #fff3e8;
+  }
+
+  .painter-dashboard {
+    background: var(--panel-background);
+  }
+}

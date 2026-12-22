@@ -282,8 +282,8 @@ const DealerSparkClub = () => {
 
   const submitRegistration = async (event) => {
     event.preventDefault();
-    if (!documents.aadhaar || !documents.profilePhoto || (!documents.passbook && !documents.cancelledCheque)) {
-      toast.error("Aadhaar, Profile Photo and Passbook or Cancelled Cheque are required.");
+    if (!documents.aadhaar || !documents.profilePhoto || !documents.passbook) {
+      toast.error("Aadhaar, Profile Photo and Bank Passbook are required.");
       return;
     }
     const body = new FormData();
@@ -423,8 +423,7 @@ const DealerSparkClub = () => {
                   ["aadhaar", "Aadhaar Document", true],
                   ["panCard", "PAN Card", false],
                   ["profilePhoto", "Profile Photo", true],
-                  ["passbook", "Bank Passbook", false],
-                  ["cancelledCheque", "Cancelled Cheque", false],
+                  ["passbook", "Bank Passbook", true],
                 ].map(([key, label, required]) => (
                   <label key={key}>{label}{required ? " *" : ""}
                     <input type="file" accept={key === "profilePhoto" ? "image/jpeg,image/png,image/webp" : ".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"} onChange={(event) => setDocuments((old) => ({ ...old, [key]: event.target.files?.[0] }))} />
