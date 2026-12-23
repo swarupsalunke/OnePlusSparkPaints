@@ -468,7 +468,7 @@ const Dashboard = () => {
       {/* PAGE HEADER */}
       <div className="dashboard-page-header">
         <div className="dashboard-welcome">
-          <span className="dashboard-eyebrow">Welcome back,</span>
+          <span className="dashboard-eyebrow">Welcome back</span>
           <div className="dashboard-title-row">
             <h2>{isStoreManager ? currentUser.name || "Store Manager" : "Super Admin"}</h2>
             <span className="admin-role-badge">{isStoreManager ? "Store Manager" : "Super Admin"}</span>
