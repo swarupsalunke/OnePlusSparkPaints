@@ -1,4 +1,9 @@
 .token-management-page {
+  --token-accent: #ff6b00;
+  --token-accent-hover: #e85f00;
+  --token-accent-soft: #fff3e8;
+  --token-accent-border: #ffd2b3;
+  --token-accent-focus: rgba(255, 107, 0, 0.14);
   display: grid;
   gap: 20px;
   color: #172033;
@@ -48,8 +53,8 @@
   flex: 0 0 40px;
   place-items: center;
   border-radius: 10px;
-  background: #edf2ff;
-  color: #3156bd;
+  background: var(--token-accent-soft);
+  color: var(--token-accent);
 }
 
 .token-summary-card div {
@@ -89,8 +94,8 @@
 }
 
 .token-tabs button.active {
-  border-color: #3156bd;
-  background: #3156bd;
+  border-color: var(--token-accent);
+  background: var(--token-accent);
   color: #fff;
 }
 
@@ -157,8 +162,8 @@
 .token-config-form select:focus,
 .token-filter-tools select:focus,
 .token-search input:focus {
-  border-color: #456bd0;
-  box-shadow: 0 0 0 3px #456bd01a;
+  border-color: var(--token-accent);
+  box-shadow: 0 0 0 3px var(--token-accent-focus);
 }
 
 .token-config-form input[readonly] {
@@ -193,12 +198,12 @@
 }
 
 .token-primary-button {
-  background: #3156bd;
+  background: var(--token-accent);
   color: #fff;
 }
 
 .token-primary-button:hover {
-  background: #24479f;
+  background: var(--token-accent-hover);
 }
 
 .token-secondary-button {
@@ -226,9 +231,9 @@
   align-content: start;
   gap: 13px;
   padding: 16px;
-  border: 1px solid #cfe5ed;
+  border: 1px solid var(--token-accent-border);
   border-radius: 10px;
-  background: #fbfdfe;
+  background: #fffdfb;
 }
 
 .token-generation-card h3 {
@@ -236,8 +241,8 @@
   margin: 0;
   padding: 11px 12px;
   border-radius: 7px;
-  background: #dff1f7;
-  color: #315d70;
+  background: var(--token-accent-soft);
+  color: #9a4314;
   font-size: 15px;
   font-weight: 600;
 }
@@ -268,8 +273,8 @@
 
 .token-generation-card input:focus,
 .token-generation-card select:focus {
-  border-color: #456bd0;
-  box-shadow: 0 0 0 3px #456bd01a;
+  border-color: var(--token-accent);
+  box-shadow: 0 0 0 3px var(--token-accent-focus);
 }
 
 .token-id-input {
@@ -307,15 +312,21 @@
   font-size: 12px;
 }
 
+.token-config-missing a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 .token-reward-snapshot {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: repeat(6, minmax(110px, 1fr));
   gap: 10px;
   padding: 14px;
-  border: 1px solid #dce6fa;
+  border: 1px solid var(--token-accent-border);
   border-radius: 9px;
-  background: #f2f6ff;
+  background: #fff8f1;
 }
 
 .token-reward-snapshot div {
@@ -329,7 +340,7 @@
 }
 
 .token-reward-snapshot strong {
-  color: #1d397f;
+  color: #9a4314;
   font-size: 16px;
 }
 
@@ -516,8 +527,8 @@
 }
 
 .token-status.status-not-used {
-  background: #edf3ff;
-  color: #3558a7;
+  background: var(--token-accent-soft);
+  color: #9a4314;
 }
 
 .token-status.status-expired {
@@ -539,8 +550,8 @@
 .token-actions button:hover,
 .token-generated-item button:hover,
 .token-icon-button:hover {
-  border-color: #aebfe9;
-  color: #3156bd;
+  border-color: var(--token-accent-border);
+  color: var(--token-accent);
 }
 
 .token-empty,

@@ -789,6 +789,32 @@
     border-color: #9e8bd3;
 }
 
+.product-packing-size-input {
+    position: relative;
+}
+
+.product-edit-grid .product-packing-size-input input {
+    padding-right: 42px;
+}
+
+.product-packing-size-input span {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    color: #788297;
+    font-size: 9px;
+    font-weight: 700;
+    pointer-events: none;
+    transform: translateY(-50%);
+}
+
+.product-packing-size-input + small {
+    display: block;
+    margin-top: 5px;
+    color: #788297;
+    font-size: 8px;
+}
+
 .product-description-field {
     grid-column: 1 / -1;
 }

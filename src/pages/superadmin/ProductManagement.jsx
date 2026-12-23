@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import "../../css/superadmin/productmanagement.css";
 import { getMediaUrl } from "../../utils/mediaUrl";
+import { formatPackingSize } from "../../utils/packingSize";
 import { API_BASE_URL } from "../../config/api";
 
 const DEFAULT_PRODUCT_CATEGORIES = [
@@ -171,10 +172,6 @@ const ProductManagement = () => {
         ...productAttributes.groups,
         ...products.map((product) => product.group),
     ]);
-    const packingSizeOptions = getUniqueValues([
-        ...productAttributes.packingSizes,
-        ...products.map((product) => product.packingSize),
-    ]);
 
     //     =
     // FETCH PRODUCTS
@@ -307,7 +304,14 @@ const ProductManagement = () => {
                 },
             });
 
-            setEditingProduct(response.data.product);
+            const product = response.data.product;
+            const numericPackingSize = String(product.packingSize || "").match(
+                /^(\d+(?:\.\d+)?)(?:\s*(?:L|LTR|LITRE|LITER))?$/i
+            )?.[1];
+            setEditingProduct({
+                ...product,
+                packingSize: numericPackingSize || "",
+            });
             setEditProductImage(null);
             setEditProductImagePreview(null);
             setShowEditModal(true);
@@ -780,7 +784,7 @@ const ProductManagement = () => {
             product.subCategory,
             getProductCompany(product),
             product.group,
-            product.packingSize,
+            formatPackingSize(product.packingSize),
             product.mrp,
             product.status,
             product.saleEnabled === false ? "No" : "Yes",
@@ -1237,7 +1241,7 @@ const ProductManagement = () => {
                                                 </td>
 
                                                 <td>
-                                                    {product.packingSize}
+                                                    {formatPackingSize(product.packingSize)}
                                                 </td>
 
                                                 <td>
@@ -1432,7 +1436,7 @@ const ProductManagement = () => {
 
                             <div>
                                 <label>Packing Size</label>
-                                <strong>{selectedProduct.packingSize || "-"}</strong>
+                                <strong>{formatPackingSize(selectedProduct.packingSize) || "-"}</strong>
                             </div>
 
                             <div>
@@ -1692,26 +1696,30 @@ const ProductManagement = () => {
                                 </div>
 
                                 <div>
-                                    {renderAttributeLabel(
-                                        "Packing Size",
-                                        "packingSize",
-                                        "editingProduct"
-                                    )}
-                                    <select
-                                        required
-                                        value={editingProduct.packingSize || ""}
-                                        onChange={(e) =>
-                                            setEditingProduct({
-                                                ...editingProduct,
-                                                packingSize: e.target.value,
-                                            })
-                                        }
-                                    >
-                                        <option value="">Select Packing Size</option>
-                                        {packingSizeOptions.map((packingSize) => (
-                                            <option key={packingSize} value={packingSize}>{packingSize}</option>
-                                        ))}
-                                    </select>
+                                    <label htmlFor="edit-packing-size">Packing Size (LTR)</label>
+                                    <div className="product-packing-size-input">
+                                        <input
+                                            id="edit-packing-size"
+                                            required
+                                            type="text"
+                                            inputMode="decimal"
+                                            pattern="(?=.*[1-9])[0-9]+([.][0-9]+)?"
+                                            title="Enter a positive number only. LTR is added automatically."
+                                            maxLength="12"
+                                            value={editingProduct.packingSize || ""}
+                                            onChange={(e) => {
+                                                const value = e.target.value;
+                                                if (/^\d*(?:\.\d*)?$/.test(value)) {
+                                                    setEditingProduct({
+                                                        ...editingProduct,
+                                                        packingSize: value,
+                                                    });
+                                                }
+                                            }}
+                                        />
+                                        <span>LTR</span>
+                                    </div>
+                                    <small>Enter the number only; LTR is added automatically.</small>
                                 </div>
 
                                 <div>
@@ -2044,26 +2052,30 @@ const ProductManagement = () => {
                                 </div>
 
                                 <div>
-                                    {renderAttributeLabel(
-                                        "Packing Size",
-                                        "packingSize",
-                                        "newProduct"
-                                    )}
-                                    <select
-                                        required
-                                        value={newProduct.packingSize}
-                                        onChange={(e) =>
-                                            setNewProduct({
-                                                ...newProduct,
-                                                packingSize: e.target.value,
-                                            })
-                                        }
-                                    >
-                                        <option value="">Select Packing Size</option>
-                                        {packingSizeOptions.map((packingSize) => (
-                                            <option key={packingSize} value={packingSize}>{packingSize}</option>
-                                        ))}
-                                    </select>
+                                    <label htmlFor="new-packing-size">Packing Size (LTR)</label>
+                                    <div className="product-packing-size-input">
+                                        <input
+                                            id="new-packing-size"
+                                            required
+                                            type="text"
+                                            inputMode="decimal"
+                                            pattern="(?=.*[1-9])[0-9]+([.][0-9]+)?"
+                                            title="Enter a positive number only. LTR is added automatically."
+                                            maxLength="12"
+                                            value={newProduct.packingSize}
+                                            onChange={(e) => {
+                                                const value = e.target.value;
+                                                if (/^\d*(?:\.\d*)?$/.test(value)) {
+                                                    setNewProduct({
+                                                        ...newProduct,
+                                                        packingSize: value,
+                                                    });
+                                                }
+                                            }}
+                                        />
+                                        <span>LTR</span>
+                                    </div>
+                                    <small>Enter the number only; LTR is added automatically.</small>
                                 </div>
 
                                 <div>

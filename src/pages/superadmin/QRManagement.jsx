@@ -133,7 +133,7 @@ const getCalculatedProductPoints = (product, rules = []) => {
 
   const productKey = normalizeProductKey(product.productName);
   const sizeMatch = String(product.packingSize || "").match(
-    /(?:^|\D)(10|20)\s*(?:L|LTR|LITRE|LITER)\b/i
+    /^\s*(10|20)(?:\s*(?:L|LTR|LITRE|LITER)\b)?(?:\s*(?:BUCKET|DRUM|CAN))?\s*$/i
   );
   if (!sizeMatch) return "";
 

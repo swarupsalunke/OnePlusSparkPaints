@@ -276,7 +276,7 @@ const Sidebar = () => {
 
 
           {/* QR Management */}
-          <NavLink
+          {/* <NavLink
             to="/qr-management"
             className={({ isActive }) =>
               `dashboard-nav-item ${isActive ? "active" : ""}`
@@ -284,7 +284,7 @@ const Sidebar = () => {
           >
             <QrCode size={19} />
             <span>QR Management</span>
-          </NavLink>
+          </NavLink> */}
 
           <NavLink
             to="/token-management"

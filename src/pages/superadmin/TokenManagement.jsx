@@ -20,7 +20,9 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Link } from "react-router-dom";
 import { API_BASE_URL } from "../../config/api";
+import { formatPackingSize } from "../../utils/packingSize";
 import "../../css/superadmin/tokenManagement.css";
 
 const API_URL = `${API_BASE_URL}/api/token-management`;
@@ -329,7 +331,7 @@ const TokenManagement = ({ configOnly = false }) => {
       return;
     }
     if (!selectedBucket.configuration) {
-      toast.error(`No active point configuration exists for ${product.productName} (${selectedBucket.packingSize}). Configure points and cashback before generating a token.`);
+      toast.error(`No active point configuration exists for ${product.productName} (${formatPackingSize(selectedBucket.packingSize)}). Configure points and cashback before generating a token.`);
       return;
     }
     if (!String(tokenCash).trim() || !Number.isFinite(Number(tokenCash)) || Number(tokenCash) < 0 ||
@@ -490,7 +492,7 @@ const TokenManagement = ({ configOnly = false }) => {
         ID: token._id,
         "Token ID": token.tokenId,
         Product: token.productName,
-        "Packing Size": token.bucketSize,
+        "Packing Size": formatPackingSize(token.bucketSize),
         "Painter Points": token.painterPoints,
         "Dealer Points": token.dealerPoints,
         "Total Points": token.totalPoints,
@@ -530,7 +532,7 @@ const TokenManagement = ({ configOnly = false }) => {
       exportWorkbook(allRows.map((item) => ({
         "Token ID": item.tokenId,
         Product: item.productName,
-        "Packing Size": item.bucketSize,
+        "Packing Size": formatPackingSize(item.bucketSize),
         Painter: item.painterName,
         "Painter Mobile": item.painterMobile,
         "Linked Dealer": item.dealerName,
@@ -590,7 +592,7 @@ const TokenManagement = ({ configOnly = false }) => {
         const heading = documentNode.createElement("h3");
         heading.textContent = token.tokenId;
         const product = documentNode.createElement("p");
-        product.textContent = `${token.productName} · ${token.bucketSize} · ${moneyFormat(token.tokenCash)}`;
+        product.textContent = `${token.productName} · ${formatPackingSize(token.bucketSize)} · ${moneyFormat(token.tokenCash)}`;
         item.append(image, heading, product);
         sheet.appendChild(item);
       }
@@ -648,7 +650,7 @@ const TokenManagement = ({ configOnly = false }) => {
 
   const exportConfiguration = () => exportWorkbook(configurations.map((item) => ({
     Product: item.productName,
-    "Bucket Size": item.bucketSize,
+    "Bucket Size": formatPackingSize(item.bucketSize),
     "Painter Points": item.painterPoints,
     "Dealer Points": item.dealerPoints,
     "Total Points": item.totalPoints,
@@ -717,11 +719,11 @@ const TokenManagement = ({ configOnly = false }) => {
             disabled={!configurationProduct && configurationForm.productKey !== "__existing__"}
           >
             {!configurationForm.bucketSize && <option value="">Select packing size</option>}
-            {configurationPackingSizes.map((packingSize) => <option key={packingSize}>{packingSize}</option>)}
+            {configurationPackingSizes.map((packingSize) => <option key={packingSize} value={packingSize}>{formatPackingSize(packingSize)}</option>)}
             {configurationForm.productKey === "__existing__" &&
               configurationForm.bucketSize &&
               !configurationPackingSizes.includes(configurationForm.bucketSize) && (
-                <option>{configurationForm.bucketSize}</option>
+                <option value={configurationForm.bucketSize}>{formatPackingSize(configurationForm.bucketSize)}</option>
               )}
           </select>
         </label>
@@ -749,10 +751,10 @@ const TokenManagement = ({ configOnly = false }) => {
           Total cashback (₹)
           <input readOnly value={(Number(configurationForm.painterCashback || 0) + Number(configurationForm.dealerCashback || 0)).toFixed(2)} />
         </label>
-        <label className="token-config-alias">
+        {/* <label className="token-config-alias">
           Product-name aliases (comma separated)
           <input value={configurationForm.aliases} onChange={(event) => setConfigurationForm({ ...configurationForm, aliases: event.target.value })} placeholder="Optional catalog name variations" />
-        </label>
+        </label> */}
         <div className="token-config-actions">
           <button type="submit" className="token-primary-button" disabled={saving}>
             {saving ? <RefreshCw size={16} className="token-spin" /> : <Check size={16} />}
@@ -774,7 +776,7 @@ const TokenManagement = ({ configOnly = false }) => {
           <tbody>
             {configRows.map((item) => (
               <tr key={item._id}>
-                <td>{item.productName}</td><td>{item.bucketSize}</td>
+                <td>{item.productName}</td><td>{formatPackingSize(item.bucketSize)}</td>
                 <td>{numberFormat(item.painterPoints)}</td><td>{numberFormat(item.dealerPoints)}</td><td>{numberFormat(item.totalPoints)}</td>
                 <td>{moneyFormat(item.painterCashback)}</td><td>{moneyFormat(item.dealerCashback)}</td><td>{moneyFormat(item.totalCashback)}</td>
                 <td><span className={`token-status ${item.isActive ? "is-active" : "is-inactive"}`}>{item.isActive ? "Active" : "Inactive"}</span></td>
@@ -835,7 +837,7 @@ const TokenManagement = ({ configOnly = false }) => {
             Packing size
             <select required value={manualBucketSize} onChange={(event) => setManualBucketSize(event.target.value)} disabled={!manualProduct}>
               <option value="">Select packing size</option>
-              {Object.keys(manualProduct?.buckets || {}).map((packingSize) => <option key={packingSize}>{packingSize}</option>)}
+              {Object.keys(manualProduct?.buckets || {}).map((packingSize) => <option key={packingSize} value={packingSize}>{formatPackingSize(packingSize)}</option>)}
             </select>
           </label>
           <label>
@@ -856,7 +858,8 @@ const TokenManagement = ({ configOnly = false }) => {
           {renderRewardSnapshot(manualBucket, manualCashSplit)}
           {manualBucket && !manualBucket.configuration && (
             <p className="token-config-missing" role="alert">
-              No active point configuration exists for this product and packing size. Add or activate one in Product Point Configuration before generating tokens.
+              No active point configuration exists for {manualBucket.productName} ({formatPackingSize(manualBucket.packingSize)}). Add or activate one in{" "}
+              <Link to="/product-point-configuration">Product Point Configuration</Link> before generating tokens.
             </p>
           )}
           <p className="token-cash-hint">Token Cash is split using the configured Painter/Dealer cashback ratio.</p>
@@ -886,7 +889,7 @@ const TokenManagement = ({ configOnly = false }) => {
             Packing size
             <select required value={bulkBucketSize} onChange={(event) => setBulkBucketSize(event.target.value)} disabled={!bulkProduct}>
               <option value="">Select packing size</option>
-              {Object.keys(bulkProduct?.buckets || {}).map((packingSize) => <option key={packingSize}>{packingSize}</option>)}
+              {Object.keys(bulkProduct?.buckets || {}).map((packingSize) => <option key={packingSize} value={packingSize}>{formatPackingSize(packingSize)}</option>)}
             </select>
           </label>
           <label>
@@ -904,7 +907,8 @@ const TokenManagement = ({ configOnly = false }) => {
           {renderRewardSnapshot(bulkBucket, bulkCashSplit)}
           {bulkBucket && !bulkBucket.configuration && (
             <p className="token-config-missing" role="alert">
-              No active point configuration exists for this product and packing size. Add or activate one in Product Point Configuration before generating tokens.
+              No active point configuration exists for {bulkBucket.productName} ({formatPackingSize(bulkBucket.packingSize)}). Add or activate one in{" "}
+              <Link to="/product-point-configuration">Product Point Configuration</Link> before generating tokens.
             </p>
           )}
           <p className="token-cash-hint">Token Cash is the amount for each token; the configured ratio determines both cashback shares.</p>
@@ -921,7 +925,7 @@ const TokenManagement = ({ configOnly = false }) => {
             <Check size={18} />
             <span>Successfully generated {generatedTokens.length.toLocaleString("en-IN")} token{generatedTokens.length === 1 ? "" : "s"}.</span>
             <button type="button" className="token-secondary-button" onClick={() => exportWorkbook(generatedTokens.map((token) => ({
-              "Token ID": token.tokenId, Product: token.productName, "Packing Size": token.bucketSize,
+              "Token ID": token.tokenId, Product: token.productName, "Packing Size": formatPackingSize(token.bucketSize),
               "Painter Points": token.painterPoints, "Dealer Points": token.dealerPoints, "Total Points": token.totalPoints,
               "Token Cash": token.tokenCash, "Painter Cashback": token.painterCashback, "Dealer Cashback": token.dealerCashback, "Total Cashback": token.totalCashback,
               "Token Expiry": dateFormat(token.expiresAt),
@@ -953,7 +957,7 @@ const TokenManagement = ({ configOnly = false }) => {
         )))}
       </select>
       <select value={bucketFilter} onChange={(event) => setBucketFilter(event.target.value)} aria-label="Filter packing size">
-        <option value="">All packing sizes</option>{availablePackingSizes.map((packingSize) => <option key={packingSize}>{packingSize}</option>)}
+        <option value="">All packing sizes</option>{availablePackingSizes.map((packingSize) => <option key={packingSize} value={packingSize}>{formatPackingSize(packingSize)}</option>)}
       </select>
       {includeStatus && <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter token status">
         <option value="">All statuses</option>{TOKEN_STATUSES.map((status) => <option key={status}>{status}</option>)}
@@ -984,7 +988,7 @@ const TokenManagement = ({ configOnly = false }) => {
             {tokens.map((token) => (
               <tr key={token._id}>
                 <td><input type="checkbox" checked={selectedTokenIds.includes(token._id)} onChange={(event) => setSelectedTokenIds((selected) => event.target.checked ? [...selected, token._id] : selected.filter((id) => id !== token._id))} aria-label={`Select ${token.tokenId}`} /></td>
-                <td>{token._id.slice(-7)}</td><td><code>{token.tokenId}</code></td><td>{token.productName}</td><td>{token.bucketSize}</td>
+                <td>{token._id.slice(-7)}</td><td><code>{token.tokenId}</code></td><td>{token.productName}</td><td>{formatPackingSize(token.bucketSize)}</td>
                 <td>{numberFormat(token.painterPoints)}</td><td>{numberFormat(token.dealerPoints)}</td><td>{numberFormat(token.totalPoints)}</td><td>{moneyFormat(token.tokenCash || token.totalCashback)}</td>
                 <td>{moneyFormat(token.painterCashback)}</td><td>{moneyFormat(token.dealerCashback)}</td><td>{moneyFormat(token.totalCashback)}</td>
                 <td>{dateFormat(token.expiresAt)}</td><td><span className={`token-status status-${token.status.toLowerCase().replace(/\s/g, "-")}`}>{token.status}</span></td>
@@ -1022,7 +1026,7 @@ const TokenManagement = ({ configOnly = false }) => {
           <tbody>
             {transactions.map((item) => (
               <tr key={item._id}>
-                <td><code>{item.tokenId}</code></td><td>{item.productName}</td><td>{item.bucketSize}</td>
+                <td><code>{item.tokenId}</code></td><td>{item.productName}</td><td>{formatPackingSize(item.bucketSize)}</td>
                 <td>{item.painterName || item.painter?.name || "-"}</td><td>{item.painterMobile || item.painter?.mobile || "-"}</td>
                 <td>{item.dealerName || item.dealer?.name || "-"}</td><td>{item.dealerMobile || item.dealer?.mobile || "-"}</td>
                 <td>{numberFormat(item.painterPoints)}</td><td>{numberFormat(item.dealerPoints)}</td><td>{moneyFormat(item.tokenCash || Number(item.painterCashback || 0) + Number(item.dealerCashback || 0))}</td>
@@ -1097,7 +1101,7 @@ const TokenManagement = ({ configOnly = false }) => {
             <h2 id="token-detail-heading">Token Details</h2>
             <dl>
               <dt>Token ID</dt><dd><code>{viewingToken.tokenId}</code></dd>
-              <dt>Product / packing size</dt><dd>{viewingToken.productName} · {viewingToken.bucketSize}</dd>
+              <dt>Product / packing size</dt><dd>{viewingToken.productName} · {formatPackingSize(viewingToken.bucketSize)}</dd>
               <dt>Token Cash</dt><dd>{moneyFormat(viewingToken.tokenCash || viewingToken.totalCashback)}</dd>
               <dt>Painter rewards</dt><dd>{numberFormat(viewingToken.painterPoints)} points · {moneyFormat(viewingToken.painterCashback)}</dd>
               <dt>Dealer rewards</dt><dd>{numberFormat(viewingToken.dealerPoints)} points · {moneyFormat(viewingToken.dealerCashback)}</dd>
