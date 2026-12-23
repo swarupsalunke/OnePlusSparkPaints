@@ -13,6 +13,8 @@ import {
   UserPlus,
   PackagePlus,
   X,
+  QrCode,
+  Award,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -26,9 +28,10 @@ import {
   Pie,
   Cell,
 } from "recharts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import { API_BASE_URL as API_HOST } from "../../config/api";
 import { isRecoveryAlertSeen, markRecoveryAlertSeen } from "../../utils/recoveryAlertDismissal";
 import "../../css/superadmin/admindashboard.css";
 import { getMediaUrl } from "../../utils/mediaUrl";
@@ -70,8 +73,7 @@ const DASHBOARD_VIEW_OPTIONS = [
   { key: "userStatus", label: "User Status" },
 ];
 
-const API_BASE_URL =
-  "https://oneplussparkpaintsserver.onrender.com/api";
+const API_BASE_URL = `${API_HOST.replace(/\/+$/, "")}/api`;
 
 const formatDateInput = (date) => {
   const year = date.getFullYear();
@@ -119,6 +121,9 @@ const Dashboard = () => {
   const isStoreManager = ["STORE_MANAGER", "MANAGER"].includes(
     String(currentUser.role || "").toUpperCase()
   );
+  const canViewTokenSummary = ["SUPER_ADMIN", "DIRECTOR", "MANAGER", "ACCOUNTANT"].includes(
+    String(currentUser.role || "").toUpperCase()
+  );
   const [stats, setStats] = useState({
     totalUsers: 0,
     activeUsers: 0,
@@ -139,6 +144,8 @@ const Dashboard = () => {
   const [recoveryAlerts, setRecoveryAlerts] = useState([]);
   const [recoveryAlertsLoaded, setRecoveryAlertsLoaded] = useState(false);
   const [recoveryAlertDismissed, setRecoveryAlertDismissed] = useState(false);
+  const [tokenSummary, setTokenSummary] = useState(null);
+  const [tokenSummaryLoading, setTokenSummaryLoading] = useState(true);
 
 
   const fetchDashboardPreferences = async () => {
@@ -274,6 +281,24 @@ const Dashboard = () => {
     fetchDashboardStats(false, INITIAL_DATE_RANGE);
     if (!isStoreManager) fetchDashboardPreferences();
   }, [fetchDashboardStats, isStoreManager]);
+
+  useEffect(() => {
+    if (!canViewTokenSummary) {
+      setTokenSummaryLoading(false);
+      return undefined;
+    }
+    let active = true;
+    axios.get(`${API_BASE_URL}/token-management/summary`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
+    }).then((response) => {
+      if (active && response.data.success) setTokenSummary(response.data.summary || {});
+    }).catch((error) => {
+      if (active) console.error("Token dashboard summary error:", error?.response?.data || error);
+    }).finally(() => {
+      if (active) setTokenSummaryLoading(false);
+    });
+    return () => { active = false; };
+  }, [canViewTokenSummary]);
 
   useEffect(() => {
     let active = true;
@@ -452,7 +477,7 @@ const Dashboard = () => {
         </div>
 
         <div className="dashboard-actions">
-          {!isStoreManager && (
+          {canViewTokenSummary && (
             <button
               className="dashboard-customize-btn"
               type="button"
@@ -498,6 +523,43 @@ const Dashboard = () => {
             <X size={18} />
           </button>
         </div>
+      )}
+
+      {!isStoreManager && (
+        <section className="token-dashboard-summary" aria-label="Token rewards summary">
+          <div className="token-dashboard-summary-heading">
+            <div>
+              <h3>Token Rewards</h3>
+              <span>Generated tokens and total rewards distributed</span>
+            </div>
+            <button type="button" onClick={() => navigate("/token-management")}>Manage Tokens</button>
+          </div>
+          <div className="token-dashboard-summary-grid">
+            {[
+              ["Total Generated Tokens", tokenSummary?.totalGenerated, QrCode, "number"],
+              ["Used Tokens", tokenSummary?.usedTokens, Gift, "number"],
+              ["Unused Tokens", tokenSummary?.unusedTokens, QrCode, "number"],
+              ["Expired Tokens", tokenSummary?.expiredTokens, Bell, "number"],
+              ["Painter Points Distributed", tokenSummary?.painterPointsDistributed, Award, "number"],
+              ["Dealer Points Distributed", tokenSummary?.dealerPointsDistributed, Award, "number"],
+              ["Painter Cashback Distributed", tokenSummary?.painterCashbackDistributed, Gift, "currency"],
+              ["Dealer Cashback Distributed", tokenSummary?.dealerCashbackDistributed, Gift, "currency"],
+            ].map(([title, value, Icon, type]) => (
+              <button
+                type="button"
+                className="token-dashboard-summary-card"
+                key={title}
+                onClick={() => navigate("/token-management")}
+              >
+                <span>{createElement(Icon, { size: 17 })}</span>
+                <small>{title}</small>
+                <strong>
+                  {tokenSummaryLoading ? "—" : type === "currency" ? formatCurrency(value || 0) : formatNumber(value || 0)}
+                </strong>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       {visibleViews.includes("statistics") && (

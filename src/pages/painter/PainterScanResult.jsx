@@ -176,6 +176,30 @@ const PainterScanResult = () => {
           </div>
         </div>
 
+        {data.dealerRewardPoints !== undefined && (
+          <div className="painter-scan-result-reward-card">
+            <div className="painter-scan-result-reward-icon">
+              <Award size={22} />
+            </div>
+            <div className="painter-scan-result-reward-info">
+              <span>Linked Dealer Points Credited</span>
+              <strong>{data.dealerRewardPoints}</strong>
+            </div>
+          </div>
+        )}
+
+        {data.dealerCashReward !== undefined && (
+          <div className="painter-scan-result-reward-card">
+            <div className="painter-scan-result-reward-icon">
+              <Banknote size={22} />
+            </div>
+            <div className="painter-scan-result-reward-info">
+              <span>Linked Dealer Cashback</span>
+              <strong>₹{Number(data.dealerCashReward || 0).toLocaleString("en-IN")}</strong>
+            </div>
+          </div>
+        )}
+
         {/* View Reward */}
         <button
           type="button"

@@ -98,6 +98,8 @@ const Sidebar = () => {
     "/order-management": "Order Management",
     "/leads": "Lead Management",
     "/qr-management": "QR Management",
+    "/token-management": "Token Management",
+    "/product-point-configuration": "Product Point Configuration",
     "/reward-dashboard": "Rewards Management",
     "/scheme-management": "Scheme Management",
     "/finance-dashboard": "Finance Management",
@@ -282,6 +284,26 @@ const Sidebar = () => {
           >
             <QrCode size={19} />
             <span>QR Management</span>
+          </NavLink>
+
+          <NavLink
+            to="/token-management"
+            className={({ isActive }) =>
+              `dashboard-nav-item ${isActive ? "active" : ""}`
+            }
+          >
+            <QrCode size={19} />
+            <span>Token Management</span>
+          </NavLink>
+
+          <NavLink
+            to="/product-point-configuration"
+            className={({ isActive }) =>
+              `dashboard-nav-item ${isActive ? "active" : ""}`
+            }
+          >
+            <Award size={19} />
+            <span>Product Point Configuration</span>
           </NavLink>
 
 

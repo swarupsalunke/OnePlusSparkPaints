@@ -43,8 +43,10 @@ const PainterQuickScan = () => {
       const token = localStorage.getItem("token");
 
       const isQrCode = scanType === "QR";
+      const trimmedScanCode = scanCode.trim();
+      const isToken = isQrCode && !/^\d{6}$/.test(trimmedScanCode);
       const response = await fetch(
-        `${API_BASE_URL}/api/painter/${isQrCode ? "manual-code" : "barcode-scan"}`,
+        `${API_BASE_URL}/api/painter/${isToken ? "tokens/redeem" : isQrCode ? "manual-code" : "barcode-scan"}`,
         {
           method: "POST",
           headers: {
@@ -52,14 +54,33 @@ const PainterQuickScan = () => {
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(
-            isQrCode
-              ? { verificationCode: scanCode.trim() }
-              : { scanCode: scanCode.trim(), scanType }
+            isToken
+              ? { tokenId: trimmedScanCode }
+              : isQrCode
+              ? { verificationCode: trimmedScanCode }
+              : { scanCode: trimmedScanCode, scanType }
           ),
         }
       );
 
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.toLowerCase().includes("application/json")) {
+        await response.text();
+        throw new Error(
+          `Scan API returned a non-JSON response (HTTP ${response.status}). Verify that the backend route is deployed and the API URL is correct.`
+        );
+      }
       const data = await response.json();
+      if (data.scanStatus === "DUPLICATE") {
+        await stopCamera();
+        navigate("/painter/duplicate-qr", { state: data });
+        return;
+      }
+      if (data.scanStatus === "INVALID" && isToken) {
+        await stopCamera();
+        navigate("/painter/invalid-qr", { state: data });
+        return;
+      }
       if (!response.ok || !data.success) {
         throw new Error(data.message || "Failed to process scan.");
       }

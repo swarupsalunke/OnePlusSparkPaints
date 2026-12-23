@@ -1,8 +1,10 @@
 import { toast } from "sonner";
+import { API_BASE_URL } from "../config/api";
 import { saveBlob } from "./documentDownloads";
 import { getMediaUrl } from "./mediaUrl";
 
-export const SCHEME_API_BASE_URL = import.meta.env.VITE_API_URL || "";
+export const SCHEME_API_BASE_URL =
+    import.meta.env.VITE_API_BASE_URL?.trim() || API_BASE_URL;
 
 export const getSchemeFileUrl = (filePath) =>
     getMediaUrl(filePath, SCHEME_API_BASE_URL);

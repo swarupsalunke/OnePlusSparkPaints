@@ -25,6 +25,7 @@ import DailyReportOperations from "./pages/superadmin/DailyReportOperations";
 import OrderManagement from "./pages/superadmin/OrderManagement";
 import LeadManagement from "./pages/superadmin/LeadManagement";
 import QRManagement from "./pages/superadmin/QRManagement";
+import TokenManagement, { ProductPointConfiguration } from "./pages/superadmin/TokenManagement";
 import RewardDashboard from "./pages/superadmin/RewardDashboard";
 import SchemeManagement from "./pages/superadmin/SchemeManagement";
 import PainterSchemeClaimManagement from "./pages/superadmin/PainterSchemeClaimManagement";
@@ -246,6 +247,8 @@ const App = () => {
         <Route path="/order-management" element={<DashboardLayout><OrderManagement /></DashboardLayout>} />
         <Route path="/leads" element={<DashboardLayout><LeadManagement /></DashboardLayout>} />
         <Route path="/qr-management" element={<DashboardLayout><QRManagement /></DashboardLayout>} />
+        <Route path="/token-management" element={<DashboardLayout><TokenManagement /></DashboardLayout>} />
+        <Route path="/product-point-configuration" element={<DashboardLayout><ProductPointConfiguration /></DashboardLayout>} />
         <Route path="/reward-dashboard" element={<DashboardLayout><RewardDashboard /></DashboardLayout>} />
         <Route path="/scheme-management" element={<DashboardLayout><SchemeManagement /></DashboardLayout>} />
         <Route path="/scheme-claims" element={<DashboardLayout><PainterSchemeClaimManagement /></DashboardLayout>} />
