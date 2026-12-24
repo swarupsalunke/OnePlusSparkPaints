@@ -64,10 +64,12 @@ const PainterSubmissionHistory = () => {
         if (!type) return "-";
 
         const typeMap = {
-            PRODUCT_FEEDBACK: "Product",
-            SERVICE_FEEDBACK: "Service",
-            COMPLAINT: "Complaint",
-            SUGGESTION: "Suggestion",
+            POSITIVE: "Positive",
+            NEGATIVE: "Negative",
+            PRODUCT_FEEDBACK: "Positive",
+            SERVICE_FEEDBACK: "Positive",
+            COMPLAINT: "Negative",
+            SUGGESTION: "Positive",
             Video: "Video",
             Images: "Images",
         };

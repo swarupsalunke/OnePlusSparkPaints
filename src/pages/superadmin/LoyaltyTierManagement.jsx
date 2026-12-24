@@ -106,6 +106,9 @@ const LoyaltyTierManagement = () => {
 
     const [showModal, setShowModal] = useState(false);
     const [showViewModal, setShowViewModal] = useState(false);
+    const [rewardEditor, setRewardEditor] = useState(null);
+    const [rewardSaving, setRewardSaving] = useState(false);
+    const [rewardDeletingId, setRewardDeletingId] = useState("");
 
     const [editingTier, setEditingTier] = useState(null);
     const [viewingTier, setViewingTier] = useState(null);
@@ -136,10 +139,25 @@ const LoyaltyTierManagement = () => {
             if (!response.ok || !data.success) {
                 throw new Error(data.message || "Failed to fetch loyalty tiers");
             }
-
             setTiers(data.tiers || []);
-            setDirectCashRewardChart(data.directCashRewardChart || []);
-            setVoiceMilestones(data.voiceOfPainterMilestones || []);
+
+            try {
+                const rewardsResponse = await fetch(`${API_URL}/rewards`, {
+                    headers: authHeaders(),
+                });
+                const rewardsData = await rewardsResponse.json();
+                if (!rewardsResponse.ok || !rewardsData.success) {
+                    throw new Error(rewardsData.message || "Failed to fetch loyalty tier rewards");
+                }
+                setDirectCashRewardChart(rewardsData.directCashRewardChart || []);
+                setVoiceMilestones(rewardsData.voiceOfPainterMilestones || []);
+            } catch (rewardError) {
+                setDirectCashRewardChart(data.directCashRewardChart || []);
+                setVoiceMilestones(data.voiceOfPainterMilestones || []);
+                setError(
+                    `${rewardError.message || "Reward settings are unavailable"}. Showing the original charts; deploy the backend update to manage them.`
+                );
+            }
         } catch (err) {
             setError(err.message || "Failed to load loyalty tiers");
         } finally {
@@ -187,6 +205,107 @@ const LoyaltyTierManagement = () => {
             setError(err.message || "Failed to load product point chart");
         } finally {
             setProductPointsLoading(false);
+        }
+    };
+
+    const openRewardEditor = (section, reward = null) => {
+        const form = section === "direct-cash"
+            ? {
+                  category: reward?.category || "",
+                  product: reward?.product || "",
+                  cash20L: reward?.cash20L ?? "",
+                  cash10L: reward?.cash10L ?? "",
+              }
+            : {
+                  feedbackCount: reward?.feedbackCount ?? "",
+                  reward: reward?.reward || "",
+                  benefit: reward?.benefit || "",
+              };
+
+        setRewardEditor({
+            section,
+            id: reward?._id || "",
+            form,
+        });
+        setError("");
+        setSuccess("");
+    };
+
+    const handleSaveReward = async (event) => {
+        event.preventDefault();
+        if (!rewardEditor) return;
+
+        try {
+            setRewardSaving(true);
+            setError("");
+            setSuccess("");
+            const payload = rewardEditor.section === "direct-cash"
+                ? {
+                      ...rewardEditor.form,
+                      cash20L: Number(rewardEditor.form.cash20L),
+                      cash10L:
+                          String(rewardEditor.form.cash10L).trim() === "-"
+                              ? "-"
+                              : Number(rewardEditor.form.cash10L),
+                  }
+                : {
+                      ...rewardEditor.form,
+                      feedbackCount: Number(rewardEditor.form.feedbackCount),
+                  };
+            const isEditing = Boolean(rewardEditor.id);
+            const endpoint = `${API_URL}/rewards/${rewardEditor.section}${
+                isEditing ? `/${rewardEditor.id}` : ""
+            }`;
+            const response = await fetch(endpoint, {
+                method: isEditing ? "PUT" : "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    ...authHeaders(),
+                },
+                body: JSON.stringify(payload),
+            });
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || "Failed to save reward");
+            }
+
+            setRewardEditor(null);
+            setSuccess(isEditing ? "Reward updated successfully." : "Reward created successfully.");
+            await fetchTiers();
+        } catch (err) {
+            setError(err.message || "Failed to save reward");
+        } finally {
+            setRewardSaving(false);
+        }
+    };
+
+    const handleDeleteReward = async (section, reward) => {
+        if (!window.confirm("Delete this reward entry?")) return;
+
+        try {
+            setRewardDeletingId(String(reward._id));
+            setError("");
+            setSuccess("");
+            const response = await fetch(
+                `${API_URL}/rewards/${section}/${reward._id}`,
+                {
+                    method: "DELETE",
+                    headers: authHeaders(),
+                }
+            );
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || "Failed to delete reward");
+            }
+
+            setSuccess("Reward deleted successfully.");
+            await fetchTiers();
+        } catch (err) {
+            setError(err.message || "Failed to delete reward");
+        } finally {
+            setRewardDeletingId("");
         }
     };
 
@@ -1079,7 +1198,17 @@ const LoyaltyTierManagement = () => {
                             <h2>Direct Cash Rewards</h2>
                             <p>Painter direct cashback rewards by product category and bucket size.</p>
                         </div>
-                        <span className="product-points-note">Cash scan reward chart</span>
+                        <div className="tier-reward-section-actions">
+                            <span className="product-points-note">Cash scan reward chart</span>
+                            <button
+                                type="button"
+                                className="tier-reward-add-btn"
+                                onClick={() => openRewardEditor("direct-cash")}
+                            >
+                                <Plus size={14} />
+                                Add Reward
+                            </button>
+                        </div>
                     </div>
                     <div className="product-points-table-wrap">
                         <table className="product-points-table">
@@ -1089,11 +1218,16 @@ const LoyaltyTierManagement = () => {
                                     <th>Product</th>
                                     <th>20 Ltr. Cash</th>
                                     <th>10 Ltr. Cash</th>
+                                    <th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {directCashRewardChart.map((item, index) => (
-                                    <tr key={`${item.category}-${item.product}-${index}`}>
+                                {directCashRewardChart.length === 0 ? (
+                                    <tr>
+                                        <td colSpan="5" className="empty-row">No direct cash rewards configured.</td>
+                                    </tr>
+                                ) : directCashRewardChart.map((item) => (
+                                    <tr key={item._id}>
                                         <td><strong>{item.category}</strong></td>
                                         <td>{item.product}</td>
                                         <td>₹{Number(item.cash20L || 0).toLocaleString("en-IN")}</td>
@@ -1101,6 +1235,28 @@ const LoyaltyTierManagement = () => {
                                             {item.cash10L === "-"
                                                 ? "-"
                                                 : `₹${Number(item.cash10L || 0).toLocaleString("en-IN")}`}
+                                        </td>
+                                        <td>
+                                            <div className="tier-reward-row-actions">
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Edit ${item.product} direct cash reward`}
+                                                    title="Edit reward"
+                                                    disabled={Boolean(rewardDeletingId)}
+                                                    onClick={() => openRewardEditor("direct-cash", item)}
+                                                >
+                                                    <Edit size={14} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Delete ${item.product} direct cash reward`}
+                                                    title="Delete reward"
+                                                    disabled={Boolean(rewardDeletingId)}
+                                                    onClick={() => handleDeleteReward("direct-cash", item)}
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
@@ -1115,6 +1271,14 @@ const LoyaltyTierManagement = () => {
                             <h2>Voice of Painter Rewards</h2>
                             <p>Rewards for feedback and painter voice submissions.</p>
                         </div>
+                        <button
+                            type="button"
+                            className="tier-reward-add-btn"
+                            onClick={() => openRewardEditor("voice-of-painter")}
+                        >
+                            <Plus size={14} />
+                            Add Reward
+                        </button>
                     </div>
                     <div className="product-points-table-wrap">
                         <table className="product-points-table">
@@ -1123,14 +1287,41 @@ const LoyaltyTierManagement = () => {
                                     <th>Feedback Count</th>
                                     <th>Reward</th>
                                     <th>Benefit</th>
+                                    <th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {voiceMilestones.map((item) => (
-                                    <tr key={item.feedbackCount}>
+                                {voiceMilestones.length === 0 ? (
+                                    <tr>
+                                        <td colSpan="4" className="empty-row">No Voice of Painter rewards configured.</td>
+                                    </tr>
+                                ) : voiceMilestones.map((item) => (
+                                    <tr key={item._id}>
                                         <td><strong>{item.feedbackCount} Feedback</strong></td>
                                         <td>{item.reward}</td>
                                         <td>{item.benefit}</td>
+                                        <td>
+                                            <div className="tier-reward-row-actions">
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Edit ${item.feedbackCount} feedback reward`}
+                                                    title="Edit reward"
+                                                    disabled={Boolean(rewardDeletingId)}
+                                                    onClick={() => openRewardEditor("voice-of-painter", item)}
+                                                >
+                                                    <Edit size={14} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Delete ${item.feedbackCount} feedback reward`}
+                                                    title="Delete reward"
+                                                    disabled={Boolean(rewardDeletingId)}
+                                                    onClick={() => handleDeleteReward("voice-of-painter", item)}
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </div>
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -2960,6 +3151,195 @@ const LoyaltyTierManagement = () => {
 
                         </div>
 
+                    </div>
+                </div>
+            )}
+
+            {rewardEditor && (
+                <div
+                    className="loyalty-modal-overlay"
+                    onClick={() => !rewardSaving && setRewardEditor(null)}
+                >
+                    <div
+                        className="loyalty-modal tier-reward-editor-modal"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <div className="modal-header">
+                            <div>
+                                <h2>
+                                    {rewardEditor.id ? "Edit" : "Add"}{" "}
+                                    {rewardEditor.section === "direct-cash"
+                                        ? "Direct Cash Reward"
+                                        : "Voice of Painter Reward"}
+                                </h2>
+                                <p>Configure this reward entry.</p>
+                            </div>
+                            <button
+                                type="button"
+                                className="modal-close"
+                                aria-label="Close reward form"
+                                disabled={rewardSaving}
+                                onClick={() => setRewardEditor(null)}
+                            >
+                                <X size={15} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleSaveReward}>
+                            <div className="modal-body">
+                                {rewardEditor.section === "direct-cash" ? (
+                                    <div className="form-grid">
+                                        <div className="form-group">
+                                            <label htmlFor="direct-cash-category">Category</label>
+                                            <input
+                                                id="direct-cash-category"
+                                                required
+                                                value={rewardEditor.form.category}
+                                                onChange={(event) =>
+                                                    setRewardEditor((current) => ({
+                                                        ...current,
+                                                        form: {
+                                                            ...current.form,
+                                                            category: event.target.value,
+                                                        },
+                                                    }))
+                                                }
+                                            />
+                                        </div>
+                                        <div className="form-group">
+                                            <label htmlFor="direct-cash-product">Product</label>
+                                            <input
+                                                id="direct-cash-product"
+                                                required
+                                                value={rewardEditor.form.product}
+                                                onChange={(event) =>
+                                                    setRewardEditor((current) => ({
+                                                        ...current,
+                                                        form: {
+                                                            ...current.form,
+                                                            product: event.target.value,
+                                                        },
+                                                    }))
+                                                }
+                                            />
+                                        </div>
+                                        <div className="form-group">
+                                            <label htmlFor="direct-cash-20l">20 Ltr. Cash (₹)</label>
+                                            <input
+                                                id="direct-cash-20l"
+                                                type="number"
+                                                min="0"
+                                                step="0.01"
+                                                required
+                                                value={rewardEditor.form.cash20L}
+                                                onChange={(event) =>
+                                                    setRewardEditor((current) => ({
+                                                        ...current,
+                                                        form: {
+                                                            ...current.form,
+                                                            cash20L: event.target.value,
+                                                        },
+                                                    }))
+                                                }
+                                            />
+                                        </div>
+                                        <div className="form-group">
+                                            <label htmlFor="direct-cash-10l">10 Ltr. Cash (₹ or -)</label>
+                                            <input
+                                                id="direct-cash-10l"
+                                                type="text"
+                                                required
+                                                value={rewardEditor.form.cash10L}
+                                                onChange={(event) =>
+                                                    setRewardEditor((current) => ({
+                                                        ...current,
+                                                        form: {
+                                                            ...current.form,
+                                                            cash10L: event.target.value,
+                                                        },
+                                                    }))
+                                                }
+                                            />
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="form-grid">
+                                        <div className="form-group">
+                                            <label htmlFor="voice-feedback-count">Feedback Count</label>
+                                            <input
+                                                id="voice-feedback-count"
+                                                type="number"
+                                                min="1"
+                                                step="1"
+                                                required
+                                                value={rewardEditor.form.feedbackCount}
+                                                onChange={(event) =>
+                                                    setRewardEditor((current) => ({
+                                                        ...current,
+                                                        form: {
+                                                            ...current.form,
+                                                            feedbackCount: event.target.value,
+                                                        },
+                                                    }))
+                                                }
+                                            />
+                                        </div>
+                                        <div className="form-group">
+                                            <label htmlFor="voice-reward">Reward</label>
+                                            <input
+                                                id="voice-reward"
+                                                required
+                                                value={rewardEditor.form.reward}
+                                                onChange={(event) =>
+                                                    setRewardEditor((current) => ({
+                                                        ...current,
+                                                        form: {
+                                                            ...current.form,
+                                                            reward: event.target.value,
+                                                        },
+                                                    }))
+                                                }
+                                            />
+                                        </div>
+                                        <div className="form-group tier-reward-benefit-field">
+                                            <label htmlFor="voice-benefit">Benefit</label>
+                                            <textarea
+                                                id="voice-benefit"
+                                                required
+                                                value={rewardEditor.form.benefit}
+                                                onChange={(event) =>
+                                                    setRewardEditor((current) => ({
+                                                        ...current,
+                                                        form: {
+                                                            ...current.form,
+                                                            benefit: event.target.value,
+                                                        },
+                                                    }))
+                                                }
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="modal-lt-footer">
+                                <button
+                                    type="button"
+                                    className="btn-secondary"
+                                    disabled={rewardSaving}
+                                    onClick={() => setRewardEditor(null)}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="btn-primary"
+                                    disabled={rewardSaving}
+                                >
+                                    {rewardSaving ? "Saving..." : "Save Reward"}
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             )}

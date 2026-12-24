@@ -41,6 +41,8 @@ const DEFAULT_PRODUCT_GROUPS = [
 ];
 
 const PRODUCT_BASES = ["N/A", "White", "First", "Medium", "Yellow", "Dark"];
+const MAX_PRODUCT_IMAGE_SIZE = 10 * 1024 * 1024;
+const PRODUCT_IMAGE_SIZE_MESSAGE = "Please upload an image that is 10 MB or smaller.";
 
 const PRODUCT_ATTRIBUTE_LABELS = {
     category: "Category",
@@ -135,9 +137,11 @@ const ProductManagement = () => {
     });
     const [newProductImage, setNewProductImage] = useState(null);
     const [newProductImagePreview, setNewProductImagePreview] = useState(null);
+    const [newProductImageError, setNewProductImageError] = useState("");
 
     const [editProductImage, setEditProductImage] = useState(null);
     const [editProductImagePreview, setEditProductImagePreview] = useState(null);
+    const [editProductImageError, setEditProductImageError] = useState("");
 
     const API_URL = `${API_BASE_URL.replace(/\/+$/, "")}/api/products`;
     const categoryOptions = getUniqueValues([
@@ -309,6 +313,7 @@ const ProductManagement = () => {
             });
             setEditProductImage(null);
             setEditProductImagePreview(null);
+            setEditProductImageError("");
             setShowEditModal(true);
         } catch (error) {
             console.error("Edit product fetch error:", error);
@@ -377,7 +382,12 @@ const ProductManagement = () => {
 
         } catch (error) {
             console.error("Update product error:", error);
-            setProductActionError(error.response?.data?.message || "Unable to update product.");
+            const message = error.response?.data?.message || "Unable to update product.";
+            if (error.response?.status === 413) {
+                setEditProductImageError(message);
+            } else {
+                setProductActionError(message);
+            }
         } finally {
             setEditLoading(false);
         }
@@ -569,6 +579,7 @@ const ProductManagement = () => {
         setReservingBarcode(false);
         setNewProductImage(null);
         setNewProductImagePreview(null);
+        setNewProductImageError("");
     };
 
     const handleAddProduct = async (e) => {
@@ -650,7 +661,12 @@ const ProductManagement = () => {
                 "Add product error:",
                 error
             );
-            setProductActionError(error.response?.data?.message || "Unable to add product.");
+            const message = error.response?.data?.message || "Unable to add product.";
+            if (error.response?.status === 413) {
+                setNewProductImageError(message);
+            } else {
+                setProductActionError(message);
+            }
         } finally {
             setAddLoading(false);
         }
@@ -659,6 +675,14 @@ const ProductManagement = () => {
     const handleNewProductImageChange = (e) => {
         const file = e.target.files[0];
         if (file) {
+            if (file.size > MAX_PRODUCT_IMAGE_SIZE) {
+                setNewProductImage(null);
+                setNewProductImagePreview(null);
+                setNewProductImageError(PRODUCT_IMAGE_SIZE_MESSAGE);
+                e.target.value = "";
+                return;
+            }
+            setNewProductImageError("");
             setNewProductImage(file);
             const reader = new FileReader();
             reader.onloadend = () => {
@@ -671,6 +695,14 @@ const ProductManagement = () => {
     const handleEditProductImageChange = (e) => {
         const file = e.target.files[0];
         if (file) {
+            if (file.size > MAX_PRODUCT_IMAGE_SIZE) {
+                setEditProductImage(null);
+                setEditProductImagePreview(null);
+                setEditProductImageError(PRODUCT_IMAGE_SIZE_MESSAGE);
+                e.target.value = "";
+                return;
+            }
+            setEditProductImageError("");
             setEditProductImage(file);
             const reader = new FileReader();
             reader.onloadend = () => {
@@ -1531,6 +1563,12 @@ const ProductManagement = () => {
                                             Selected: {editProductImage.name}
                                         </small>
                                     )}
+                                    <small className="product-image-size-hint">Maximum image size: 10 MB.</small>
+                                    {editProductImageError && (
+                                        <p className="product-image-upload-error" role="alert">
+                                            {editProductImageError}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -1791,6 +1829,12 @@ const ProductManagement = () => {
                                         <small className="product-selected-image-name">
                                             Selected: {newProductImage.name}
                                         </small>
+                                    )}
+                                    <small className="product-image-size-hint">Maximum image size: 10 MB.</small>
+                                    {newProductImageError && (
+                                        <p className="product-image-upload-error" role="alert">
+                                            {newProductImageError}
+                                        </p>
                                     )}
                                 </div>
 

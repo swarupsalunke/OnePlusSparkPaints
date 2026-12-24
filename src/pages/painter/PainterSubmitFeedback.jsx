@@ -13,13 +13,11 @@ const PainterSubmitFeedback = () => {
     const typeFromUrl = searchParams.get("type");
 
     const initialFeedbackType = [
-        "PRODUCT_FEEDBACK",
-        "SUGGESTION",
-        "COMPLAINT",
-        "SERVICE_FEEDBACK",
+        "POSITIVE",
+        "NEGATIVE",
     ].includes(typeFromUrl)
         ? typeFromUrl
-        : "PRODUCT_FEEDBACK";
+        : "POSITIVE";
 
     const [feedbackType, setFeedbackType] = useState(
         initialFeedbackType
@@ -218,20 +216,11 @@ const PainterSubmitFeedback = () => {
                                 setFeedbackType(e.target.value)
                             }
                         >
-                            <option value="PRODUCT_FEEDBACK">
-                                Product Feedback
+                            <option value="POSITIVE">
+                                Positive
                             </option>
-
-                            <option value="SUGGESTION">
-                                Suggestion
-                            </option>
-
-                            <option value="COMPLAINT">
-                                Complaint
-                            </option>
-
-                            <option value="SERVICE_FEEDBACK">
-                                Service Feedback
+                            <option value="NEGATIVE">
+                                Negative
                             </option>
                         </select>
                     </div>

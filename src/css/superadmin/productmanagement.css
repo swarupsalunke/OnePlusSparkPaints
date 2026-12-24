@@ -956,6 +956,20 @@
     font-weight: 600;
 }
 
+.product-image-size-hint {
+    display: block;
+    margin-top: 8px;
+    color: #64748b;
+    font-size: 9px;
+}
+
+.product-image-upload-error {
+    margin: 8px 0 0;
+    color: #b42318;
+    font-size: 9px;
+    font-weight: 600;
+}
+
 
 /* View Modal Styles */
 

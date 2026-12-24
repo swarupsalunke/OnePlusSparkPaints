@@ -49,12 +49,9 @@ const PainterComplaints = () => {
 
     const formatType = (type) => {
         if (!type) return "-";
-
-        if (type === "PRODUCT_FEEDBACK") return "Product";
-        if (type === "SERVICE_FEEDBACK") return "Service";
-        if (type === "COMPLAINT") return "Complaint";
-        if (type === "SUGGESTION") return "Suggestion";
-
+        if (type === "POSITIVE") return "Positive";
+        if (type === "NEGATIVE" || type === "COMPLAINT") return "Negative";
+        if (["PRODUCT_FEEDBACK", "SERVICE_FEEDBACK", "SUGGESTION"].includes(type)) return "Positive";
         return type;
     };
 

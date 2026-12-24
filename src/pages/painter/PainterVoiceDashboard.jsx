@@ -5,9 +5,8 @@ import {
     Gift,
     Video,
     Image as ImageIcon,
-    Lightbulb,
-    Package,
-    Headphones,
+    ThumbsUp,
+    ThumbsDown,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -124,20 +123,12 @@ const PainterVoiceDashboard = () => {
                 navigate("/painter/voice-of-painter/upload-images");
                 break;
 
-            case "PRODUCT":
-                navigate("/painter/voice-of-painter/submit-feedback?type=PRODUCT_FEEDBACK");
+            case "POSITIVE":
+                navigate("/painter/voice-of-painter/submit-feedback?type=POSITIVE");
                 break;
 
-            case "SUGGESTION":
-                navigate("/painter/voice-of-painter/submit-feedback?type=SUGGESTION");
-                break;
-
-            case "COMPLAINT":
-                navigate("/painter/voice-of-painter/submit-feedback?type=COMPLAINT");
-                break;
-
-            case "SERVICE":
-                navigate("/painter/voice-of-painter/submit-feedback?type=SERVICE_FEEDBACK");
+            case "NEGATIVE":
+                navigate("/painter/voice-of-painter/submit-feedback?type=NEGATIVE");
                 break;
 
             default:
@@ -261,41 +252,21 @@ const PainterVoiceDashboard = () => {
                         <button
                             type="button"
                             onClick={() =>
-                                handleAction("PRODUCT")
+                                handleAction("POSITIVE")
                             }
                         >
-                            <Package size={15} />
-                            <span>Product Feedback</span>
+                            <ThumbsUp size={15} />
+                            <span>Positive Feedback</span>
                         </button>
 
                         <button
                             type="button"
                             onClick={() =>
-                                handleAction("SUGGESTION")
+                                handleAction("NEGATIVE")
                             }
                         >
-                            <Lightbulb size={15} />
-                            <span>Suggestion</span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() =>
-                                handleAction("COMPLAINT")
-                            }
-                        >
-                            <AlertCircle size={15} />
-                            <span>Complaint</span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() =>
-                                handleAction("SERVICE")
-                            }
-                        >
-                            <Headphones size={15} />
-                            <span>Service Feedback</span>
+                            <ThumbsDown size={15} />
+                            <span>Negative Feedback</span>
                         </button>
                     </div>
                 </div>

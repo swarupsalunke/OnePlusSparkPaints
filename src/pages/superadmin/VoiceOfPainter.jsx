@@ -28,6 +28,8 @@ import {
     FileSpreadsheet,
     ChevronLeft,
     ChevronRight,
+    ThumbsUp,
+    ThumbsDown,
 } from "lucide-react";
 import "../../css/superadmin/voiceOfPainter.css";
 import { API_BASE_URL } from "../../config/api";
@@ -38,7 +40,7 @@ const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("toke
 
 const emptyForm = {
     title: "",
-    feedbackType: "COMPLAINT",
+    feedbackType: "NEGATIVE",
     description: "",
     painter: "",
     location: "",
@@ -49,10 +51,8 @@ const emptyForm = {
 };
 
 const feedbackTypes = [
-    "COMPLAINT",
-    "SUGGESTION",
-    "PRODUCT_FEEDBACK",
-    "SERVICE_FEEDBACK",
+    "POSITIVE",
+    "NEGATIVE",
 ];
 
 const statuses = [
@@ -66,25 +66,15 @@ const statuses = [
 const priorities = ["LOW", "MEDIUM", "HIGH"];
 
 const typeInfo = {
-    COMPLAINT: {
-        label: "Complaint",
-        description: "Report issues or problems faced with our products or services.",
-        icon: AlertCircle,
+    POSITIVE: {
+        label: "Positive",
+        description: "Feedback that appreciates products, services, or overall experience.",
+        icon: ThumbsUp,
     },
-    SUGGESTION: {
-        label: "Suggestion",
-        description: "Share your ideas and suggestions to help us improve.",
-        icon: Lightbulb,
-    },
-    PRODUCT_FEEDBACK: {
-        label: "Product Feedback",
-        description: "Share your feedback about product quality, performance, packaging etc.",
-        icon: Package,
-    },
-    SERVICE_FEEDBACK: {
-        label: "Service Feedback",
-        description: "Share your experience with our service, delivery, support etc.",
-        icon: Headphones,
+    NEGATIVE: {
+        label: "Negative",
+        description: "Feedback that reports issues, problems, or areas needing improvement.",
+        icon: ThumbsDown,
     },
 };
 
@@ -115,10 +105,8 @@ function VoiceOfPainter() {
         underReview: 0,
         resolved: 0,
         closed: 0,
-        complaints: 0,
-        suggestions: 0,
-        productFeedback: 0,
-        serviceFeedback: 0,
+        positive: 0,
+        negative: 0,
     });
 
     const [loading, setLoading] = useState(true);
@@ -162,7 +150,17 @@ function VoiceOfPainter() {
             const [data, painterData] = await Promise.all([response.json(), painterResponse.json()]);
             if (!response.ok || !data.success) throw new Error(data.message || "Failed to load feedback");
             if (!painterResponse.ok || !painterData.success) throw new Error(painterData.message || "Failed to load painter submissions");
-            const all = [...data.feedbacks, ...painterData.submissions].sort(
+            const normalizeType = (item) => ({
+                ...item,
+                feedbackType:
+                    item.feedbackType === "NEGATIVE" || item.feedbackType === "COMPLAINT"
+                        ? "NEGATIVE"
+                        : item.feedbackType === "POSITIVE" ||
+                          ["SUGGESTION", "PRODUCT_FEEDBACK", "SERVICE_FEEDBACK"].includes(item.feedbackType)
+                            ? "POSITIVE"
+                            : item.feedbackType,
+            });
+            const all = [...data.feedbacks.map(normalizeType), ...painterData.submissions.map(normalizeType)].sort(
                 (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
             );
             setFeedbacks(all);
@@ -173,10 +171,8 @@ function VoiceOfPainter() {
                 underReview: all.filter((item) => item.status === "UNDER_REVIEW").length,
                 resolved: all.filter((item) => item.status === "RESOLVED").length,
                 closed: all.filter((item) => item.status === "CLOSED").length,
-                complaints: all.filter((item) => item.feedbackType === "COMPLAINT").length,
-                suggestions: all.filter((item) => item.feedbackType === "SUGGESTION").length,
-                productFeedback: all.filter((item) => item.feedbackType === "PRODUCT_FEEDBACK").length,
-                serviceFeedback: all.filter((item) => item.feedbackType === "SERVICE_FEEDBACK").length,
+                positive: all.filter((item) => item.feedbackType === "POSITIVE").length,
+                negative: all.filter((item) => item.feedbackType === "NEGATIVE").length,
             });
         } catch (error) {
             console.error("Get feedback error:", error);
@@ -236,7 +232,11 @@ function VoiceOfPainter() {
 
         setForm({
             title: feedback.title || "",
-            feedbackType: feedback.feedbackType || "COMPLAINT",
+            feedbackType: ["POSITIVE", "NEGATIVE"].includes(feedback.feedbackType)
+                ? feedback.feedbackType
+                : feedback.feedbackType === "COMPLAINT"
+                    ? "NEGATIVE"
+                    : "POSITIVE",
             description: feedback.description || "",
             painter: feedback.painter || "",
             location: feedback.location || "",
@@ -500,10 +500,8 @@ function VoiceOfPainter() {
     // =====================================================
 
     const typeTotal =
-        stats.complaints +
-        stats.suggestions +
-        stats.productFeedback +
-        stats.serviceFeedback;
+        stats.positive +
+        stats.negative;
 
     const statusTotal =
         stats.open +
@@ -820,7 +818,7 @@ function VoiceOfPainter() {
                     >
                         <option value="">All Types</option>
 
-                        {[...feedbackTypes, "IMAGES", "VIDEO"].map((type) => (
+                        {feedbackTypes.map((type) => (
                             <option key={type} value={type}>
                                 {formatType(type)}
                             </option>
@@ -1252,10 +1250,8 @@ function VoiceOfPainter() {
                                 className="voice-donut"
                                 style={{
                                     background: `conic-gradient(
-                    #ef4444 0% ${typePercent(stats.complaints)}%,
-                    #8b5cf6 ${typePercent(stats.complaints)}% ${Number(typePercent(stats.complaints)) + Number(typePercent(stats.suggestions))}%,
-                    #2563eb ${Number(typePercent(stats.complaints)) + Number(typePercent(stats.suggestions))}% ${Number(typePercent(stats.complaints)) + Number(typePercent(stats.suggestions)) + Number(typePercent(stats.productFeedback))}%,
-                    #14b8a6 ${Number(typePercent(stats.complaints)) + Number(typePercent(stats.suggestions)) + Number(typePercent(stats.productFeedback))}% 100%
+                    #14b8a6 0% ${typePercent(stats.positive)}%,
+                    #ef4444 ${typePercent(stats.positive)}% 100%
                   )`,
                                 }}
                             >
@@ -1268,27 +1264,15 @@ function VoiceOfPainter() {
                             <div className="voice-chart-legend">
 
                                 <div>
-                                    <i className="dot red"></i>
-                                    <span>Complaint</span>
-                                    <b>{stats.complaints}</b>
-                                </div>
-
-                                <div>
-                                    <i className="dot purple"></i>
-                                    <span>Suggestion</span>
-                                    <b>{stats.suggestions}</b>
-                                </div>
-
-                                <div>
-                                    <i className="dot blue"></i>
-                                    <span>Product Feedback</span>
-                                    <b>{stats.productFeedback}</b>
-                                </div>
-
-                                <div>
                                     <i className="dot teal"></i>
-                                    <span>Service Feedback</span>
-                                    <b>{stats.serviceFeedback}</b>
+                                    <span>Positive</span>
+                                    <b>{stats.positive}</b>
+                                </div>
+
+                                <div>
+                                    <i className="dot red"></i>
+                                    <span>Negative</span>
+                                    <b>{stats.negative}</b>
                                 </div>
 
                             </div>
@@ -1472,10 +1456,8 @@ function VoiceOfPainter() {
                         const Icon = typeInfo[type].icon;
 
                         const countMap = {
-                            COMPLAINT: stats.complaints,
-                            SUGGESTION: stats.suggestions,
-                            PRODUCT_FEEDBACK: stats.productFeedback,
-                            SERVICE_FEEDBACK: stats.serviceFeedback,
+                            POSITIVE: stats.positive,
+                            NEGATIVE: stats.negative,
                         };
 
                         const count = countMap[type];
