@@ -1,0 +1,223 @@
+.painter-layout {
+  --painter-accent: #f58220;
+  --painter-accent-dark: #df6e12;
+  --painter-ink: #17243a;
+  --painter-muted: #68778b;
+  --painter-surface: #ffffff;
+  --painter-border: #e6eaf0;
+  color: var(--painter-ink);
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+.painter-layout-content {
+  background:
+    radial-gradient(ellipse at 92% 2%, rgba(245, 130, 32, 0.07), transparent 28rem),
+    #f4f6fa;
+}
+
+.painter-layout-content > div[class*="painter-"] {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1680px;
+  min-height: calc(100vh - 78px);
+  margin: 0 auto;
+  padding: 104px clamp(18px, 3.2vw, 48px) 44px !important;
+  background: transparent !important;
+  color: var(--painter-ink);
+  font-family: inherit;
+}
+
+.painter-layout-content [class*="-header"] h1 {
+  color: var(--painter-ink);
+  font-size: clamp(24px, 2.2vw, 32px);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.painter-layout-content [class*="-header"] p {
+  color: var(--painter-muted);
+  line-height: 1.55;
+}
+
+.painter-layout-content [class*="-card"] {
+  border-radius: 16px;
+  box-shadow: 0 10px 28px rgba(24, 39, 58, 0.055);
+}
+
+.painter-layout-content [class*="table-wrapper"] {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.painter-layout-content table {
+  max-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.painter-layout-content table thead th {
+  background-color: #f7f8fb;
+  color: #536176;
+  font-weight: 700;
+}
+
+.painter-layout-content table tbody tr {
+  transition: background-color 0.16s ease;
+}
+
+.painter-layout-content table tbody tr:hover {
+  background-color: #fffaf5;
+}
+
+.painter-layout-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.painter-layout-content select,
+.painter-layout-content textarea {
+  border-radius: 10px;
+}
+
+.painter-layout-content input:focus-visible,
+.painter-layout-content select:focus-visible,
+.painter-layout-content textarea:focus-visible,
+.painter-layout-content button:focus-visible,
+.painter-layout-content a:focus-visible {
+  outline: 3px solid rgba(245, 130, 32, 0.35);
+  outline-offset: 2px;
+}
+
+.painter-layout-content button[class*="-btn"],
+.painter-layout-content a[class*="-btn"],
+.painter-layout-content button[class*="-button"],
+.painter-layout-content a[class*="-button"] {
+  border-radius: 10px;
+  font-family: inherit;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+
+.painter-layout-content button[class*="submit-btn"],
+.painter-layout-content button[class*="save-btn"],
+.painter-layout-content button[class*="claim-btn"],
+.painter-layout-content button[class*="redeem-btn"],
+.painter-layout-content button[class*="scan-btn"],
+.painter-layout-content button[class*="capture-btn"],
+.painter-layout-content button[class*="verify-btn"],
+.painter-layout-content button[class*="enquire-btn"],
+.painter-layout-content button[class*="download-btn"] {
+  border-color: var(--painter-accent);
+  background-color: var(--painter-accent);
+  color: #fff;
+}
+
+.painter-layout-content button[class*="submit-btn"]:hover:not(:disabled),
+.painter-layout-content button[class*="save-btn"]:hover:not(:disabled),
+.painter-layout-content button[class*="claim-btn"]:hover:not(:disabled),
+.painter-layout-content button[class*="redeem-btn"]:hover:not(:disabled),
+.painter-layout-content button[class*="scan-btn"]:hover:not(:disabled),
+.painter-layout-content button[class*="capture-btn"]:hover:not(:disabled),
+.painter-layout-content button[class*="verify-btn"]:hover:not(:disabled),
+.painter-layout-content button[class*="enquire-btn"]:hover:not(:disabled),
+.painter-layout-content button[class*="download-btn"]:hover:not(:disabled) {
+  border-color: var(--painter-accent-dark);
+  background-color: var(--painter-accent-dark);
+  box-shadow: 0 5px 14px rgba(245, 130, 32, 0.2);
+}
+
+.painter-layout-content button:disabled {
+  cursor: not-allowed;
+}
+
+.painter-layout-content img {
+  max-width: 100%;
+}
+
+.painter-navbar {
+  background: rgba(255, 255, 255, 0.96);
+  border-bottom-color: #e7ebf1;
+  box-shadow: 0 4px 18px rgba(24, 39, 58, 0.045);
+  backdrop-filter: blur(14px);
+}
+
+.painter-navbar-brand h2 {
+  color: #17243a;
+  letter-spacing: -0.025em;
+}
+
+.painter-navbar-brand span {
+  color: #e87517;
+  font-weight: 600;
+}
+
+.painter-navbar-icon-btn:hover,
+.painter-navbar-menu-btn:hover {
+  border-color: #f5c99f;
+  background: #fff5ec;
+  color: #db6c12;
+}
+
+.painter-sidebar {
+  background: linear-gradient(180deg, #121d2b 0%, #101a26 100%);
+  border-right-color: rgba(255, 255, 255, 0.06);
+}
+
+.painter-sidebar-header {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.painter-sidebar-item {
+  min-height: 44px;
+  border-radius: 11px;
+}
+
+.painter-sidebar-item:hover {
+  background: rgba(255, 255, 255, 0.075);
+}
+
+.painter-sidebar-main-active,
+.painter-sidebar-main-active:hover {
+  background: linear-gradient(100deg, #f58220, #f99538) !important;
+  box-shadow: 0 6px 16px rgba(245, 130, 32, 0.22);
+  color: #fff !important;
+}
+
+.painter-sidebar-main-active svg,
+.painter-sidebar-main-active:hover svg {
+  color: #fff !important;
+}
+
+@media (max-width: 768px) {
+  .painter-layout-content > div[class*="painter-"] {
+    min-height: calc(100vh - 68px);
+    padding: 84px 18px 32px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .painter-layout-content > div[class*="painter-"] {
+    min-height: calc(100vh - 64px);
+    padding: 80px 14px 26px !important;
+  }
+
+  .painter-layout-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  .painter-layout-content select,
+  .painter-layout-content textarea {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .painter-layout-content *,
+  .painter-sidebar *,
+  .painter-navbar * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

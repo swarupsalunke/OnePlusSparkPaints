@@ -1,24 +1,18 @@
 .painter-layout {
   width: 100%;
   min-height: 100vh;
-  background: #ffffff;
+  background: #f4f6fa;
 }
 
 .painter-layout-content {
-  margin-left: 260px;
+  min-width: 0;
+  margin-left: 220px;
   min-height: calc(100vh - 64px);
   padding: 0;
   box-sizing: border-box;
+  background: #f4f6fa;
 }
 
-/* Tablet */
-@media (max-width: 1024px) {
-  .painter-layout-content {
-    margin-left: 240px;
-  }
-}
-
-/* Mobile */
 @media (max-width: 768px) {
   .painter-layout-content {
     margin-left: 0;

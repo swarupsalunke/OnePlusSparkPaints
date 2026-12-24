@@ -1,352 +1,619 @@
-/* ==========================================
-   LOYALTY DASHBOARD
-   ========================================== */
-
 .painter-loyalty-dashboard {
-  width: 100%;
-  min-height: calc(100vh - 70px);
-  padding: 14px 24px 24px;
   box-sizing: border-box;
-  background: #ffffff;
-  padding-top: 88px;
+  width: 100%;
+  min-height: 100vh;
+  padding: 108px clamp(20px, 4vw, 56px) 48px;
+  color: #17243a;
+  background:
+    radial-gradient(ellipse at 92% 3%, rgba(255, 133, 31, 0.08), transparent 28rem),
+    #f5f7fa;
 }
 
-/* ==========================================
-   HEADER
-   ========================================== */
+.painter-loyalty-header,
+.painter-loyalty-content {
+  width: min(100%, 1500px);
+  margin-right: auto;
+  margin-left: auto;
+}
 
 .painter-loyalty-header {
-  margin-bottom: 40px;
+  margin-bottom: 26px;
+}
+
+.painter-loyalty-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 9px;
+  color: #e76d0d;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
 }
 
 .painter-loyalty-header h1 {
   margin: 0;
-  font-size: 28px;
-  line-height: 1.2;
-  font-weight: 700;
-  color: #111827;
+  color: #17243a;
+  font-size: clamp(25px, 2.4vw, 34px);
+  line-height: 1.15;
+  font-weight: 750;
+  letter-spacing: -0.035em;
 }
 
 .painter-loyalty-header p {
-  margin: 7px 0 0;
-  font-size: 13px;
-  color: #7b8794;
+  margin: 9px 0 0;
+  color: #68778b;
+  font-size: 14px;
+  line-height: 1.55;
 }
-
-.painter-loyalty-header p span {
-  margin: 0 4px;
-}
-
-/* ==========================================
-   MAIN CONTENT
-   ========================================== */
 
 .painter-loyalty-content {
-  width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
-  gap: 36px;
+  grid-template-columns: minmax(320px, 0.88fr) minmax(0, 1.12fr);
   align-items: stretch;
+  gap: 22px;
 }
 
-/* ==========================================
-   CURRENT TIER CARD
-   ========================================== */
+.painter-loyalty-kyc-notice {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 15px 18px;
+  border: 1px solid #f3d19c;
+  border-radius: 12px;
+  background: #fff9ed;
+  color: #784b0b;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.painter-loyalty-kyc-notice svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: #d98516;
+}
 
 .painter-current-tier-card {
-  min-height: 575px;
-  padding: 42px 38px;
-  box-sizing: border-box;
-  border-radius: 16px;
-  background: #101820;
-  color: #ffffff;
+  position: relative;
+  isolation: isolate;
   display: flex;
+  min-width: 0;
+  min-height: 420px;
   flex-direction: column;
+  overflow: hidden;
+  padding: clamp(26px, 3vw, 38px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 90% 14%, rgba(255, 139, 43, 0.2), transparent 13rem),
+    linear-gradient(145deg, #142333 0%, #101a26 58%, #202c37 100%);
+  box-shadow: 0 18px 42px rgba(20, 35, 51, 0.14);
+  color: #fff;
+}
+
+.painter-current-tier-card::after {
+  position: absolute;
+  z-index: -1;
+  right: -112px;
+  bottom: -180px;
+  width: 330px;
+  height: 330px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 50%;
+  box-shadow: 0 0 0 26px rgba(255, 255, 255, 0.025), 0 0 0 54px rgba(255, 255, 255, 0.02);
+  content: "";
+}
+
+.painter-current-tier-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .painter-current-tier-label {
-  margin-bottom: 18px;
-  font-size: 14px;
-  color: #b8c0c9;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #d6dee7;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.11em;
+}
+
+.painter-current-tier-label svg {
+  color: #ff9a3e;
+}
+
+.painter-current-tier-emblem {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  place-items: center;
+  border: 1px solid rgba(255, 163, 76, 0.28);
+  border-radius: 16px;
+  background: rgba(255, 146, 47, 0.13);
+  color: #ffad60;
 }
 
 .painter-current-tier-card h2 {
-  margin: 0;
-  font-size: 46px;
-  line-height: 1;
-  font-weight: 700;
-  color: #ff8a1f;
+  margin: 27px 0 0;
+  color: #ff9a3e;
+  font-size: clamp(35px, 4vw, 52px);
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -0.04em;
   text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 
 .painter-tier-progress-text {
-  margin-top: 24px;
-  font-size: 16px;
-  font-weight: 600;
-  color: #f4f5f6;
+  min-height: 24px;
+  margin: 12px 0 0;
+  color: #c1cbd5;
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 .painter-tier-progress-text strong {
-  font-weight: 700;
+  color: #fff;
 }
 
-/* ==========================================
-   PROGRESS BAR
-   ========================================== */
+.painter-tier-progress-block {
+  margin-top: auto;
+  padding-top: 30px;
+}
+
+.painter-tier-progress-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #d5dde5;
+  font-size: 12px;
+}
+
+.painter-tier-progress-heading strong {
+  color: #ffac65;
+  font-size: 15px;
+}
 
 .painter-tier-progress-bar {
   width: 100%;
   height: 10px;
-  margin-top: 36px;
-  background: #3b4a57;
-  border-radius: 20px;
+  margin-top: 11px;
   overflow: hidden;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .painter-tier-progress-fill {
   height: 100%;
-  background: #ff7f19;
   border-radius: inherit;
-  transition: width 0.35s ease;
+  background: linear-gradient(90deg, #ff7b1a, #ffc06d);
+  box-shadow: 0 0 15px rgba(255, 139, 42, 0.35);
+  transition: width 0.4s ease;
 }
 
 .painter-tier-points-text {
-  margin-top: 14px;
-  font-size: 12px;
-  color: #9da8b3;
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 15px;
 }
 
-/* ==========================================
-   VIEW BENEFITS BUTTON
-   ========================================== */
+.painter-tier-points-text > div {
+  display: grid;
+  gap: 3px;
+}
+
+.painter-tier-points-text strong {
+  color: #fff;
+  font-size: 18px;
+  font-weight: 750;
+}
+
+.painter-tier-points-text span {
+  color: #aab6c2;
+  font-size: 11px;
+}
+
+.painter-tier-points-target {
+  text-align: right;
+}
 
 .painter-view-benefits-btn {
-  width: 235px;
-  min-height: 48px;
-  margin-top: 40px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 9px;
-  background: #ff7f19;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-
   display: flex;
+  width: fit-content;
+  min-height: 46px;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-
-  transition:
-    background 0.2s ease,
-    transform 0.2s ease;
+  gap: 10px;
+  margin-top: 25px;
+  padding: 0 17px;
+  border: 0;
+  border-radius: 10px;
+  background: #ff861f;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
 }
 
 .painter-view-benefits-btn:hover {
-  background: #f2730d;
   transform: translateY(-1px);
+  background: #f1740d;
 }
 
-/* ==========================================
-   TIER OVERVIEW
-   ========================================== */
+.painter-view-benefits-btn:focus-visible {
+  outline: 3px solid rgba(255, 174, 99, 0.75);
+  outline-offset: 3px;
+}
 
 .painter-tier-overview-card {
-  min-height: 575px;
-  padding: 28px 30px;
-  box-sizing: border-box;
-  background: #ffffff;
-  border: 1px solid #e3e7eb;
-  border-radius: 16px;
+  min-width: 0;
+  padding: clamp(22px, 2.6vw, 32px);
+  border: 1px solid #e6eaf0;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(25, 39, 58, 0.055);
+}
+
+.painter-tier-overview-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.painter-tier-overview-kicker {
+  color: #e87517;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
 }
 
 .painter-tier-overview-header h2 {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  color: #111827;
+  margin: 6px 0 0;
+  color: #17243a;
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 750;
+  letter-spacing: -0.025em;
 }
 
-/* ==========================================
-   TIER LIST
-   ========================================== */
+.painter-tier-overview-header p {
+  margin: 6px 0 0;
+  color: #768397;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.painter-tier-count {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  border-radius: 999px;
+  background: #f2f4f7;
+  color: #526176;
+  font-size: 11px;
+  font-weight: 700;
+}
 
 .painter-tier-list {
-  margin-top: 54px;
   display: flex;
   flex-direction: column;
-  gap: 48px;
+  gap: 12px;
+  margin-top: 23px;
 }
 
 .painter-tier-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 82px;
   align-items: center;
-  gap: 18px;
+  gap: 13px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #edf0f4;
+  border-radius: 14px;
+  background: #fff;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+
+.painter-tier-item:hover {
+  transform: translateY(-1px);
+  border-color: #e4c9ad;
+}
+
+.painter-tier-item-active {
+  border-color: #f2bd89;
+  background: linear-gradient(110deg, #fff8f1 0%, #fff 68%);
+  box-shadow: inset 3px 0 #f28a36;
 }
 
 .painter-tier-number {
-  width: 48px;
-  height: 48px;
-  flex: 0 0 48px;
-  border-radius: 50%;
-  background: #f6f7f9;
-  color: #8b949e;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid #e9edf2;
+  border-radius: 12px;
+  background: #f5f7fa;
+  color: #68778b;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 750;
 }
 
 .painter-tier-item-active .painter-tier-number {
-  color: #ff8a1f;
+  border-color: #f7d7bb;
+  background: #fff0e2;
+  color: #e87517;
 }
 
 .painter-tier-info {
   min-width: 0;
 }
 
+.painter-tier-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 9px;
+}
+
 .painter-tier-info h3 {
+  min-width: 0;
   margin: 0;
-  font-size: 16px;
+  color: #1d2b40;
+  font-size: 15px;
   line-height: 1.3;
-  font-weight: 700;
-  color: #111827;
+  font-weight: 750;
   text-transform: capitalize;
+  overflow-wrap: anywhere;
+}
+
+.painter-tier-current-badge {
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: #ffead8;
+  color: #b9570c;
+  font-size: 9px;
+  font-weight: 800;
 }
 
 .painter-tier-range {
   display: block;
-  margin-top: 6px;
-  font-size: 12px;
-  color: #8a96a3;
+  margin-top: 4px;
+  color: #818da0;
+  font-size: 11px;
 }
 
-.painter-tier-info p {
+.painter-tier-info > p {
   margin: 7px 0 0;
+  color: #5d6a7c;
   font-size: 11px;
-  color: #4b5563;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .painter-tier-rewards {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  align-items: center;
+  gap: 7px;
   margin-top: 10px;
-  color: #344054;
-  font-size: 12px;
+}
+
+.painter-tier-cash-reward,
+.painter-tier-gift-reward {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+.painter-tier-cash-reward {
+  background: #eff8f2;
+  color: #277449;
+}
+
+.painter-tier-cash-reward strong {
+  font-size: 11px;
+}
+
+.painter-tier-cash-reward > span {
+  color: #4a8061;
+}
+
+.painter-tier-gift-reward {
+  max-width: 100%;
+  background: #f3f5f8;
+  color: #536176;
+  overflow-wrap: anywhere;
+}
+
+.painter-tier-gift-reward svg,
+.painter-tier-cash-reward svg {
+  flex: 0 0 auto;
+}
+
+.painter-tier-gift-image-wrap {
+  position: relative;
+  display: grid;
+  width: 82px;
+  height: 82px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid #f0eee9;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #faf8f3, #f3f5f8);
+  color: #d98239;
+}
+
+.painter-tier-gift-placeholder {
+  position: absolute;
 }
 
 .painter-tier-gift-image {
-  display: block;
-  width: min(100%, 220px);
-  max-height: 150px;
-  margin-top: 10px;
-  border-radius: 10px;
-  object-fit: cover;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 5px;
+  object-fit: contain;
+  background: transparent;
 }
-
-.painter-loyalty-kyc-notice {
-  grid-column: 1 / -1;
-  padding: 12px 16px;
-  border: 1px solid #f1c27d;
-  border-radius: 10px;
-  background: #fff8e8;
-  color: #7a4b00;
-  font-size: 13px;
-}
-
-/* ==========================================
-   EMPTY / STATE
-   ========================================== */
 
 .painter-tier-empty {
-  padding: 40px 20px;
+  display: grid;
+  min-height: 200px;
+  place-content: center;
+  justify-items: center;
+  gap: 9px;
+  padding: 25px;
   text-align: center;
-  font-size: 13px;
-  color: #7b8794;
+}
+
+.painter-tier-empty-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  margin-bottom: 3px;
+  border-radius: 15px;
+  background: #fff1e4;
+  color: #e87517;
+}
+
+.painter-tier-empty strong {
+  color: #27364a;
+  font-size: 14px;
+}
+
+.painter-tier-empty > span:last-child {
+  color: #7a8798;
+  font-size: 12px;
 }
 
 .painter-loyalty-state {
-  min-height: 300px;
   display: flex;
+  min-height: 45vh;
   align-items: center;
   justify-content: center;
-  color: #6b7280;
+  gap: 12px;
+  color: #59687b;
   font-size: 14px;
 }
 
-.painter-loyalty-error {
-  padding: 16px 18px;
-  border-radius: 10px;
-  background: #fff1f1;
-  border: 1px solid #f2caca;
-  color: #b42318;
-  font-size: 14px;
+.painter-loyalty-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid #f4d5ba;
+  border-top-color: #ed7a1a;
+  border-radius: 50%;
+  animation: painter-loyalty-spin 0.8s linear infinite;
 }
 
-/* ==========================================
-   TABLET
-   ========================================== */
+@keyframes painter-loyalty-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 @media (max-width: 1100px) {
   .painter-loyalty-content {
     grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-  }
-
-  .painter-current-tier-card,
-  .painter-tier-overview-card {
-    min-height: auto;
   }
 
   .painter-current-tier-card {
-    padding: 32px;
-  }
-
-  .painter-tier-overview-card {
-    padding: 26px;
+    min-height: 380px;
   }
 }
 
-/* ==========================================
-   MOBILE
-   ========================================== */
-
 @media (max-width: 768px) {
   .painter-loyalty-dashboard {
-    padding: 16px;
-    padding-top: 88px;
+    min-height: calc(100vh - 64px);
+    padding: 88px 20px 34px;
   }
 
   .painter-loyalty-header {
-    margin-bottom: 24px;
+    margin-bottom: 20px;
   }
 
-  .painter-loyalty-header h1 {
-    font-size: 23px;
+  .painter-loyalty-header p {
+    max-width: 520px;
+    font-size: 13px;
   }
 
   .painter-loyalty-content {
-    grid-template-columns: 1fr;
-    gap: 18px;
+    gap: 16px;
   }
 
   .painter-current-tier-card {
-    min-height: 430px;
-    padding: 28px 24px;
-    border-radius: 12px;
+    min-height: 360px;
+    padding: 26px;
+    border-radius: 17px;
+  }
+
+  .painter-tier-overview-card {
+    padding: 22px;
+    border-radius: 17px;
+  }
+}
+
+@media (max-width: 480px) {
+  .painter-loyalty-dashboard {
+    padding: 84px 14px 26px;
+  }
+
+  .painter-loyalty-eyebrow {
+    margin-bottom: 7px;
+    font-size: 9px;
+  }
+
+  .painter-loyalty-header h1 {
+    font-size: 25px;
+  }
+
+  .painter-loyalty-header p {
+    font-size: 12px;
+  }
+
+  .painter-loyalty-kyc-notice {
+    gap: 9px;
+    padding: 12px;
+    font-size: 12px;
+  }
+
+  .painter-current-tier-card {
+    min-height: 355px;
+    padding: 22px 19px;
+    border-radius: 15px;
+  }
+
+  .painter-current-tier-emblem {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+    border-radius: 13px;
   }
 
   .painter-current-tier-card h2 {
-    font-size: 38px;
+    margin-top: 24px;
+    font-size: clamp(32px, 10vw, 43px);
   }
 
   .painter-tier-progress-text {
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .painter-view-benefits-btn {
@@ -354,58 +621,76 @@
   }
 
   .painter-tier-overview-card {
-    min-height: auto;
-    padding: 22px 20px;
-    border-radius: 12px;
+    padding: 19px 14px;
+    border-radius: 15px;
+  }
+
+  .painter-tier-overview-header h2 {
+    font-size: 20px;
+  }
+
+  .painter-tier-count {
+    padding: 6px 8px;
+    font-size: 10px;
   }
 
   .painter-tier-list {
-    margin-top: 32px;
-    gap: 30px;
-  }
-}
-
-/* ==========================================
-   SMALL MOBILE
-   ========================================== */
-
-@media (max-width: 480px) {
-  .painter-loyalty-dashboard {
-    padding: 12px;
-    padding-top: 88px;
-  }
-
-  .painter-loyalty-header h1 {
-    font-size: 21px;
-  }
-
-  .painter-loyalty-header p {
-    font-size: 12px;
-  }
-
-  .painter-current-tier-card {
-    padding: 24px 20px;
-  }
-
-  .painter-current-tier-card h2 {
-    font-size: 34px;
-  }
-
-  .painter-tier-progress-bar {
-    margin-top: 28px;
+    gap: 10px;
+    margin-top: 18px;
   }
 
   .painter-tier-item {
-    gap: 13px;
+    grid-template-columns: 32px minmax(0, 1fr) 60px;
+    gap: 9px;
+    padding: 12px 9px;
+    border-radius: 12px;
   }
 
   .painter-tier-number {
-    width: 42px;
-    height: 42px;
-    flex-basis: 42px;
+    width: 31px;
+    height: 31px;
+    border-radius: 10px;
+  }
+
+  .painter-tier-gift-image-wrap {
+    width: 60px;
+    height: 60px;
+    border-radius: 10px;
   }
 
   .painter-tier-info h3 {
-    font-size: 15px;
+    font-size: 14px;
+  }
+
+  .painter-tier-info > p {
+    font-size: 10px;
+  }
+
+  .painter-tier-rewards {
+    gap: 5px;
+  }
+
+  .painter-tier-cash-reward,
+  .painter-tier-gift-reward {
+    min-height: 26px;
+    gap: 4px;
+    padding: 5px 6px;
+    font-size: 9px;
+  }
+
+  .painter-tier-cash-reward strong {
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .painter-loyalty-spinner {
+    animation-duration: 1.8s;
+  }
+
+  .painter-tier-progress-fill,
+  .painter-view-benefits-btn,
+  .painter-tier-item {
+    transition: none;
   }
 }

@@ -416,6 +416,12 @@
 
 /* Role Badges */
 
+.user-role-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
 .user-role-badge {
     display: inline-flex;
     align-items: center;

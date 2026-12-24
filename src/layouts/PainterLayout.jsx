@@ -4,6 +4,7 @@ import PainterNavbar from "../components/PainterNavbar.jsx";
 import PainterSidebar from "../components/PainterSidebar.jsx";
 
 import "../css/painter/PainterLayout.css";
+import "../css/painter/PainterDesignSystem.css";
 
 const PainterLayout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);

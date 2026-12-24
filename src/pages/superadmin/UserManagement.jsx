@@ -413,18 +413,57 @@ const UserManagement = () => {
     // FILTER
     // ==========================================
 
-    const filteredUsers = [...users, ...storeStaff].filter((user) => {
+    const groupedUsers = [];
+    const userGroups = new Map();
+
+    users.forEach((user) => {
+        const normalizedName = user.name?.trim().toLowerCase().replace(/\s+/g, " ");
+        const normalizedMobile = user.mobile?.replace(/\D/g, "");
+        const identity = normalizedName && normalizedMobile
+            ? `${normalizedName}:${normalizedMobile}`
+            : null;
+        const existingUser = identity ? userGroups.get(identity) : null;
+
+        if (!existingUser || user.isRegistrationRequest) {
+            const roles = user.role ? [user.role] : [];
+            const departments = [
+                ...new Set([user.department || getDepartment(user.role)].filter(Boolean)),
+            ];
+            const groupedUser = { ...user, roles, departments };
+            groupedUsers.push(groupedUser);
+
+            if (identity && !user.isRegistrationRequest) {
+                userGroups.set(identity, groupedUser);
+            }
+            return;
+        }
+
+        if (user.role && !existingUser.roles.includes(user.role)) {
+            existingUser.roles.push(user.role);
+        }
+
+        const userDepartment = user.department || getDepartment(user.role);
+        if (userDepartment && !existingUser.departments.includes(userDepartment)) {
+            existingUser.departments.push(userDepartment);
+        }
+    });
+
+    const filteredUsers = [...groupedUsers, ...storeStaff].filter((user) => {
         const searchValue = search.toLowerCase();
+        const userRoles = user.roles || (user.role ? [user.role] : []);
+        const userDepartments = user.departments || [
+            user.department || getDepartment(user.role),
+        ];
 
         const matchesSearch =
             user.name?.toLowerCase().includes(searchValue) ||
             user.email?.toLowerCase().includes(searchValue) ||
             user.mobile?.toLowerCase().includes(searchValue) ||
-            user.role?.toLowerCase().includes(searchValue);
+            userRoles.some((userRole) => userRole.toLowerCase().includes(searchValue));
 
         const matchesRole =
             role === "All Roles" ||
-            user.role === role;
+            userRoles.includes(role);
 
         const matchesStatus =
             status === "All Status" ||
@@ -432,7 +471,7 @@ const UserManagement = () => {
 
         const matchesDepartment =
             department === "All Departments" ||
-            (user.department || getDepartment(user.role)) === department;
+            userDepartments.includes(department);
 
         return (
             matchesSearch &&
@@ -1665,16 +1704,16 @@ const UserManagement = () => {
 
                                         <td>
 
-                                            <span
-                                                className={`user-role-badge ${getRoleClass(
-                                                    user.role
-                                                )}`}
-                                            >
-                                                {user.role?.replaceAll(
-                                                    "_",
-                                                    " "
-                                                )}
-                                            </span>
+                                            <div className="user-role-badges">
+                                                {(user.roles || [user.role]).filter(Boolean).map((userRole) => (
+                                                    <span
+                                                        key={userRole}
+                                                        className={`user-role-badge ${getRoleClass(userRole)}`}
+                                                    >
+                                                        {userRole.replaceAll("_", " ")}
+                                                    </span>
+                                                ))}
+                                            </div>
 
                                         </td>
 
@@ -1683,7 +1722,9 @@ const UserManagement = () => {
                                         <td>
 
                                             <span className="table-text">
-                                                {user.department || getDepartment(user.role)}
+                                                {(user.departments || [
+                                                    user.department || getDepartment(user.role),
+                                                ]).join(", ")}
                                             </span>
 
                                         </td>
