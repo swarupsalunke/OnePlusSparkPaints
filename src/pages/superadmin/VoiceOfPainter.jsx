@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import * as XLSX from "xlsx";
 import {
     Plus,
     Search,
@@ -23,11 +24,14 @@ import {
     Headphones,
     X,
     Upload,
+    Download,
+    FileSpreadsheet,
     ChevronLeft,
     ChevronRight,
 } from "lucide-react";
 import "../../css/superadmin/voiceOfPainter.css";
 import { API_BASE_URL } from "../../config/api";
+import { getMediaUrl } from "../../utils/mediaUrl";
 
 const API_BASE = `${API_BASE_URL}/api/feedback`;
 const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("token") || ""}` });
@@ -127,7 +131,8 @@ function VoiceOfPainter() {
         painter: "",
         location: "",
         search: "",
-        date: "",
+        dateFrom: "",
+        dateTo: "",
     });
 
     const [form, setForm] = useState(emptyForm);
@@ -427,10 +432,16 @@ function VoiceOfPainter() {
                 !filters.location ||
                 item.location?.toLowerCase().includes(filters.location.toLowerCase());
 
-            const matchesDate =
-                !filters.date ||
-                new Date(item.createdAt).toISOString().slice(0, 10) ===
-                filters.date;
+            const createdAt = new Date(item.createdAt);
+            const itemDate = Number.isNaN(createdAt.getTime())
+                ? ""
+                : `${createdAt.getFullYear()}-${String(
+                    createdAt.getMonth() + 1
+                ).padStart(2, "0")}-${String(createdAt.getDate()).padStart(2, "0")}`;
+            const matchesDateFrom =
+                !filters.dateFrom || (itemDate && itemDate >= filters.dateFrom);
+            const matchesDateTo =
+                !filters.dateTo || (itemDate && itemDate <= filters.dateTo);
 
             return (
                 matchesSearch &&
@@ -438,7 +449,8 @@ function VoiceOfPainter() {
                 matchesStatus &&
                 matchesPainter &&
                 matchesLocation &&
-                matchesDate
+                matchesDateFrom &&
+                matchesDateTo
             );
         });
     }, [feedbacks, filters]);
@@ -458,7 +470,8 @@ function VoiceOfPainter() {
             painter: "",
             location: "",
             search: "",
-            date: "",
+            dateFrom: "",
+            dateTo: "",
         });
 
         setCurrentPage(1);
@@ -538,6 +551,68 @@ function VoiceOfPainter() {
             feedback.video,
             ...(feedback.attachments || []),
         ].filter(Boolean).length;
+    };
+
+    const renderAttachmentActions = (attachment, label, Icon, key) => {
+        const mediaUrl = getMediaUrl(attachment);
+        const downloadUrl = mediaUrl.replace(
+            /\/(image|video|raw)\/upload\//,
+            "/$1/upload/fl_attachment/"
+        );
+
+        return (
+            <div className="voice-attachment-entry" key={key}>
+                <a href={mediaUrl} target="_blank" rel="noreferrer">
+                    <Icon size={17} />
+                    {label}
+                </a>
+                <a
+                    href={downloadUrl}
+                    download
+                    aria-label={`Download ${label}`}
+                    title={`Download ${label}`}
+                >
+                    <Download size={15} />
+                    Download
+                </a>
+            </div>
+        );
+    };
+
+    const exportFeedbackToExcel = () => {
+        const headers = [
+            "Feedback ID",
+            "Title",
+            "Feedback Type",
+            "Description",
+            "Painter",
+            "Location",
+            "Status",
+            "Priority",
+            "Date",
+            "Attachments",
+        ];
+        const rows = filteredFeedbacks.map((item) => [
+            `VPF-${item._id?.slice(-6).toUpperCase() || ""}`,
+            item.title || "",
+            formatType(item.feedbackType),
+            item.description || "",
+            item.painter || "",
+            item.location || "",
+            formatStatus(item.status),
+            item.priority || "",
+            item.createdAt ? new Date(item.createdAt).toLocaleString("en-IN") : "",
+            [
+                item.image,
+                item.audio,
+                item.video,
+                ...(item.attachments || []),
+            ].filter(Boolean).join(" | "),
+        ]);
+        const workbook = XLSX.utils.book_new();
+        const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Feedback");
+        XLSX.writeFile(workbook, "voice-of-painter-feedback.xlsx");
     };
 
     // =====================================================
@@ -694,15 +769,36 @@ function VoiceOfPainter() {
 
                 <div className="voice-filter-field">
 
-                    <label>Date Range</label>
+                    <label htmlFor="feedback-date-from">Date From</label>
 
                     <input
+                        id="feedback-date-from"
                         type="date"
-                        value={filters.date}
+                        max={filters.dateTo || undefined}
+                        value={filters.dateFrom}
                         onChange={(e) =>
                             setFilters({
                                 ...filters,
-                                date: e.target.value,
+                                dateFrom: e.target.value,
+                            })
+                        }
+                    />
+
+                </div>
+
+                <div className="voice-filter-field">
+
+                    <label htmlFor="feedback-date-to">Date To</label>
+
+                    <input
+                        id="feedback-date-to"
+                        type="date"
+                        min={filters.dateFrom || undefined}
+                        value={filters.dateTo}
+                        onChange={(e) =>
+                            setFilters({
+                                ...filters,
+                                dateTo: e.target.value,
                             })
                         }
                     />
@@ -846,9 +942,20 @@ function VoiceOfPainter() {
 
                             <h2>Recent Feedback</h2>
 
-                            <span>
-                                {filteredFeedbacks.length} feedback
-                            </span>
+                            <div className="voice-section-header-actions">
+                                <span>
+                                    {filteredFeedbacks.length} feedback
+                                </span>
+                                <button
+                                    type="button"
+                                    className="voice-export-btn"
+                                    onClick={exportFeedbackToExcel}
+                                    disabled={loading || filteredFeedbacks.length === 0}
+                                >
+                                    <FileSpreadsheet size={15} />
+                                    Export Excel
+                                </button>
+                            </div>
 
                         </div>
 
@@ -1290,36 +1397,6 @@ function VoiceOfPainter() {
                             >
                                 <FileText size={16} />
                                 Feedback Reports
-                            </button>
-
-                            <button
-                                onClick={() => {
-                                    const csv = filteredFeedbacks
-                                        .map(
-                                            (item) =>
-                                                `${item.title},${item.feedbackType},${item.painter},${item.location},${item.status},${item.priority}`
-                                        )
-                                        .join("\n");
-
-                                    const blob = new Blob(
-                                        [
-                                            `Title,Feedback Type,Painter,Location,Status,Priority\n${csv}`,
-                                        ],
-                                        { type: "text/csv" }
-                                    );
-
-                                    const url = URL.createObjectURL(blob);
-
-                                    const link = document.createElement("a");
-                                    link.href = url;
-                                    link.download = "feedback-report.csv";
-                                    link.click();
-
-                                    URL.revokeObjectURL(url);
-                                }}
-                            >
-                                <Upload size={16} />
-                                Download Reports
                             </button>
 
                         </div>
@@ -1793,44 +1870,23 @@ function VoiceOfPainter() {
 
                                 <div>
 
-                                    {selectedFeedback.image && (
-                                        <a
-                                            href={selectedFeedback.image}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                        >
-                                            <ImageIcon size={17} />
-                                            Image
-                                        </a>
-                                    )}
+                                    {selectedFeedback.image &&
+                                        renderAttachmentActions(selectedFeedback.image, "Image", ImageIcon, "image")}
 
-                                    {selectedFeedback.audio && (
-                                        <a
-                                            href={selectedFeedback.audio}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                        >
-                                            <Mic size={17} />
-                                            Audio
-                                        </a>
-                                    )}
+                                    {selectedFeedback.audio &&
+                                        renderAttachmentActions(selectedFeedback.audio, "Audio", Mic, "audio")}
 
-                                    {selectedFeedback.video && (
-                                        <a
-                                            href={selectedFeedback.video}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                        >
-                                            <Video size={17} />
-                                            Video
-                                        </a>
-                                    )}
+                                    {selectedFeedback.video &&
+                                        renderAttachmentActions(selectedFeedback.video, "Video", Video, "video")}
 
-                                    {selectedFeedback.attachments?.filter(Boolean).map((attachment, index) => (
-                                        <a key={`${attachment}-${index}`} href={attachment} target="_blank" rel="noreferrer">
-                                            <Upload size={17} /> Attachment {index + 1}
-                                        </a>
-                                    ))}
+                                    {selectedFeedback.attachments?.filter(Boolean).map((attachment, index) =>
+                                        renderAttachmentActions(
+                                            attachment,
+                                            `Attachment ${index + 1}`,
+                                            Upload,
+                                            `${attachment}-${index}`
+                                        )
+                                    )}
                                     {!attachmentCount(
                                         selectedFeedback
                                     ) && <span>No attachments</span>}

@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import "../../css/superadmin/productmanagement.css";
 import { getMediaUrl } from "../../utils/mediaUrl";
-import { formatPackingSize } from "../../utils/packingSize";
 import { API_BASE_URL } from "../../config/api";
 
 const DEFAULT_PRODUCT_CATEGORIES = [
@@ -46,7 +45,6 @@ const PRODUCT_BASES = ["N/A", "White", "First", "Medium", "Yellow", "Dark"];
 const PRODUCT_ATTRIBUTE_LABELS = {
     category: "Category",
     subcategory: "Subcategory",
-    company: "Brand",
     group: "Group",
     packingSize: "Packing Size",
 };
@@ -55,8 +53,10 @@ const getUniqueValues = (values) =>
     [...new Set(values.map((value) => String(value || "").trim()).filter(Boolean))]
         .sort((left, right) => left.localeCompare(right));
 
-const getProductCompany = (product) =>
-    String(product.company || product.brand || "").trim();
+const getPackingSizeValue = (value) =>
+    String(value || "").trim().match(
+        /^(\d+(?:\.\d+)?)(?:\s*(?:L|LTR|LITRE|LITER))?$/i
+    )?.[1] || "";
 
 const ProductManagement = () => {
     const [products, setProducts] = useState([]);
@@ -86,7 +86,6 @@ const ProductManagement = () => {
     const [productAttributes, setProductAttributes] = useState({
         categories: [],
         subCategories: [],
-        companies: [],
         groups: [],
         packingSizes: [],
     });
@@ -109,12 +108,14 @@ const ProductManagement = () => {
     const [productReservationError, setProductReservationError] = useState("");
     const [reservingProduct, setReservingProduct] = useState(false);
     const productReservationRequest = useRef(0);
+    const [productBarcodeReservation, setProductBarcodeReservation] = useState(null);
+    const [productBarcodeReservationError, setProductBarcodeReservationError] = useState("");
+    const [reservingBarcode, setReservingBarcode] = useState(false);
+    const productBarcodeReservationRequest = useRef(0);
 
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("");
     const [selectedSubCategory, setSelectedSubCategory] = useState("");
-    const [selectedCompany, setSelectedCompany] = useState("");
-    const [selectedStatus, setSelectedStatus] = useState("");
     const [selectedMovementStatus, setSelectedMovementStatus] = useState("");
     const [selectedProducts, setSelectedProducts] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
@@ -123,19 +124,14 @@ const ProductManagement = () => {
     const [newProduct, setNewProduct] = useState({
         productName: "",
         sku: "",
-        barcode: "",
         category: "",
         subCategory: "",
         group: "",
-        company: "",
-        brand: "",
         packingSize: "",
-        variantFamily: "",
         baseType: "",
         mrp: "",
         description: "",
         saleEnabled: true,
-        status: "ACTIVE",
     });
     const [newProductImage, setNewProductImage] = useState(null);
     const [newProductImagePreview, setNewProductImagePreview] = useState(null);
@@ -144,10 +140,6 @@ const ProductManagement = () => {
     const [editProductImagePreview, setEditProductImagePreview] = useState(null);
 
     const API_URL = `${API_BASE_URL.replace(/\/+$/, "")}/api/products`;
-    const companyOptions = getUniqueValues([
-        ...productAttributes.companies,
-        ...products.map(getProductCompany),
-    ]);
     const categoryOptions = getUniqueValues([
         ...DEFAULT_PRODUCT_CATEGORIES,
         ...productAttributes.categories,
@@ -172,6 +164,10 @@ const ProductManagement = () => {
         ...productAttributes.groups,
         ...products.map((product) => product.group),
     ]);
+    const packingSizeOptions = getUniqueValues([
+        ...productAttributes.packingSizes,
+        ...products.map((product) => product.packingSize),
+    ].map(getPackingSizeValue));
 
     //     =
     // FETCH PRODUCTS
@@ -212,7 +208,6 @@ const ProductManagement = () => {
             setProductAttributes({
                 categories: Array.isArray(attributes.categories) ? attributes.categories : [],
                 subCategories: Array.isArray(attributes.subCategories) ? attributes.subCategories : [],
-                companies: Array.isArray(attributes.companies) ? attributes.companies : [],
                 groups: Array.isArray(attributes.groups) ? attributes.groups : [],
                 packingSizes: Array.isArray(attributes.packingSizes) ? attributes.packingSizes : [],
             });
@@ -333,7 +328,22 @@ const ProductManagement = () => {
 
             // Add product fields
             Object.entries(editingProduct).forEach(([key, value]) => {
-                if (key !== 'image' && value !== null && value !== undefined) {
+                if (
+                    [
+                        "productName",
+                        "barcode",
+                        "category",
+                        "subCategory",
+                        "group",
+                        "packingSize",
+                        "baseType",
+                        "mrp",
+                        "saleEnabled",
+                        "description",
+                    ].includes(key) &&
+                    value !== null &&
+                    value !== undefined
+                ) {
                     formData.append(key, value);
                 }
             });
@@ -392,6 +402,14 @@ const ProductManagement = () => {
             return;
         }
 
+        if (
+            attributeDialog.type === "packingSize" &&
+            !/^(?=.*[1-9])[0-9]+(?:\.[0-9]+)?$/.test(attributeValue.trim())
+        ) {
+            setAttributeError("Enter a positive number for packing size.");
+            return;
+        }
+
         try {
             setAttributeLoading(true);
             const token = localStorage.getItem("token");
@@ -414,7 +432,6 @@ const ProductManagement = () => {
             const attributeCollection = {
                 category: "categories",
                 subcategory: "subCategories",
-                company: "companies",
                 group: "groups",
                 packingSize: "packingSizes",
             }[createdAttribute.type];
@@ -430,7 +447,6 @@ const ProductManagement = () => {
             const productField = {
                 category: "category",
                 subcategory: "subCategory",
-                company: "company",
                 group: "group",
                 packingSize: "packingSize",
             }[createdAttribute.type];
@@ -439,17 +455,11 @@ const ProductManagement = () => {
                 setNewProduct((previous) => ({
                     ...previous,
                     [productField]: createdAttribute.value,
-                    ...(createdAttribute.type === "company"
-                        ? { brand: createdAttribute.value }
-                        : {}),
                 }));
             } else {
                 setEditingProduct((previous) => ({
                     ...previous,
                     [productField]: createdAttribute.value,
-                    ...(createdAttribute.type === "company"
-                        ? { brand: createdAttribute.value }
-                        : {}),
                 }));
             }
 
@@ -518,9 +528,45 @@ const ProductManagement = () => {
         }
     };
 
+    const reserveProductBarcode = async () => {
+        const request = ++productBarcodeReservationRequest.current;
+        setProductBarcodeReservation(null);
+        setProductBarcodeReservationError("");
+        setReservingBarcode(true);
+        try {
+            const token = localStorage.getItem("token");
+            const response = await axios.post(`${API_URL}/reserve-barcode`, {}, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (
+                !/^[A-Z]\d-[A-Z]\d-[A-Z]\d$/.test(response.data?.barcode || "") ||
+                !response.data?.reservationToken
+            ) {
+                throw new Error("Invalid product barcode reservation response");
+            }
+            if (request === productBarcodeReservationRequest.current) {
+                setProductBarcodeReservation(response.data);
+            }
+        } catch (error) {
+            if (request === productBarcodeReservationRequest.current) {
+                setProductBarcodeReservationError(
+                    error.response?.data?.message || "Failed to reserve product barcode"
+                );
+            }
+        } finally {
+            if (request === productBarcodeReservationRequest.current) {
+                setReservingBarcode(false);
+            }
+        }
+    };
+
     const closeAddProductModal = () => {
         productReservationRequest.current += 1;
+        productBarcodeReservationRequest.current += 1;
         setShowAddModal(false);
+        setProductBarcodeReservation(null);
+        setProductBarcodeReservationError("");
+        setReservingBarcode(false);
         setNewProductImage(null);
         setNewProductImagePreview(null);
     };
@@ -529,6 +575,10 @@ const ProductManagement = () => {
         e.preventDefault();
         if (!productReservation?.reservationToken) {
             setProductReservationError("Reserve a product SKU before saving.");
+            return;
+        }
+        if (!productBarcodeReservation?.reservationToken) {
+            setProductBarcodeReservationError("Reserve a product barcode before saving.");
             return;
         }
 
@@ -543,6 +593,11 @@ const ProductManagement = () => {
                 ([key, value]) => {
                     formData.append(key, value);
                 }
+            );
+            formData.append("barcode", productBarcodeReservation.barcode);
+            formData.append(
+                "barcodeReservationToken",
+                productBarcodeReservation.reservationToken
             );
             formData.append("reservationToken", productReservation.reservationToken);
 
@@ -569,20 +624,17 @@ const ProductManagement = () => {
             setNewProduct({
                 productName: "",
                 sku: "",
-                barcode: "",
                 category: "",
                 subCategory: "",
                 group: "",
-                company: "",
-                brand: "",
                 packingSize: "",
-                variantFamily: "",
                 baseType: "",
                 mrp: "",
                 description: "",
                 saleEnabled: true,
-                status: "ACTIVE",
             });
+            setProductBarcodeReservation(null);
+            setProductBarcodeReservationError("");
 
             setNewProductImage(null);
             setNewProductImagePreview(null);
@@ -640,8 +692,7 @@ const ProductManagement = () => {
             product.productName?.toLowerCase().includes(search) ||
             product.sku?.toLowerCase().includes(search) ||
             product.barcode?.toLowerCase().includes(search) ||
-            product.description?.toLowerCase().includes(search) ||
-            getProductCompany(product).toLowerCase().includes(search);
+            product.description?.toLowerCase().includes(search);
 
         const matchesCategory =
             !selectedCategory ||
@@ -651,13 +702,6 @@ const ProductManagement = () => {
             !selectedSubCategory ||
             product.subCategory === selectedSubCategory;
 
-        const matchesCompany =
-            !selectedCompany ||
-            getProductCompany(product) === selectedCompany;
-
-        const matchesStatus =
-            !selectedStatus ||
-            product.status === selectedStatus;
         const matchesMovement =
             !selectedMovementStatus ||
             (selectedMovementStatus === "moving" && productMetricsForRow?.isMoving) ||
@@ -667,8 +711,6 @@ const ProductManagement = () => {
             matchesSearch &&
             matchesCategory &&
             matchesSubCategory &&
-            matchesCompany &&
-            matchesStatus &&
             matchesMovement
         );
     });
@@ -692,8 +734,6 @@ const ProductManagement = () => {
         searchTerm,
         selectedCategory,
         selectedSubCategory,
-        selectedCompany,
-        selectedStatus,
         selectedMovementStatus,
         movementPeriod,
         movementBasis
@@ -768,12 +808,12 @@ const ProductManagement = () => {
             "Description",
             "Category",
             "Subcategory",
-            "Brand",
             "Group",
             "Packing Size",
+            "Base",
             "MRP",
-            "Status",
             "Sale Enabled",
+            "Image",
         ];
         const rows = filteredProducts.map((product) => [
             product.productName,
@@ -782,12 +822,12 @@ const ProductManagement = () => {
             product.description,
             product.category,
             product.subCategory,
-            getProductCompany(product),
             product.group,
-            formatPackingSize(product.packingSize),
+            getPackingSizeValue(product.packingSize),
+            product.baseType,
             product.mrp,
-            product.status,
             product.saleEnabled === false ? "No" : "Yes",
+            product.image,
         ]);
         const csvValue = (value) => {
             const text = String(value ?? "");
@@ -846,6 +886,7 @@ const ProductManagement = () => {
                         onClick={() => {
                             setShowAddModal(true);
                             reserveProductSku();
+                            reserveProductBarcode();
                         }}
                     >
                         + Add Product
@@ -939,7 +980,7 @@ const ProductManagement = () => {
                                 type="text"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                placeholder="Search by product name, code, brand or barcode..."
+                                placeholder="Search by product name, code or barcode..."
                             />
                             <Search size={16} className="product-search-icon" />
                         </div>
@@ -971,27 +1012,6 @@ const ProductManagement = () => {
                             ))}
                         </select>
 
-                        {/* Brand */}
-                        <select
-                            value={selectedCompany}
-                            onChange={(e) => setSelectedCompany(e.target.value)}
-                        >
-                            <option value="">All Brands</option>
-                            {companyOptions.map((company) => (
-                                <option key={company} value={company}>{company}</option>
-                            ))}
-                        </select>
-
-                        {/* Status */}
-                        <select
-                            value={selectedStatus}
-                            onChange={(e) => setSelectedStatus(e.target.value)}
-                        >
-                            <option value="">All Status</option>
-                            <option value="ACTIVE">Active</option>
-                            <option value="INACTIVE">Inactive</option>
-                        </select>
-
                         <select
                             value={selectedMovementStatus}
                             onChange={(e) => setSelectedMovementStatus(e.target.value)}
@@ -1010,8 +1030,6 @@ const ProductManagement = () => {
                                 setSearchTerm("");
                                 setSelectedCategory("");
                                 setSelectedSubCategory("");
-                                setSelectedCompany("");
-                                setSelectedStatus("");
                                 setSelectedMovementStatus("");
                                 setMovementPeriod(30);
                                 setMovementBasis("all");
@@ -1147,19 +1165,18 @@ const ProductManagement = () => {
                                         />
                                     </th>
                                     <th>Image</th>
-                                    <th>Product Details</th>
-                                    <th>Product Code / Barcode</th>
+                                    <th>Product Name</th>
+                                    <th>SKU</th>
+                                    <th>Barcode</th>
                                     <th>Category</th>
                                     <th>Subcategory</th>
-                                    <th>Brand</th>
                                     <th>Group</th>
                                     <th>Packing Size</th>
-                                    <th>Price</th>
-                                    <th>ERP Stock</th>
-                                    <th>Movement</th>
-                                    <th>Sale</th>
-                                    <th>Status</th>
-                                    <th>Action</th>
+                                    <th>Base</th>
+                                    <th>MRP</th>
+                                    <th>Sale Status</th>
+                                    <th>Description</th>
+                                    <th>Actions</th>
                                 </tr>
                             </thead>
 
@@ -1167,7 +1184,7 @@ const ProductManagement = () => {
                                 {filteredProducts.length === 0 ?
                                     (
                                         <tr>
-                                            <td colSpan="15">
+                                            <td colSpan="14">
                                                 No products found
                                             </td>
                                         </tr>
@@ -1208,21 +1225,11 @@ const ProductManagement = () => {
                                                     )}
                                                 </td>
 
-                                                <td className="product-name-cell">
-                                                    <span>{product.productName}</span>
-                                                    {product.description && (
-                                                        <small className="product-description-preview">
-                                                            {product.description}
-                                                        </small>
-                                                    )}
-                                                </td>
+                                                <td className="product-name-cell">{product.productName || "-"}</td>
 
-                                                <td>
-                                                    <div className="product-barcode-cell">{product.sku}</div>
-                                                    <small>
-                                                        {product.barcode || "-"}
-                                                    </small>
-                                                </td>
+                                                <td className="product-barcode-cell">{product.sku || "-"}</td>
+
+                                                <td>{product.barcode || "-"}</td>
 
                                                 <td>
                                                     {product.category}
@@ -1233,41 +1240,27 @@ const ProductManagement = () => {
                                                 </td>
 
                                                 <td>
-                                                    {getProductCompany(product) || "-"}
-                                                </td>
-
-                                                <td>
                                                     {product.group || "-"}
                                                 </td>
 
                                                 <td>
-                                                    {formatPackingSize(product.packingSize)}
+                                                    {getPackingSizeValue(product.packingSize) || "-"}
                                                 </td>
 
                                                 <td>
-                                                    ₹{product.mrp}
+                                                    {product.baseType || "Not configured"}
                                                 </td>
 
                                                 <td>
-                                                    {productMetricById.get(String(product._id))?.stockQuantity ?? "N/A"}
-                                                </td>
-
-                                                <td>
-                                                    {statsLoading
-                                                        ? "…"
-                                                        : !productMetricById.has(String(product._id))
-                                                            ? "N/A"
-                                                            : productMetricById.get(String(product._id)).isMoving
-                                                                ? "Moving"
-                                                                : "Non-moving"}
+                                                    ₹{product.mrp ?? 0}
                                                 </td>
 
                                                 <td>
                                                     {product.saleEnabled === false ? "Disabled" : "Enabled"}
                                                 </td>
 
-                                                <td className={`product-status-cell ${String(product.status || "").toLowerCase()}`}>
-                                                    <span>{product.status}</span>
+                                                <td className="product-description-preview">
+                                                    {product.description || "-"}
                                                 </td>
 
                                                 <td className="product-action-cell">
@@ -1425,23 +1418,13 @@ const ProductManagement = () => {
                             </div>
 
                             <div>
-                                <label>Brand</label>
-                                <strong>{getProductCompany(selectedProduct) || "-"}</strong>
-                            </div>
-
-                            <div>
                                 <label>Group</label>
                                 <strong>{selectedProduct.group || "-"}</strong>
                             </div>
 
                             <div>
                                 <label>Packing Size</label>
-                                <strong>{formatPackingSize(selectedProduct.packingSize) || "-"}</strong>
-                            </div>
-
-                            <div>
-                                <label>Variant Family</label>
-                                <strong>{selectedProduct.variantFamily || "-"}</strong>
+                                <strong>{getPackingSizeValue(selectedProduct.packingSize) || "-"}</strong>
                             </div>
 
                             <div>
@@ -1452,11 +1435,6 @@ const ProductManagement = () => {
                             <div>
                                 <label>MRP</label>
                                 <strong>₹{selectedProduct.mrp || 0}</strong>
-                            </div>
-
-                            <div>
-                                <label>Status</label>
-                                <strong>{selectedProduct.status || "-"}</strong>
                             </div>
 
                             <div>
@@ -1582,21 +1560,8 @@ const ProductManagement = () => {
                                     <label>Barcode</label>
                                     <input
                                         type="text"
-                                        inputMode="numeric"
-                                        maxLength={6}
                                         value={editingProduct.barcode || ""}
-                                        onChange={(e) => {
-                                            const value = e.target.value.replace(/\D/g, "");
-
-                                            if (value.length <= 6) {
-                                                setEditingProduct({
-                                                    ...editingProduct,
-                                                    barcode: value,
-                                                });
-                                            }
-                                        }}
-                                        pattern="\d{6}"
-                                        title="Barcode must be exactly 6 digits"
+                                        readOnly
                                     />
                                 </div>
 
@@ -1672,70 +1637,25 @@ const ProductManagement = () => {
 
                                 <div>
                                     {renderAttributeLabel(
-                                        "Brand",
-                                        "company",
+                                        "Packing Size",
+                                        "packingSize",
                                         "editingProduct"
                                     )}
                                     <select
                                         required
-                                        value={editingProduct.company || editingProduct.brand || ""}
-                                        onChange={(e) => {
-                                            const company = e.target.value;
+                                        value={editingProduct.packingSize || ""}
+                                        onChange={(e) =>
                                             setEditingProduct({
                                                 ...editingProduct,
-                                                company,
-                                                brand: company,
-                                            });
-                                        }}
+                                                packingSize: e.target.value,
+                                            })
+                                        }
                                     >
-                                        <option value="">Select Brand</option>
-                                        {companyOptions.map((company) => (
-                                            <option key={company} value={company}>{company}</option>
+                                        <option value="">Select Packing Size</option>
+                                        {packingSizeOptions.map((packingSize) => (
+                                            <option key={packingSize} value={packingSize}>{packingSize}</option>
                                         ))}
                                     </select>
-                                </div>
-
-                                <div>
-                                    <label htmlFor="edit-packing-size">Packing Size (LTR)</label>
-                                    <div className="product-packing-size-input">
-                                        <input
-                                            id="edit-packing-size"
-                                            required
-                                            type="text"
-                                            inputMode="decimal"
-                                            pattern="(?=.*[1-9])[0-9]+([.][0-9]+)?"
-                                            title="Enter a positive number only. LTR is added automatically."
-                                            maxLength="12"
-                                            value={editingProduct.packingSize || ""}
-                                            onChange={(e) => {
-                                                const value = e.target.value;
-                                                if (/^\d*(?:\.\d*)?$/.test(value)) {
-                                                    setEditingProduct({
-                                                        ...editingProduct,
-                                                        packingSize: value,
-                                                    });
-                                                }
-                                            }}
-                                        />
-                                        <span>LTR</span>
-                                    </div>
-                                    <small>Enter the number only; LTR is added automatically.</small>
-                                </div>
-
-                                <div>
-                                    <label>Variant Family</label>
-                                    <input
-                                        list="edit-variant-families"
-                                        value={editingProduct.variantFamily || ""}
-                                        onChange={(e) => setEditingProduct({ ...editingProduct, variantFamily: e.target.value })}
-                                        placeholder="Same family for related SKUs"
-                                    />
-                                    <datalist id="edit-variant-families">
-                                        {getUniqueValues(products.map((product) => product.variantFamily)).map((family) => (
-                                            <option key={family} value={family} />
-                                        ))}
-                                    </datalist>
-                                    <small>Use the exact same family for related pack and base SKUs. Leave blank for a standalone SKU.</small>
                                 </div>
 
                                 <div>
@@ -1758,43 +1678,6 @@ const ProductManagement = () => {
                                             })
                                         }
                                     />
-                                </div>
-
-                                <div>
-                                    <label>Discount Price</label>
-
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={editingProduct.discountPrice || ""}
-                                        onChange={(e) => {
-                                            const value = e.target.value;
-
-                                            if (/^\d*(\.\d{0,2})?$/.test(value)) {
-                                                setEditingProduct({
-                                                    ...editingProduct,
-                                                    discountPrice: value,
-                                                });
-                                            }
-                                        }}
-                                    />
-                                </div>
-
-                                <div>
-                                    <label>Status</label>
-                                    <select
-                                        value={editingProduct.status || "ACTIVE"}
-                                        onChange={(e) =>
-                                            setEditingProduct({
-                                                ...editingProduct,
-                                                status: e.target.value,
-                                            })
-                                        }
-                                    >
-                                        <option value="ACTIVE">ACTIVE</option>
-                                        <option value="INACTIVE">INACTIVE</option>
-                                    </select>
                                 </div>
 
                                 <div>
@@ -1946,14 +1829,23 @@ const ProductManagement = () => {
                                     <label>Barcode</label>
                                     <input
                                         type="text"
-                                        value={newProduct.barcode}
-                                        onChange={(e) =>
-                                            setNewProduct({
-                                                ...newProduct,
-                                                barcode: e.target.value,
-                                            })
-                                        }
+                                        value={productBarcodeReservation?.barcode || ""}
+                                        placeholder={reservingBarcode ? "Generating barcode..." : "Barcode unavailable"}
+                                        readOnly
                                     />
+                                    <small>Unique 8-character barcode; generated automatically and read-only.</small>
+                                    {productBarcodeReservationError && (
+                                        <p role="alert">
+                                            {productBarcodeReservationError}{" "}
+                                            <button
+                                                type="button"
+                                                onClick={reserveProductBarcode}
+                                                disabled={reservingBarcode}
+                                            >
+                                                Retry
+                                            </button>
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -2005,31 +1897,6 @@ const ProductManagement = () => {
 
                                 <div>
                                     {renderAttributeLabel(
-                                        "Brand",
-                                        "company",
-                                        "newProduct"
-                                    )}
-                                    <select
-                                        required
-                                        value={newProduct.company}
-                                        onChange={(e) => {
-                                            const company = e.target.value;
-                                            setNewProduct({
-                                                ...newProduct,
-                                                company,
-                                                brand: company,
-                                            });
-                                        }}
-                                    >
-                                        <option value="">Select Brand</option>
-                                        {companyOptions.map((company) => (
-                                            <option key={company} value={company}>{company}</option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    {renderAttributeLabel(
                                         "Group",
                                         "group",
                                         "newProduct"
@@ -2052,46 +1919,26 @@ const ProductManagement = () => {
                                 </div>
 
                                 <div>
-                                    <label htmlFor="new-packing-size">Packing Size (LTR)</label>
-                                    <div className="product-packing-size-input">
-                                        <input
-                                            id="new-packing-size"
-                                            required
-                                            type="text"
-                                            inputMode="decimal"
-                                            pattern="(?=.*[1-9])[0-9]+([.][0-9]+)?"
-                                            title="Enter a positive number only. LTR is added automatically."
-                                            maxLength="12"
-                                            value={newProduct.packingSize}
-                                            onChange={(e) => {
-                                                const value = e.target.value;
-                                                if (/^\d*(?:\.\d*)?$/.test(value)) {
-                                                    setNewProduct({
-                                                        ...newProduct,
-                                                        packingSize: value,
-                                                    });
-                                                }
-                                            }}
-                                        />
-                                        <span>LTR</span>
-                                    </div>
-                                    <small>Enter the number only; LTR is added automatically.</small>
-                                </div>
-
-                                <div>
-                                    <label>Variant Family</label>
-                                    <input
-                                        list="new-variant-families"
-                                        value={newProduct.variantFamily}
-                                        onChange={(e) => setNewProduct({ ...newProduct, variantFamily: e.target.value })}
-                                        placeholder="Same family for related SKUs"
-                                    />
-                                    <datalist id="new-variant-families">
-                                        {getUniqueValues(products.map((product) => product.variantFamily)).map((family) => (
-                                            <option key={family} value={family} />
+                                    {renderAttributeLabel(
+                                        "Packing Size",
+                                        "packingSize",
+                                        "newProduct"
+                                    )}
+                                    <select
+                                        required
+                                        value={newProduct.packingSize}
+                                        onChange={(e) =>
+                                            setNewProduct({
+                                                ...newProduct,
+                                                packingSize: e.target.value,
+                                            })
+                                        }
+                                    >
+                                        <option value="">Select Packing Size</option>
+                                        {packingSizeOptions.map((packingSize) => (
+                                            <option key={packingSize} value={packingSize}>{packingSize}</option>
                                         ))}
-                                    </datalist>
-                                    <small>Use the exact same family for related pack and base SKUs. Leave blank for a standalone SKU.</small>
+                                    </select>
                                 </div>
 
                                 <div>
@@ -2134,22 +1981,6 @@ const ProductManagement = () => {
                                     </select>
                                 </div>
 
-                                <div>
-                                    <label>Status</label>
-                                    <select
-                                        value={newProduct.status}
-                                        onChange={(e) =>
-                                            setNewProduct({
-                                                ...newProduct,
-                                                status: e.target.value,
-                                            })
-                                        }
-                                    >
-                                        <option value="ACTIVE">ACTIVE</option>
-                                        <option value="INACTIVE">INACTIVE</option>
-                                    </select>
-                                </div>
-
                                 <div className="product-description-field">
                                     <label>Product Description</label>
                                     <textarea
@@ -2178,7 +2009,13 @@ const ProductManagement = () => {
                                 <button
                                     type="submit"
                                     className="save-product-btn"
-                                    disabled={addLoading || !productReservation?.reservationToken}
+                                    disabled={
+                                        addLoading ||
+                                        reservingProduct ||
+                                        reservingBarcode ||
+                                        !productReservation?.reservationToken ||
+                                        !productBarcodeReservation?.reservationToken
+                                    }
                                 >
                                     {addLoading ? "Adding..." : "Add Product"}
                                 </button>

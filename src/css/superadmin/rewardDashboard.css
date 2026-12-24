@@ -1575,6 +1575,36 @@
   font-size: 9px;
 }
 
+.scan-reward-config-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 5px;
+  background: #7048c8;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.scan-reward-config-link:hover {
+  background: #5e37b4;
+  color: #fff;
+}
+
+.scan-reward-info {
+  margin-bottom: 12px;
+  padding: 9px 11px;
+  border: 1px solid #dfe5f1;
+  border-radius: 5px;
+  background: #f7f8fc;
+  color: #596783;
+  font-size: 9px;
+}
+
 .scan-reward-error {
   margin-bottom: 12px;
   padding: 9px 11px;
@@ -1585,68 +1615,13 @@
   font-size: 9px;
 }
 
-.scan-reward-form {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
-  align-items: end;
-  gap: 10px;
-  margin-bottom: 13px;
-}
-
-.scan-reward-field {
-  min-width: 0;
-}
-
-.scan-reward-field label {
-  display: block;
-  margin-bottom: 6px;
-  color: #33415f;
-  font-size: 9px;
-  font-weight: 600;
-}
-
-.scan-reward-field input,
-.scan-reward-field select {
-  width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid #d9e0ea;
-  border-radius: 5px;
-  outline: none;
-  background: #fff;
-  color: #293653;
-  font-size: 9px;
-}
-
-.scan-reward-field input:focus,
-.scan-reward-field select:focus {
-  border-color: #8d6bd2;
-  box-shadow: 0 0 0 2px rgba(112, 72, 200, 0.08);
-}
-
-.scan-reward-field input[readonly] {
-  background: #f8f9fb;
-  color: #64708a;
-}
-
-.scan-reward-form-actions {
-  display: flex;
-  gap: 7px;
-}
-
-.scan-reward-form-actions .reward-submit-btn,
-.scan-reward-form-actions .reward-cancel-btn {
-  height: 36px;
-  white-space: nowrap;
-}
-
 .scan-reward-table-wrapper {
   width: 100%;
   overflow-x: auto;
 }
 
 .scan-reward-table {
-  min-width: 520px;
+  min-width: 860px;
 }
 
 .scan-reward-table th:first-child,
@@ -1659,28 +1634,18 @@
   width: 75px;
 }
 
-@media (max-width: 800px) {
-  .scan-reward-form {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 560px) {
   .product-scan-rewards {
     padding: 11px;
   }
 
-  .scan-reward-form {
-    grid-template-columns: 1fr;
-  }
-
-  .scan-reward-form-actions {
+  .scan-reward-heading {
     flex-direction: column;
+    align-items: stretch;
   }
 
-  .scan-reward-form-actions .reward-submit-btn,
-  .scan-reward-form-actions .reward-cancel-btn {
-    width: 100%;
+  .scan-reward-config-link {
+    align-self: flex-start;
   }
 }
 
