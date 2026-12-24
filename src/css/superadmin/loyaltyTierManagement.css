@@ -2307,3 +2307,35 @@
         white-space: normal;
     }
 }
+
+.loyalty-gift-image-preview {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 0;
+}
+
+.loyalty-gift-image-preview img {
+    width: 120px;
+    height: 90px;
+    border-radius: 8px;
+    object-fit: cover;
+}
+
+.loyalty-table-gift-image {
+    display: block;
+    width: 70px;
+    height: 48px;
+    margin-top: 6px;
+    border-radius: 6px;
+    object-fit: cover;
+}
+
+.loyalty-view-gift-image {
+    display: block;
+    width: min(100%, 300px);
+    max-height: 200px;
+    margin: 16px 0;
+    border-radius: 10px;
+    object-fit: cover;
+}

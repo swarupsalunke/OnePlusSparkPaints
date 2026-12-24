@@ -467,11 +467,6 @@ const DealerPurchaseAnalytics = () => {
             <strong>Data not available</strong>
           </div>
 
-          <div>
-            <span>Loyalty Progress</span>
-            <strong>Available in Loyalty Tier</strong>
-          </div>
-
         </div>
 
       </div>

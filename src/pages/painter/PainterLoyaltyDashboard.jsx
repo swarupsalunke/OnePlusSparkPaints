@@ -87,6 +87,12 @@ const PainterLoyaltyDashboard = () => {
       {/* Main Dashboard */}
       <div className="painter-loyalty-content">
 
+        {!loyalty?.payoutEligible && (
+          <div className="painter-loyalty-kyc-notice" role="status">
+            Approved full KYC, including Aadhaar, PAN and bank details, is required to receive tier cash rewards.
+          </div>
+        )}
+
         {/* Current Tier Card */}
         <div className="painter-current-tier-card">
 
@@ -151,9 +157,7 @@ const PainterLoyaltyDashboard = () => {
           <div className="painter-tier-list">
 
             {tiers.length > 0 ? tiers.map((tier, index) => {
-              const isCurrent =
-                tier.tierName?.toLowerCase() ===
-                currentTierName.toLowerCase();
+              const isCurrent = tier.id === loyalty?.currentTierId;
 
               return (
                 <div
@@ -184,6 +188,22 @@ const PainterLoyaltyDashboard = () => {
                     <p>
                       {tier.description || tier.tierType || "Loyalty tier"}
                     </p>
+
+                    <div className="painter-tier-rewards">
+                      <strong>Cash reward: ₹{Number(tier.cashReward || 0).toLocaleString("en-IN")}</strong>
+                      {tier.giftReward && tier.giftReward !== "-" && (
+                        <span>Gift: {tier.giftReward}</span>
+                      )}
+                    </div>
+
+                    {tier.giftImageUrl && tier.giftReward !== "-" && (
+                      <img
+                        className="painter-tier-gift-image"
+                        src={tier.giftImageUrl}
+                        alt={tier.giftReward || `${tier.tierName} gift`}
+                        loading="lazy"
+                      />
+                    )}
 
                   </div>
 

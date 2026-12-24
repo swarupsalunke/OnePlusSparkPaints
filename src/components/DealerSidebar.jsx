@@ -5,7 +5,6 @@ import {
   ShoppingCart,
   PackageCheck,
   Gift,
-  Award,
   Tag,
   Package,
   Download,
@@ -50,7 +49,6 @@ const DealerSidebar = ({
     { label: "Product Ordering", icon: ShoppingCart },
     { label: "Order History & Tracking", icon: PackageCheck },
     { label: "Rewards & Redemption", icon: Gift },
-    { label: "Loyalty Tier", icon: Award },
     { label: "Schemes & Offers", icon: Tag },
     { label: "Product Catalogue", icon: Package },
     { label: "Download Center", icon: Download },
@@ -87,10 +85,6 @@ const DealerSidebar = ({
 
     if (label === "Rewards & Redemption") {
       navigate("/dealer/reward-wallet");
-    }
-
-    if (label === "Loyalty Tier") {
-      navigate("/dealer/loyalty-tier");
     }
 
     if (label === "Schemes & Offers") {

@@ -40,9 +40,11 @@ const initialForm = {
     maxPoints: "",
     cashReward: 0,
     giftReward: "",
+    giftImageUrl: "",
+    giftImageFile: null,
 
     tierType: "STANDARD",
-    applicableTo: [],
+    applicableTo: ["PAINTER"],
     minPurchase: 0,
     rewardPointsMultiplier: 1,
     cashbackPercentage: 0,
@@ -68,7 +70,7 @@ const initialForm = {
     effectiveTo: "",
 };
 
-const customerTypes = ["DEALER", "PAINTER", "RETAILER"];
+const customerTypes = ["PAINTER"];
 
 
 
@@ -436,9 +438,11 @@ const LoyaltyTierManagement = () => {
             maxPoints: tier.maxPoints ?? "",
             cashReward: tier.cashReward ?? 0,
             giftReward: tier.giftReward || "",
+            giftImageUrl: tier.giftImageUrl || "",
+            giftImageFile: null,
 
             tierType: tier.tierType || "STANDARD",
-            applicableTo: tier.applicableTo || [],
+            applicableTo: ["PAINTER"],
             minPurchase: tier.minPurchase ?? 0,
             rewardPointsMultiplier:
                 tier.rewardPointsMultiplier ?? 1,
@@ -509,19 +513,6 @@ const LoyaltyTierManagement = () => {
         }));
     };
 
-    const handleCustomerTypeChange = (type) => {
-        setForm((prev) => {
-            const exists = prev.applicableTo.includes(type);
-
-            return {
-                ...prev,
-                applicableTo: exists
-                    ? prev.applicableTo.filter((item) => item !== type)
-                    : [...prev.applicableTo, type],
-            };
-        });
-    };
-
     // =====================================================
     // CREATE / UPDATE
     // =====================================================
@@ -551,11 +542,6 @@ const LoyaltyTierManagement = () => {
             maxPoints < minPoints
         ) {
             setError("Enter a valid whole-number points range");
-            return;
-        }
-
-        if (form.applicableTo.length === 0) {
-            setError("Select at least one applicable customer type");
             return;
         }
 
@@ -604,9 +590,10 @@ const LoyaltyTierManagement = () => {
                 maxPoints,
                 cashReward: Number(form.cashReward) || 0,
                 giftReward: form.giftReward.trim() || "-",
+                giftImageUrl: form.giftImageUrl,
 
                 tierType: form.tierType,
-                applicableTo: form.applicableTo,
+                applicableTo: ["PAINTER"],
 
                 minPurchase: Number(form.minPurchase) || 0,
                 rewardPointsMultiplier: form.rewardPointsMultiplier === ""
@@ -644,14 +631,23 @@ const LoyaltyTierManagement = () => {
                 : API_URL;
 
             const method = editingTier ? "PUT" : "POST";
+            const requestBody = new FormData();
+            Object.entries(payload).forEach(([key, value]) => {
+                requestBody.append(
+                    key,
+                    value !== null && typeof value === "object"
+                        ? JSON.stringify(value)
+                        : String(value ?? "")
+                );
+            });
+            if (form.giftImageFile) {
+                requestBody.append("giftImage", form.giftImageFile);
+            }
 
             const response = await fetch(url, {
                 method,
-                headers: {
-                    "Content-Type": "application/json",
-                    ...authHeaders(),
-                },
-                body: JSON.stringify(payload),
+                headers: authHeaders(),
+                body: requestBody,
             });
 
             const data = await response.json();
@@ -1362,7 +1358,16 @@ const LoyaltyTierManagement = () => {
                                                 ₹{Number(tier.cashReward || 0).toLocaleString("en-IN")}
                                             </td>
 
-                                            <td>{tier.giftReward || "-"}</td>
+                                            <td>
+                                                {tier.giftReward || "-"}
+                                                {tier.giftImageUrl && (
+                                                    <img
+                                                        className="loyalty-table-gift-image"
+                                                        src={tier.giftImageUrl}
+                                                        alt={`${tier.giftReward || "Gift"} preview`}
+                                                    />
+                                                )}
+                                            </td>
 
                                             <td>
                                                 <div className="customer-tags">
@@ -2389,46 +2394,31 @@ const LoyaltyTierManagement = () => {
                                     </div>
                                 </div>
 
-                                {/* APPLICABLE TO */}
-
                                 <div className="form-section">
-                                    <h3>Applicable To</h3>
-
-                                    <div className="checkbox-card-grid">
-
-                                        {customerTypes.map((type) => (
-                                            <label
-                                                className={`checkbox-card ${form.applicableTo.includes(
-                                                    type
-                                                )
-                                                    ? "selected"
-                                                    : ""
-                                                    }`}
-                                                key={type}
+                                    <h3>Gift Reward Image</h3>
+                                    <p className="form-section-description">
+                                        This loyalty tier is for painters. Upload an optional gift image (JPG, PNG or WEBP, up to 5 MB).
+                                    </p>
+                                    {form.giftImageUrl && (
+                                        <div className="loyalty-gift-image-preview">
+                                            <img src={form.giftImageUrl} alt={`${form.giftReward || "Gift"} preview`} />
+                                            <button
+                                                type="button"
+                                                className="btn-secondary"
+                                                onClick={() => setForm((prev) => ({ ...prev, giftImageUrl: "", giftImageFile: null }))}
                                             >
-                                                <input
-                                                    type="checkbox"
-                                                    checked={form.applicableTo.includes(
-                                                        type
-                                                    )}
-                                                    onChange={() =>
-                                                        handleCustomerTypeChange(
-                                                            type
-                                                        )
-                                                    }
-                                                />
-
-                                                <span className="custom-checkbox">
-                                                    {form.applicableTo.includes(
-                                                        type
-                                                    ) && <Check size={14} />}
-                                                </span>
-
-                                                <span>{type}</span>
-                                            </label>
-                                        ))}
-
-                                    </div>
+                                                Remove image
+                                            </button>
+                                        </div>
+                                    )}
+                                    <input
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        onChange={(event) => {
+                                            const file = event.target.files?.[0] || null;
+                                            setForm((prev) => ({ ...prev, giftImageFile: file }));
+                                        }}
+                                    />
                                 </div>
 
                                 {/* REWARD SETTINGS */}
@@ -2748,6 +2738,14 @@ const LoyaltyTierManagement = () => {
                                         ).toLocaleString("en-IN")}
                                     </strong>
                                 </div>
+
+                                {viewingTier.giftImageUrl && (
+                                    <img
+                                        className="loyalty-view-gift-image"
+                                        src={viewingTier.giftImageUrl}
+                                        alt={`${viewingTier.giftReward || "Gift"} preview`}
+                                    />
+                                )}
 
                                 <div>
                                     <span>Cash Reward</span>

@@ -2,7 +2,6 @@ import { createElement, useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Activity,
-  Award,
   CalendarDays,
   CheckCircle2,
   Clock3,
@@ -364,12 +363,6 @@ const DealerSparkClub = () => {
               </section>
 
               <section className="dealer-spark-ledger-separation">
-                <article>
-                  <div><Award size={20} /><span>Dealer Loyalty Program</span></div>
-                  <p>Your Dealer points and rewards stay in your separate Dealer ledger.</p>
-                  <button type="button" onClick={() => navigate("/dealer/loyalty-tier")}>View Dealer Loyalty Tier</button>
-                  <button type="button" onClick={() => navigate("/dealer/reward-wallet")}>View Dealer Rewards Ledger</button>
-                </article>
                 <article>
                   <div><Coins size={20} /><span>Painter Spark Club Program</span></div>
                   <p>Painters’ points and cashback are read from their individual Painter wallets.</p>

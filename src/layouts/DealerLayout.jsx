@@ -102,10 +102,6 @@ const DealerLayout = ({ children }) => {
       return "Rewards & Redemption";
     }
 
-    if (location.pathname === "/dealer/loyalty-tier") {
-      return "Loyalty Tier";
-    }
-
     if (location.pathname === "/dealer/schemes") {
       return "Schemes & Offers";
     }

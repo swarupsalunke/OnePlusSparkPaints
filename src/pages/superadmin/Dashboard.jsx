@@ -414,14 +414,14 @@ const Dashboard = () => {
     const nextRange = {
       fromDate: customFromDate,
       toDate: customToDate,
-    };
+    };  
 
     setDateRangeError("");
     setSelectedDateRange(nextRange);
     fetchDashboardStats(true, nextRange);
   };
 
-  const renderDateRangeControls = () => (
+  const renderDateRangeControls = () => ( 
     <div className="dashboard-date-filter">
       <select
         className="panel-period-select"

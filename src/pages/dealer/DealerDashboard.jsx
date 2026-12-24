@@ -7,7 +7,6 @@ import {
   Wallet,
   Bell,
   Gift,
-  Award,
   Tag,
   Package,
   Users,
@@ -25,7 +24,6 @@ const DealerDashboard = () => {
   const [orders, setOrders] = useState(null);
   const [purchaseAnalytics, setPurchaseAnalytics] = useState(null);
   const [rewardWallet, setRewardWallet] = useState(null);
-  const [loyaltyTier, setLoyaltyTier] = useState(null);
   const [paymentOutstanding, setPaymentOutstanding] = useState(null);
   const [schemes, setSchemes] = useState(null);
   const [painterEnquiries, setPainterEnquiries] = useState(null);
@@ -48,7 +46,6 @@ const DealerDashboard = () => {
           ordersResponse,
           analyticsResponse,
           rewardResponse,
-          loyaltyResponse,
           paymentResponse,
           schemesResponse,
           enquiriesResponse,
@@ -59,7 +56,6 @@ const DealerDashboard = () => {
           fetch(`${API_BASE_URL}/api/dealer/reward-wallet`, {
             headers,
           }),
-          fetch(`${API_BASE_URL}/api/dealer/loyalty-tier`, { headers }),
           fetch(`${API_BASE_URL}/api/dealer/payment-outstanding`, {
             headers,
           }),
@@ -87,7 +83,6 @@ const DealerDashboard = () => {
         const ordersData = await readResponse(ordersResponse, "orders");
         const analyticsData = await readResponse(analyticsResponse, "purchase analytics");
         const rewardData = await readResponse(rewardResponse, "reward wallet");
-        const loyaltyData = await readResponse(loyaltyResponse, "loyalty tier");
         const paymentData = await readResponse(paymentResponse, "payments");
         const schemesData = await readResponse(schemesResponse, "schemes");
         const enquiriesData = await readResponse(enquiriesResponse, "painter enquiries");
@@ -108,12 +103,6 @@ const DealerDashboard = () => {
           rewardData?.wallet ||
             rewardData?.data?.wallet ||
             rewardData?.data ||
-            null
-        );
-
-        setLoyaltyTier(
-          loyaltyData?.data?.currentTier ||
-            loyaltyData?.currentTier ||
             null
         );
 
@@ -229,8 +218,6 @@ const DealerDashboard = () => {
     (enquiry) => enquiry.status === "PENDING"
   ).length;
 
-  const tierName = loyaltyTier?.tierName || "Not Available";
-
   return (
     <div className="dealer-dashboard">
       <div className="dealer-dashboard-header">
@@ -316,7 +303,7 @@ const DealerDashboard = () => {
       <div className="dealer-dashboard-grid">
         <div className="dealer-dashboard-section">
           <div className="dealer-dashboard-section-header">
-            <h2>Rewards & Loyalty</h2>
+            <h2>Rewards</h2>
           </div>
 
           <div className="dealer-dashboard-mini-grid">
@@ -332,12 +319,6 @@ const DealerDashboard = () => {
               <strong>
                 {rewardWallet ? `₹${Number(cashRewards).toLocaleString("en-IN")}` : "—"}
               </strong>
-            </div>
-
-            <div className="dealer-dashboard-mini-card">
-              <Award size={20} />
-              <span>Loyalty Tier</span>
-              <strong>{tierName}</strong>
             </div>
           </div>
         </div>
