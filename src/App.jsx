@@ -393,6 +393,7 @@ const App = () => {
         <Route path="/dealer/product-catalogue" element={<DealerLayout><DealerProductCatalogue /></DealerLayout>} />
         <Route path="/dealer/download-centre" element={<DealerLayout><DealerDownloadCentre /></DealerLayout>} />
         <Route path="/dealer/painter-enquiries" element={<DealerLayout><DealerPainterEnquiries /></DealerLayout>} />
+        <Route path="/dealer/spark-club/painter-generated-points/:painterId" element={<DealerLayout><DealerSparkClub /></DealerLayout>} />
         <Route path="/dealer/spark-club/:section" element={<DealerLayout><DealerSparkClub /></DealerLayout>} />
         <Route path="/dealer/spark-club/painters/:painterId/follow-ups" element={<DealerLayout><DealerSparkClub /></DealerLayout>} />
         <Route path="/dealer/payment-outstanding" element={<DealerLayout><DealerPaymentOutstanding /></DealerLayout>} />

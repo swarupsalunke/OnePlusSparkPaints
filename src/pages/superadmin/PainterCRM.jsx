@@ -589,7 +589,8 @@ const PainterCRM = () => {
                 placeholder="Type an outlet name"
               />
             </label>
-            <label className="painter-crm-filter-label">Select Specific Outlet
+            <label className="painter-crm-filter-label">
+              <span><Search size={15} /> Select Specific Outlet</span>
               <select value={channelOutletFilter} onChange={(event) => setChannelOutletFilter(event.target.value)}>
                 <option value="ALL">{channelTypeFilter === "ALL"
                   ? "All channels"
@@ -673,21 +674,21 @@ const PainterCRM = () => {
                 <tr><td colSpan="8" className="painter-crm-empty">Loading Painter records…</td></tr>
               ) : visiblePainters.length ? visiblePainters.map((painter, index) => (
                 <tr key={painter._id}>
-                  <td>{index + 1}</td>
-                  <td>
+                  <td data-label="Sr. No.">{index + 1}</td>
+                  <td data-label="Painter">
                     <button type="button" className="painter-crm-name" onClick={() => openPainter(painter)}>{painter.name}</button>
                     <span>{painter.mobile} · {painter.userId}</span>
                     <KycBadge status={painter.kycStatus} />
                   </td>
-                  <td>
+                  <td data-label="Channel">
                     <strong>{sourceLabel(painter.registrationSource?.type)}</strong>
                     <span>{painter.registrationSource?.name || "Source not assigned"}</span>
                   </td>
-                  <td>{formatNumber(painter.metrics.cashPoints)}</td>
-                  <td>{formatNumber(painter.metrics.points)}</td>
-                  <td>{formatMoney(painter.metrics.cashbackEarned)}</td>
-                  <td>{formatNumber(painter.metrics.followUpCount)}</td>
-                  <td><ScanAgeCell date={painter.metrics.lastFollowUpAt} asOfDate={asOfDate} /></td>
+                  <td data-label="Cash Points">{formatNumber(painter.metrics.cashPoints)}</td>
+                  <td data-label="Loyalty Points">{formatNumber(painter.metrics.points)}</td>
+                  <td data-label="Cashback">{formatMoney(painter.metrics.cashbackEarned)}</td>
+                  <td data-label="Follow-ups">{formatNumber(painter.metrics.followUpCount)}</td>
+                  <td data-label="Last Follow-up"><ScanAgeCell date={painter.metrics.lastFollowUpAt} asOfDate={asOfDate} /></td>
                 </tr>
               )) : (
                 <tr><td colSpan="8" className="painter-crm-empty">No painters match this search or source.</td></tr>

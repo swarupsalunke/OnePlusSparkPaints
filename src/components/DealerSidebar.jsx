@@ -41,6 +41,7 @@ const DealerSidebar = ({
     ["pending-kyc", "Pending KYC"],
     ["scans", "Scan Activity"],
     ["rewards", "Painter Rewards"],
+    ["painter-generated-points", "Painter Generated Dealer Points"],
     ["reports", "Daily Activity Reports"],
   ];
 
@@ -193,6 +194,7 @@ const DealerSidebar = ({
                     <div className="dealer-spark-sidebar-submenu">
                       {sparkClubSections.map(([section, label]) => {
                         const active = location.pathname === `/dealer/spark-club/${section}` ||
+                          location.pathname.startsWith(`/dealer/spark-club/${section}/`) ||
                           (section === "follow-ups" && location.pathname.includes("/painters/"));
                         return (
                           <button

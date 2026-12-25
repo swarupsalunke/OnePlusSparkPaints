@@ -29,6 +29,7 @@ const SECTIONS = [
   ["pending-kyc", "Pending KYC", ShieldCheck],
   ["scans", "Scan Activity", Activity],
   ["rewards", "Painter Rewards", Gift],
+  ["painter-generated-points", "Painter Generated Dealer Points", Coins],
   ["reports", "Daily Activity Reports", FileText],
 ];
 
@@ -60,7 +61,8 @@ const DealerSparkClub = () => {
   const { section = "dashboard", painterId } = useParams();
   const navigate = useNavigate();
   const [currentUser] = useState(readCurrentUser);
-  const activeSection = painterId
+  const isDealerPointsDetail = section === "painter-generated-points" && Boolean(painterId);
+  const activeSection = painterId && !isDealerPointsDetail
     ? "follow-ups"
     : SECTIONS.some(([key]) => key === section) ? section : "dashboard";
   const [painters, setPainters] = useState([]);
@@ -75,6 +77,8 @@ const DealerSparkClub = () => {
   const [selectedRewardPainter, setSelectedRewardPainter] = useState("");
   const [painterLedger, setPainterLedger] = useState(null);
   const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [dealerPointsData, setDealerPointsData] = useState(null);
+  const [dealerPointsLoading, setDealerPointsLoading] = useState(false);
   const [followUpForm, setFollowUpForm] = useState({
     purpose: "",
     contactMethod: "PHONE",
@@ -134,9 +138,31 @@ const DealerSparkClub = () => {
     }
   }, [request]);
 
+  const loadDealerPoints = useCallback(async (selectedPainterId = "") => {
+    setDealerPointsLoading(true);
+    setDealerPointsData(null);
+    try {
+      const path = selectedPainterId
+        ? `/painter-generated-points/${encodeURIComponent(selectedPainterId)}`
+        : "/painter-generated-points";
+      const result = await request(`${SPARK_API}${path}`);
+      setDealerPointsData(result);
+    } catch (error) {
+      toast.error(error.message || "Could not load Painter-generated Dealer points.");
+    } finally {
+      setDealerPointsLoading(false);
+    }
+  }, [request]);
+
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (section === "painter-generated-points") {
+      loadDealerPoints(isDealerPointsDetail ? painterId : "");
+    }
+  }, [isDealerPointsDetail, loadDealerPoints, painterId, section]);
 
   const registeredPainters = useMemo(() => {
     const registrationsByPainter = new Map(
@@ -214,10 +240,10 @@ const DealerSparkClub = () => {
   }, [request]);
 
   useEffect(() => {
-    if (painterId && !String(painterId).startsWith("registration-")) {
+    if (painterId && !isDealerPointsDetail && !String(painterId).startsWith("registration-")) {
       loadFollowUps(painterId);
     }
-  }, [loadFollowUps, painterId]);
+  }, [isDealerPointsDetail, loadFollowUps, painterId]);
 
   const loadPainterLedger = async (id) => {
     if (!id) return;
@@ -307,7 +333,9 @@ const DealerSparkClub = () => {
     }
   };
 
-  const title = painterId
+  const title = isDealerPointsDetail
+    ? `${dealerPointsData?.painter?.name || "Painter"} · Dealer Points`
+    : painterId
     ? `${selectedPainter?.name || "Painter"} · Follow-ups`
     : SECTIONS.find(([key]) => key === activeSection)?.[1] || "Painter Dashboard";
 
@@ -319,8 +347,15 @@ const DealerSparkClub = () => {
           <h1>{title}</h1>
           <p>Dealer-wise Painter management, follow-ups and Spark Club rewards.</p>
         </div>
-        <button type="button" className="dealer-spark-refresh" onClick={loadData} disabled={loading}>
-          <RefreshCw size={16} className={loading ? "dealer-spark-spin" : ""} /> Refresh
+        <button
+          type="button"
+          className="dealer-spark-refresh"
+          onClick={() => activeSection === "painter-generated-points"
+            ? loadDealerPoints(isDealerPointsDetail ? painterId : "")
+            : loadData()}
+          disabled={activeSection === "painter-generated-points" ? dealerPointsLoading : loading}
+        >
+          <RefreshCw size={16} className={(activeSection === "painter-generated-points" ? dealerPointsLoading : loading) ? "dealer-spark-spin" : ""} /> Refresh
         </button>
       </header>
 
@@ -329,7 +364,7 @@ const DealerSparkClub = () => {
           <button
             type="button"
             key={key}
-            className={(activeSection === key && !painterId) || (painterId && key === "follow-ups") ? "active" : ""}
+            className={(activeSection === key && (!painterId || isDealerPointsDetail)) || (painterId && !isDealerPointsDetail && key === "follow-ups") ? "active" : ""}
             onClick={() => goToSection(key)}
           >
             {label}
@@ -491,6 +526,22 @@ const DealerSparkClub = () => {
             </section>
           )}
 
+          {activeSection === "painter-generated-points" && (
+            isDealerPointsDetail ? (
+              <DealerGeneratedPointsDetails
+                data={dealerPointsData}
+                loading={dealerPointsLoading}
+                onBack={() => goToSection("painter-generated-points")}
+              />
+            ) : (
+              <DealerGeneratedPointsTable
+                data={dealerPointsData}
+                loading={dealerPointsLoading}
+                onSelect={(id) => navigate(`/dealer/spark-club/painter-generated-points/${encodeURIComponent(id)}`)}
+              />
+            )
+          )}
+
           {activeSection === "reports" && !painterId && (
             <section className="dealer-spark-section">
               <h2>Daily Activity Reports</h2>
@@ -541,6 +592,152 @@ const PainterTable = ({ painters, onSelect, compact = false, showScan = false })
     </table>
   </div>
 );
+
+const DealerGeneratedPointsTable = ({ data, loading, onSelect }) => {
+  if (loading) {
+    return <div className="dealer-spark-state"><RefreshCw className="dealer-spark-spin" /><span>Loading Dealer points…</span></div>;
+  }
+  if (!data) {
+    return <section className="dealer-spark-section"><p className="dealer-spark-empty">Dealer points could not be loaded. Use Refresh to try again.</p></section>;
+  }
+
+  const summary = data.summary || {};
+  return (
+    <>
+      <section className="dealer-spark-stat-grid">
+        {[
+          ["Total Painters", summary.totalPainters, Users],
+          ["Total Tokens Scanned by Painters", summary.totalTokensScanned, Activity],
+          ["Total Dealer Points Generated", summary.totalDealerPointsGenerated, Coins],
+          ["Total Dealer Points Earned This Month", summary.totalDealerPointsThisMonth, CalendarDays],
+        ].map(([label, value, Icon]) => (
+          <article className="dealer-spark-stat" key={label}>
+            <span>{createElement(Icon, { size: 20 })}</span>
+            <strong>{number(value)}</strong>
+            <small>{label}</small>
+          </article>
+        ))}
+      </section>
+
+      <section className="dealer-spark-section">
+        <div className="dealer-spark-section-title">
+          <h2>Painter-wise Dealer Points</h2>
+        </div>
+        <p className="dealer-spark-note">Only Dealer points generated through token scans by your mapped Painters are shown.</p>
+        <div className="dealer-spark-table-wrap">
+          <table>
+            <thead><tr>
+              <th>Sr. No.</th><th>Painter Name</th><th>Mobile Number</th>
+              <th>Total Tokens Scanned</th><th>Total Dealer Points Generated</th>
+              <th>Last Token Scan Date</th><th>Action</th>
+            </tr></thead>
+            <tbody>
+              {(data.painters || []).map((painter, index) => (
+                <tr key={painter._id}>
+                  <td>{index + 1}</td>
+                  <td><button type="button" className="dealer-spark-name" onClick={() => onSelect(painter._id)}>{painter.name || "Painter"}</button></td>
+                  <td>{painter.mobile || "—"}</td>
+                  <td>{number(painter.totalTokensScanned)}</td>
+                  <td>{number(painter.totalDealerPointsGenerated)}</td>
+                  <td>{dateLabel(painter.lastTokenScanAt)}</td>
+                  <td><button type="button" className="dealer-points-view-button" onClick={() => onSelect(painter._id)}>View Details</button></td>
+                </tr>
+              ))}
+              {!data.painters?.length && <tr><td colSpan="7" className="dealer-spark-empty">No mapped Painters found.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+};
+
+const DealerGeneratedPointsDetails = ({ data, loading, onBack }) => {
+  if (loading) {
+    return <div className="dealer-spark-state"><RefreshCw className="dealer-spark-spin" /><span>Loading Painter point history…</span></div>;
+  }
+  if (!data) {
+    return <section className="dealer-spark-section"><button type="button" className="dealer-spark-back" onClick={onBack}>← Painter Generated Dealer Points</button><p className="dealer-spark-empty">Painter details could not be loaded. Use Refresh to try again.</p></section>;
+  }
+
+  return (
+    <>
+      <section className="dealer-spark-section">
+        <button type="button" className="dealer-spark-back" onClick={onBack}>← Painter Generated Dealer Points</button>
+        <h2>Painter Information</h2>
+        <div className="dealer-points-painter-info">
+          <p><strong>Name:</strong> {data.painter?.name || "—"}</p>
+          <p><strong>Mobile Number:</strong> {data.painter?.mobile || "—"}</p>
+          <p><strong>Painter ID:</strong> {data.painter?.userId || "—"}</p>
+          <p><strong>Account Status:</strong> {data.painter?.status || "—"}</p>
+        </div>
+      </section>
+
+      <section className="dealer-spark-stat-grid dealer-points-detail-summary">
+        {[
+          ["Total Tokens Scanned", data.summary?.totalTokensScanned, Activity],
+          ["Total Dealer Points Earned", data.summary?.totalDealerPointsEarned, Coins],
+        ].map(([label, value, Icon]) => (
+          <article className="dealer-spark-stat" key={label}>
+            <span>{createElement(Icon, { size: 20 })}</span>
+            <strong>{number(value)}</strong>
+            <small>{label}</small>
+          </article>
+        ))}
+      </section>
+
+      <section className="dealer-spark-section">
+        <h2>Product-wise Dealer Points Breakdown</h2>
+        <div className="dealer-spark-table-wrap">
+          <table><thead><tr><th>Product</th><th>Packing Size</th><th>Tokens Scanned</th><th>Dealer Points Generated</th></tr></thead>
+            <tbody>
+              {(data.productBreakdown || []).map((item) => (
+                <tr key={`${item.productName}-${item.bucketSize}`}>
+                  <td>{item.productName}</td><td>{item.bucketSize}</td>
+                  <td>{number(item.totalTokensScanned)}</td><td>{number(item.dealerPointsGenerated)}</td>
+                </tr>
+              ))}
+              {!data.productBreakdown?.length && <tr><td colSpan="4" className="dealer-spark-empty">No token points recorded.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="dealer-spark-section">
+        <h2>Token-wise Scan History</h2>
+        <div className="dealer-spark-table-wrap">
+          <table><thead><tr><th>Token ID</th><th>Product</th><th>Packing Size</th><th>Dealer Points</th><th>Scan Date</th></tr></thead>
+            <tbody>
+              {(data.scanHistory || []).map((scan) => (
+                <tr key={scan.tokenId}>
+                  <td>{scan.tokenId}</td><td>{scan.productName}</td><td>{scan.bucketSize}</td>
+                  <td>{number(scan.dealerPoints)}</td><td>{dateLabel(scan.scannedAt)}</td>
+                </tr>
+              ))}
+              {!data.scanHistory?.length && <tr><td colSpan="5" className="dealer-spark-empty">No token scans recorded.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="dealer-spark-section">
+        <h2>Date-wise Points History</h2>
+        <div className="dealer-spark-table-wrap">
+          <table><thead><tr><th>Date</th><th>Tokens Scanned</th><th>Dealer Points Earned</th></tr></thead>
+            <tbody>
+              {(data.dateWisePoints || []).map((item) => (
+                <tr key={item.date}>
+                  <td>{dateLabel(item.date)}</td><td>{number(item.totalTokensScanned)}</td><td>{number(item.dealerPointsEarned)}</td>
+                </tr>
+              ))}
+              {!data.dateWisePoints?.length && <tr><td colSpan="3" className="dealer-spark-empty">No date-wise points recorded.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+};
 
 const FollowUpPanel = ({ painter, followUps, loading, form, setForm, saving, onSubmit, onUpdate, onBack }) => {
   if (!painter) {
