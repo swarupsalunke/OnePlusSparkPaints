@@ -41,6 +41,7 @@ const menuItems = [
       "/painter/invalid-qr",
       "/painter/duplicate-qr",
       "/painter/product-verification",
+      "/painter/scan-history",
     ],
   },
   {

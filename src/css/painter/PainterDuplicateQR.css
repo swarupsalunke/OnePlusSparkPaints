@@ -1,158 +1,112 @@
 .painter-duplicate-qr-page {
+  position: relative;
   width: 100%;
   min-height: calc(100vh - 64px);
-  padding: 28px 32px;
+  padding: 104px 20px 40px;
+  display: grid;
+  place-items: center;
   box-sizing: border-box;
-  background: #ffffff;
-  padding-top: 88px;
-}
-
-.painter-duplicate-qr-header {
-  margin-bottom: 24px;
-}
-
-.painter-duplicate-qr-header h1 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  color: #111827;
-}
-
-.painter-duplicate-qr-header p {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: #64748b;
-}
-
-.painter-duplicate-qr-container {
-  width: 100%;
-  min-height: 535px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 40px;
-  box-sizing: border-box;
-  background: #f1f4f7;
-  border-radius: 12px;
+  background: rgba(20, 29, 45, 0.42);
 }
 
 .painter-duplicate-qr-card {
-  width: 100%;
-  max-width: 485px;
-  min-height: 328px;
-  padding: 40px 45px;
+  width: min(100%, 410px);
+  padding: 32px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 22px;
   background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 17px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 24px 70px rgba(18, 31, 52, 0.22);
+  box-sizing: border-box;
   text-align: center;
+  animation: painterDuplicateAppear 180ms ease-out;
 }
 
 .painter-duplicate-qr-icon {
   width: 58px;
   height: 58px;
-  margin-bottom: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: #feecec;
-  color: #ef4444;
+  margin-bottom: 17px;
+  display: grid;
+  place-items: center;
+  border-radius: 19px;
+  background: #fff1e7;
+  color: #e56c1a;
 }
 
-.painter-duplicate-qr-icon svg {
-  stroke-width: 2;
-}
-
-.painter-duplicate-qr-card h2 {
+.painter-duplicate-qr-card h1 {
   margin: 0;
+  color: #1b2639;
   font-size: 21px;
+  font-weight: 750;
   line-height: 1.3;
-  font-weight: 700;
-  color: #111827;
 }
 
 .painter-duplicate-qr-message {
-  margin: 8px 0 0;
-  font-size: 11px;
-  line-height: 1.5;
-  color: #64748b;
+  margin: 9px 0 0;
+  color: #788399;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .painter-duplicate-qr-scan-btn {
-  width: 230px;
-  height: 42px;
-  margin-top: 44px;
-  border: none;
-  border-radius: 7px;
-  background: #ff7900;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 25px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 12px;
+  background: #ed6d12;
   color: #ffffff;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
-  transition: background 0.2s ease;
+  transition: background 160ms ease, transform 160ms ease;
 }
 
 .painter-duplicate-qr-scan-btn:hover {
-  background: #ea6d00;
+  transform: translateY(-1px);
+  background: #d95c08;
 }
 
-.painter-duplicate-qr-support {
-  margin: 25px 0 0;
-  font-size: 9px;
-  color: #64748b;
+.painter-duplicate-qr-scan-btn:focus-visible {
+  outline: 3px solid rgba(237, 109, 18, 0.3);
+  outline-offset: 3px;
 }
 
-@media (max-width: 768px) {
-  .painter-duplicate-qr-page {
-    padding: 22px 18px;
-    padding-top: 88px;
+@keyframes painterDuplicateAppear {
+  from {
+    transform: translateY(8px) scale(0.98);
+    opacity: 0;
   }
 
-  .painter-duplicate-qr-container {
-    min-height: 480px;
-    padding: 25px 18px;
-  }
-
-  .painter-duplicate-qr-card {
-    max-width: 450px;
-    padding: 35px 25px;
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
   }
 }
 
 @media (max-width: 480px) {
   .painter-duplicate-qr-page {
-    padding: 18px 12px;
-    padding-top: 88px;
-  }
-
-  .painter-duplicate-qr-header h1 {
-    font-size: 21px;
-  }
-
-  .painter-duplicate-qr-container {
-    min-height: 430px;
-    padding: 18px 10px;
-    border-radius: 10px;
+    min-height: calc(100vh - 56px);
+    padding: 88px 16px 24px;
   }
 
   .painter-duplicate-qr-card {
-    min-height: 300px;
-    padding: 30px 18px;
-    border-radius: 14px;
+    padding: 27px 22px;
+    border-radius: 19px;
   }
 
-  .painter-duplicate-qr-card h2 {
+  .painter-duplicate-qr-card h1 {
     font-size: 19px;
   }
 
-  .painter-duplicate-qr-scan-btn {
-    width: 100%;
-    max-width: 230px;
+  .painter-duplicate-qr-message {
+    font-size: 12px;
   }
 }

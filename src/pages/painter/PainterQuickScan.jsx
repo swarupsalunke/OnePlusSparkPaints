@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Camera,
-  QrCode,
   ScanLine,
   X,
   RefreshCw,
@@ -17,8 +16,6 @@ import "../../css/painter/PainterQuickScan.css";
 
 const PainterQuickScan = () => {
   const navigate = useNavigate();
-  const [showManualInput, setShowManualInput] = useState(false);
-  const [manualCode, setManualCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraLoading, setCameraLoading] = useState(false);
@@ -87,8 +84,6 @@ const PainterQuickScan = () => {
 
       const status = data.scanStatus || data.verificationStatus;
       if (status === "VALID") {
-        setManualCode("");
-        setShowManualInput(false);
         await stopCamera();
         navigate("/painter/scan-result", { state: data });
       } else if (status === "DUPLICATE") {
@@ -293,23 +288,6 @@ const PainterQuickScan = () => {
   };
 
   // ==========================================
-  // MANUAL CODE SUBMIT
-  // ==========================================
-
-  const handleManualSubmit = async (e) => {
-    e.preventDefault();
-
-    if (!/^\d{6}$/.test(manualCode)) {
-      toast.error(
-        "Please enter a valid 6-digit code."
-      );
-      return;
-    }
-
-    await submitScan(manualCode, "QR");
-  };
-
-  // ==========================================
   // CLEANUP CAMERA
   // ==========================================
 
@@ -336,7 +314,7 @@ const PainterQuickScan = () => {
 
       <div className="painter-quick-scan-header">
         <div>
-          <h1>Quick Scan</h1>
+          <h1>Camera Scan</h1>
 
           <p>
             Oneplus Spark PAINTS • Painter experience
@@ -351,7 +329,7 @@ const PainterQuickScan = () => {
       <div className="painter-quick-scan-card">
 
         <div className="painter-scan-title">
-          <h2>Scan Product</h2>
+          <h2>Scan QR / Barcode</h2>
 
           <p>
             Align the QR / barcode inside the frame
@@ -439,65 +417,6 @@ const PainterQuickScan = () => {
             </>
           )}
         </button>
-
-        {/* ==========================================
-            MANUAL CODE BUTTON
-        ========================================== */}
-
-        <button
-          type="button"
-          className="painter-manual-code-btn"
-          onClick={() => {
-            setShowManualInput(
-              (prev) => !prev
-            );
-          }}
-          disabled={loading}
-        >
-          {showManualInput
-            ? "Hide Manual Code"
-            : "Manual 6-digit code"}
-        </button>
-
-        {/* ==========================================
-            MANUAL INPUT
-        ========================================== */}
-
-        {showManualInput && (
-          <form
-            className="painter-manual-code-form"
-            onSubmit={handleManualSubmit}
-          >
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              placeholder="Enter 6-digit code"
-              value={manualCode}
-              disabled={loading}
-              onChange={(e) =>
-                setManualCode(
-                  e.target.value.replace(
-                    /\D/g,
-                    ""
-                  )
-                )
-              }
-            />
-
-            <button
-              type="submit"
-              disabled={
-                loading ||
-                manualCode.length !== 6
-              }
-            >
-              {loading
-                ? "Scanning..."
-                : "Scan Code"}
-            </button>
-          </form>
-        )}
 
       </div>
 

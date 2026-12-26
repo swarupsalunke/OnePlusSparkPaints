@@ -1,434 +1,465 @@
-/* =====================================================
-   BARCODE SCANNER PAGE
-===================================================== */
-
 .painter-barcode-scanner-page {
-  width: 100%;
+  width: min(100%, 1240px);
   min-height: calc(100vh - 64px);
-  padding: 28px 30px 40px;
+  margin: 0 auto;
+  padding: 96px 30px 40px;
   box-sizing: border-box;
-  background: #ffffff;
-  padding-top: 88px;
+  color: #172033;
+  background: #f6f8fb;
 }
 
-
-/* =====================================================
-   PAGE HEADER
-===================================================== */
-
 .painter-barcode-scanner-header {
-  margin-bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 25px;
+}
+
+.painter-scan-hub-heading-icon {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  background: #fff0e2;
+  color: #ed6d12;
 }
 
 .painter-barcode-scanner-header h1 {
   margin: 0;
-  font-size: 26px;
-  font-weight: 700;
+  color: #172033;
+  font-size: 25px;
+  font-weight: 750;
   line-height: 1.25;
-  color: #111827;
 }
 
 .painter-barcode-scanner-header p {
-  margin: 6px 0 0;
+  margin: 5px 0 0;
+  color: #758198;
   font-size: 13px;
-  color: #64748b;
 }
 
-
-/* =====================================================
-   MAIN CONTENT
-===================================================== */
-
-.painter-barcode-scanner-content {
-  width: 100%;
+.painter-scan-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.9fr);
-  gap: 22px;
-  align-items: stretch;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
 
-
-/* =====================================================
-   SCANNER CARD
-===================================================== */
-
-.painter-barcode-scanner-card {
+.painter-scan-action-card {
   min-width: 0;
-  padding: 26px;
-  border-radius: 12px;
-  background: #1f252c;
-  box-sizing: border-box;
-}
-
-.painter-barcode-scanner-card h2 {
-  margin: 0 0 22px;
-  color: #ffffff;
-  font-size: 18px;
-  font-weight: 600;
-}
-
-
-/* =====================================================
-   SCAN AREA
-===================================================== */
-
-.painter-barcode-scan-area {
-  position: relative;
-  width: 100%;
-  min-height: 310px;
-  border: 2px solid #f97316;
-  border-radius: 8px;
-  background: #252c34;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  box-sizing: border-box;
-  overflow: hidden;
-}
-
-.painter-barcode-lines {
-  width: 76%;
-  max-width: 470px;
-  height: 105px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-}
-
-.painter-barcode-lines span {
-  display: block;
-  height: 100%;
-  width: 4px;
-  background: #f8fafc;
-  border-radius: 1px;
-}
-
-.painter-barcode-lines span:nth-child(1) {
-  width: 8px;
-}
-
-.painter-barcode-lines span:nth-child(2) {
-  width: 3px;
-}
-
-.painter-barcode-lines span:nth-child(3) {
-  width: 7px;
-}
-
-.painter-barcode-lines span:nth-child(4) {
-  width: 3px;
-}
-
-.painter-barcode-lines span:nth-child(5) {
-  width: 9px;
-}
-
-
-/* =====================================================
-   BARCODE INPUT
-===================================================== */
-
-.painter-barcode-input {
-  position: absolute;
-  bottom: 18px;
-  left: 50%;
-  width: min(76%, 470px);
-  height: 38px;
-  transform: translateX(-50%);
-  padding: 0 12px;
-  border: 1px solid #475569;
-  border-radius: 6px;
-  outline: none;
-  background: #1f252c;
-  color: #ffffff;
-  font-size: 13px;
-  box-sizing: border-box;
-}
-
-.painter-barcode-input::placeholder {
-  color: #94a3b8;
-}
-
-.painter-barcode-input:focus {
-  border-color: #f97316;
-}
-
-
-/* =====================================================
-   ERROR
-===================================================== */
-
-.painter-barcode-error {
-  margin: 10px 0 0;
-  color: #fca5a5;
-  font-size: 12px;
-}
-
-
-/* =====================================================
-   CAPTURE BUTTON
-===================================================== */
-
-.painter-barcode-capture-btn {
-  margin-top: 20px;
-  min-width: 150px;
-  height: 38px;
-  padding: 0 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border: none;
-  border-radius: 6px;
-  background: #f97316;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.2s ease, transform 0.2s ease;
-}
-
-.painter-barcode-capture-btn:hover {
-  background: #ea580c;
-}
-
-.painter-barcode-capture-btn:active {
-  transform: translateY(1px);
-}
-
-.painter-barcode-capture-btn:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-
-
-/* =====================================================
-   SCAN OPTIONS CARD
-===================================================== */
-
-.painter-barcode-options-card {
-  min-width: 0;
-  padding: 26px;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  min-height: 150px;
+  padding: 22px;
+  border: 1px solid #e5eaf1;
+  border-radius: 17px;
   background: #ffffff;
+  box-shadow: 0 5px 20px rgba(24, 39, 75, 0.04);
   box-sizing: border-box;
 }
 
-.painter-barcode-options-card h2 {
-  margin: 0 0 20px;
-  color: #111827;
-  font-size: 18px;
-  font-weight: 600;
-}
-
-
-/* =====================================================
-   OPTIONS LIST
-===================================================== */
-
-.painter-barcode-options-list {
+.painter-scan-action-card {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 14px;
-}
-
-
-/* =====================================================
-   OPTION ITEM
-===================================================== */
-
-.painter-barcode-option-item {
-  width: 100%;
-  min-height: 70px;
-  padding: 12px 14px;
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #ffffff;
   text-align: left;
-  box-sizing: border-box;
-  cursor: default;
-}
-
-button.painter-barcode-option-item:enabled {
   cursor: pointer;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 
-button.painter-barcode-option-item:enabled:hover {
-  border-color: #cbd5e1;
-  background: #f8fafc;
+.painter-scan-action-card:hover {
+  transform: translateY(-2px);
+  border-color: #ffbf86;
+  box-shadow: 0 10px 26px rgba(24, 39, 75, 0.08);
 }
 
+.painter-scan-action-card:focus-visible,
+.painter-scan-history-link:focus-visible,
+.painter-scan-refresh:focus-visible {
+  outline: 3px solid rgba(237, 109, 18, 0.24);
+  outline-offset: 2px;
+}
 
-/* =====================================================
-   OPTION NUMBER
-===================================================== */
+.painter-scan-action-icon,
+.painter-recent-scans-icon {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+}
 
-.painter-barcode-option-number {
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
+.painter-scan-action-icon.camera {
+  background: #fff0e2;
+  color: #ed6d12;
+}
+
+.painter-scan-action-icon.manual {
+  background: #eef2ff;
+  color: #5364c7;
+}
+
+.painter-scan-action-copy {
+  min-width: 0;
+  flex: 1;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: #fff7ed;
-  color: #f97316;
-  font-size: 12px;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.painter-scan-action-copy strong {
+  color: #1c2639;
+  font-size: 15px;
   font-weight: 700;
 }
 
-
-/* =====================================================
-   OPTION CONTENT
-===================================================== */
-
-.painter-barcode-option-content {
-  min-width: 0;
-  flex: 1;
+.painter-scan-action-copy small {
+  color: #7a8599;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
-.painter-barcode-option-title {
+.painter-scan-action-arrow {
+  flex: 0 0 auto;
+  margin: 2px 0 0 auto;
+  color: #a3adbd;
+  transition: color 160ms ease, transform 160ms ease;
+}
+
+.painter-scan-action-card:hover .painter-scan-action-arrow {
+  transform: translateX(3px);
+  color: #ed6d12;
+}
+
+.painter-recent-scans-card {
+  margin-top: 23px;
+  padding: 21px 23px 8px;
+  overflow: hidden;
+  border: 1px solid #e5eaf1;
+  border-radius: 17px;
+  background: #ffffff;
+  box-shadow: 0 5px 20px rgba(24, 39, 75, 0.04);
+}
+
+.painter-recent-scans-header,
+.painter-recent-scans-header > div:first-child {
   display: flex;
   align-items: center;
-  gap: 7px;
-  color: #1e293b;
-  font-size: 13px;
-  font-weight: 600;
 }
 
-.painter-barcode-option-title svg {
-  flex-shrink: 0;
-  color: #64748b;
+.painter-recent-scans-header {
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 17px;
 }
 
-.painter-barcode-option-content p {
+.painter-recent-scans-header > div:first-child {
+  gap: 11px;
+}
+
+.painter-recent-scans-icon {
+  width: 40px;
+  height: 40px;
+  flex-basis: 40px;
+  background: #f1f4f8;
+  color: #637087;
+}
+
+.painter-recent-scans-header h2 {
+  margin: 0;
+  color: #1c2639;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.painter-recent-scans-header p {
   margin: 4px 0 0;
-  color: #94a3b8;
+  color: #8a94a6;
   font-size: 11px;
-  line-height: 1.4;
 }
 
+.painter-recent-scans-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
 
-/* =====================================================
-   TABLET
-===================================================== */
+.painter-scan-refresh,
+.painter-scan-history-link {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e2e7ef;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #59667d;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
 
-@media (max-width: 1100px) {
-  .painter-barcode-scanner-content {
-    grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.9fr);
-    gap: 18px;
-  }
+.painter-scan-refresh {
+  width: 36px;
+}
 
-  .painter-barcode-scanner-page {
-    padding: 24px 22px 35px;
-    padding-top: 88px;
-  }
+.painter-scan-history-link {
+  gap: 7px;
+  padding: 0 11px;
+  color: #df650f;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+}
 
-  .painter-barcode-scanner-card,
-  .painter-barcode-options-card {
-    padding: 22px;
-  }
+.painter-scan-refresh:hover:not(:disabled),
+.painter-scan-history-link:hover {
+  border-color: #f4b27c;
+  background: #fff8f2;
+  color: #d95c08;
+}
 
-  .painter-barcode-scan-area {
-    min-height: 280px;
+.painter-scan-refresh:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.painter-recent-scan-list {
+  border-top: 1px solid #edf0f5;
+}
+
+.painter-recent-scan-row {
+  min-height: 67px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(125px, auto) 65px;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.painter-recent-scan-row:last-child {
+  border-bottom: 0;
+}
+
+.painter-recent-scan-status {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+}
+
+.painter-recent-scan-status.success,
+.painter-recent-scan-badge.success {
+  background: #eaf8f1;
+  color: #16825d;
+}
+
+.painter-recent-scan-status.duplicate,
+.painter-recent-scan-badge.duplicate {
+  background: #fff3e8;
+  color: #d57416;
+}
+
+.painter-recent-scan-status.invalid,
+.painter-recent-scan-badge.invalid {
+  background: #fff0f0;
+  color: #d94a4a;
+}
+
+.painter-recent-scan-details {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.painter-recent-scan-details strong {
+  overflow: hidden;
+  color: #273247;
+  font-size: 12px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.painter-recent-scan-details > span {
+  overflow: hidden;
+  color: #8a94a6;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.painter-recent-scan-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.painter-recent-scan-badge {
+  padding: 4px 8px;
+  border-radius: 20px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.painter-recent-scan-meta small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #929bad;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.painter-recent-scan-reward {
+  color: #33415a;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.painter-recent-scans-state {
+  min-height: 116px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border-top: 1px solid #edf0f5;
+  color: #8a94a6;
+  font-size: 12px;
+  text-align: center;
+}
+
+.painter-scan-spin {
+  animation: painterScanSpin 0.9s linear infinite;
+}
+
+@keyframes painterScanSpin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
-
-/* =====================================================
-   MOBILE / SMALL TABLET
-===================================================== */
-
-@media (max-width: 768px) {
+@media (max-width: 960px) {
   .painter-barcode-scanner-page {
-    min-height: calc(100vh - 58px);
-    padding: 20px 16px 30px;
-    padding-top: 88px;
+    padding-right: 22px;
+    padding-left: 22px;
+  }
+
+}
+
+@media (max-width: 600px) {
+  .painter-barcode-scanner-page {
+    padding: 88px 14px 28px;
   }
 
   .painter-barcode-scanner-header {
-    margin-bottom: 20px;
+    align-items: flex-start;
+    margin-bottom: 18px;
   }
 
-  .painter-barcode-scanner-header h1 {
-    font-size: 22px;
-  }
-
-  .painter-barcode-scanner-header p {
-    font-size: 12px;
-  }
-
-  .painter-barcode-scanner-content {
-    grid-template-columns: 1fr;
-    gap: 18px;
-  }
-
-  .painter-barcode-scanner-card,
-  .painter-barcode-options-card {
-    padding: 20px;
-  }
-
-  .painter-barcode-scan-area {
-    min-height: 260px;
-  }
-}
-
-
-/* =====================================================
-   SMALL MOBILE
-===================================================== */
-
-@media (max-width: 480px) {
-  .painter-barcode-scanner-page {
-    padding: 17px 12px 25px;
-    padding-top: 88px;
+  .painter-scan-hub-heading-icon {
+    width: 42px;
+    height: 42px;
+    flex-basis: 42px;
+    border-radius: 13px;
   }
 
   .painter-barcode-scanner-header h1 {
     font-size: 20px;
   }
 
-  .painter-barcode-scanner-card,
-  .painter-barcode-options-card {
-    padding: 16px;
-    border-radius: 9px;
+  .painter-barcode-scanner-header p {
+    font-size: 11px;
+    line-height: 1.5;
   }
 
-  .painter-barcode-scanner-card h2,
-  .painter-barcode-options-card h2 {
-    font-size: 16px;
+  .painter-scan-actions {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 11px;
   }
 
-  .painter-barcode-scan-area {
-    min-height: 230px;
+  .painter-scan-action-card {
+    min-height: 112px;
+    padding: 17px;
   }
 
-  .painter-barcode-lines {
-    width: 82%;
+  .painter-recent-scans-card {
+    margin-top: 16px;
+    padding: 16px 14px 4px;
+    border-radius: 14px;
   }
 
-  .painter-barcode-input {
-    width: 82%;
+  .painter-recent-scans-header {
+    align-items: flex-start;
+    padding-bottom: 14px;
   }
 
-  .painter-barcode-capture-btn {
-    width: 100%;
+  .painter-recent-scans-header > div:first-child {
+    align-items: flex-start;
   }
 
-  .painter-barcode-option-item {
-    min-height: 66px;
-    padding: 10px;
+  .painter-recent-scans-icon {
+    width: 36px;
+    height: 36px;
+    flex-basis: 36px;
   }
 
-  .painter-barcode-option-number {
-    width: 28px;
-    height: 28px;
-    flex-basis: 28px;
+  .painter-recent-scans-header h2 {
+    font-size: 14px;
+  }
+
+  .painter-recent-scans-header p {
+    font-size: 10px;
+  }
+
+  .painter-recent-scans-actions {
+    gap: 6px;
+  }
+
+  .painter-scan-history-link {
+    padding: 0 8px;
+    font-size: 10px;
+  }
+
+  .painter-recent-scan-row {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    gap: 9px;
+    padding: 10px 0;
+  }
+
+  .painter-recent-scan-status {
+    width: 29px;
+    height: 29px;
+  }
+
+  .painter-recent-scan-meta {
+    align-items: flex-end;
+  }
+
+  .painter-recent-scan-reward {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: left;
+    font-size: 10px;
+  }
+
+  .painter-recent-scan-details strong {
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 380px) {
+  .painter-barcode-scanner-page {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .painter-recent-scans-header {
+    flex-wrap: wrap;
   }
 }

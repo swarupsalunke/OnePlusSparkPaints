@@ -28,6 +28,8 @@ import "../../css/superadmin/tokenManagement.css";
 const API_URL = `${API_BASE_URL}/api/token-management`;
 const PAGE_SIZE = 20;
 const TOKEN_STATUSES = ["Not Used", "Used", "Expired", "Blocked"];
+const TOKEN_ID_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const TOKEN_ID_PATTERN = /^SPK[A-Z0-9]{9}$/;
 const TODAY = (() => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -310,9 +312,16 @@ const TokenManagement = ({ configOnly = false }) => {
       toast.error("Secure ID generation is unavailable in this browser");
       return;
     }
-    const bytes = new Uint8Array(16);
-    window.crypto.getRandomValues(bytes);
-    setManualTokenId(`OS-TK-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("").toUpperCase()}`);
+    let suffix = "";
+    while (suffix.length < 9) {
+      const bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      for (const byte of bytes) {
+        if (byte < 252) suffix += TOKEN_ID_CHARACTERS[byte % TOKEN_ID_CHARACTERS.length];
+        if (suffix.length === 9) break;
+      }
+    }
+    setManualTokenId(`SPK${suffix}`);
   };
 
   const submitTokenGeneration = async (event, {
@@ -347,8 +356,9 @@ const TokenManagement = ({ configOnly = false }) => {
       toast.error("Token count must be between 1 and 5,000");
       return;
     }
-    if (tokenId && /^\d{6}$/.test(tokenId.trim())) {
-      toast.error("Six-digit IDs are reserved for the existing manual-code workflow");
+    const normalizedTokenId = String(tokenId || "").trim().toUpperCase();
+    if (normalizedTokenId && !TOKEN_ID_PATTERN.test(normalizedTokenId)) {
+      toast.error("Token ID must be 12 characters: SPK followed by 9 letters or numbers");
       return;
     }
     try {
@@ -361,7 +371,7 @@ const TokenManagement = ({ configOnly = false }) => {
           expiryDate: tokenExpiry,
           tokenCash: Number(tokenCash),
           count: Number(count),
-          ...(tokenId ? { tokenId: tokenId.trim() } : {}),
+          ...(normalizedTokenId ? { tokenId: normalizedTokenId } : {}),
         }),
       });
       setGeneratedTokens(data.tokens || []);
@@ -841,9 +851,9 @@ const TokenManagement = ({ configOnly = false }) => {
             </select>
           </label>
           <label>
-            Token ID *
+            Token ID (12 characters) *
             <span className="token-id-input">
-              <input required maxLength="100" value={manualTokenId} onChange={(event) => setManualTokenId(event.target.value)} placeholder="Enter Token ID" />
+              <input required maxLength="12" value={manualTokenId} onChange={(event) => setManualTokenId(event.target.value.toUpperCase())} placeholder="SPK + 9 letters or numbers" />
               <button type="button" className="token-secondary-button" onClick={generateManualId}>Generate ID</button>
             </span>
           </label>
