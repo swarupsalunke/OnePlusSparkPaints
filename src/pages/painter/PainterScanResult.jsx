@@ -15,11 +15,12 @@ const PainterScanResult = () => {
 
   const data = location.state || {};
   const product = data.product || {};
-  const scan = data.scan || {};
   const isValidResult =
     data.success &&
     (data.scanStatus === "VALID" ||
       data.verificationStatus === "VALID");
+  const isTokenRedemption = Boolean(data.token);
+  const token = data.token || {};
 
   const handleViewReward = () => {
     navigate("/painter/reward-history");
@@ -79,11 +80,13 @@ const PainterScanResult = () => {
             <CheckCircle2 size={30} />
           </div>
 
-          <h2>Product Verified</h2>
+          <h2>{isTokenRedemption ? "Token Verified" : "Product Verified"}</h2>
 
           <p>
             {data.message ||
-              "Barcode scanned and verified successfully"}
+              (isTokenRedemption
+                ? "Token redeemed successfully"
+                : "Barcode scanned and verified successfully")}
           </p>
         </div>
 
@@ -105,46 +108,32 @@ const PainterScanResult = () => {
             </div>
 
             <div className="painter-scan-result-detail-item">
-              <span>SKU</span>
-              <strong>
-                {product.sku || "-"}
-              </strong>
-            </div>
-
-            <div className="painter-scan-result-detail-item">
-              <span>Barcode</span>
-              <strong>
-                {product.barcode || scan.scanCode || "-"}
-              </strong>
-            </div>
-
-            <div className="painter-scan-result-detail-item">
-              <span>Category</span>
-              <strong>
-                {product.category || "-"}
-              </strong>
-            </div>
-
-            <div className="painter-scan-result-detail-item">
-              <span>Brand</span>
-              <strong>
-                {product.brand || "-"}
-              </strong>
-            </div>
-
-            <div className="painter-scan-result-detail-item">
               <span>Packing Size</span>
               <strong>
                 {product.packingSize || "-"}
               </strong>
             </div>
 
-            <div className="painter-scan-result-detail-item">
-              <span>MRP</span>
-              <strong>
-                ₹{product.mrp ?? 0}
-              </strong>
-            </div>
+            {isTokenRedemption && (
+              <>
+                <div className="painter-scan-result-detail-item">
+                  <span>Token ID</span>
+                  <strong>{token.tokenId || "-"}</strong>
+                </div>
+                <div className="painter-scan-result-detail-item">
+                  <span>Status</span>
+                  <strong>{token.status || "Used"}</strong>
+                </div>
+                {token.expiresAt && (
+                  <div className="painter-scan-result-detail-item">
+                    <span>Expiry</span>
+                    <strong>
+                      {new Date(token.expiresAt).toLocaleDateString("en-IN")}
+                    </strong>
+                  </div>
+                )}
+              </>
+            )}
 
           </div>
         </div>
