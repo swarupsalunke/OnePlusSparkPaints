@@ -90,7 +90,6 @@ const getCashSplit = (cashValue, configuration) => {
     painterCashback: painterCashCents / 100,
     dealerCashback: (tokenCashCents - painterCashCents) / 100,
     totalCashback: tokenCashCents / 100,
-    valid: tokenCashCents === 0 || ratioTotal > 0,
   };
 };
 const dateFormat = (value) =>
@@ -123,12 +122,10 @@ const TokenManagement = ({ configOnly = false }) => {
   const [manualProductKey, setManualProductKey] = useState("");
   const [manualBucketSize, setManualBucketSize] = useState("");
   const [manualTokenId, setManualTokenId] = useState("");
-  const [manualTokenCash, setManualTokenCash] = useState("");
   const [manualExpiryDate, setManualExpiryDate] = useState("");
   const [bulkProductKey, setBulkProductKey] = useState("");
   const [bulkBucketSize, setBulkBucketSize] = useState("");
   const [bulkTokenCount, setBulkTokenCount] = useState(10);
-  const [bulkTokenCash, setBulkTokenCash] = useState("");
   const [bulkExpiryDate, setBulkExpiryDate] = useState("");
   const [generatedTokens, setGeneratedTokens] = useState([]);
   const [configurationForm, setConfigurationForm] = useState(emptyConfiguration);
@@ -157,8 +154,8 @@ const TokenManagement = ({ configOnly = false }) => {
     [catalog, configurationForm.productKey]
   );
   const configurationPackingSizes = Object.keys(configurationProduct?.buckets || {});
-  const manualCashSplit = getCashSplit(manualTokenCash, manualBucket?.configuration);
-  const bulkCashSplit = getCashSplit(bulkTokenCash, bulkBucket?.configuration);
+  const manualCashSplit = getCashSplit(manualBucket?.configuration?.totalCashback, manualBucket?.configuration);
+  const bulkCashSplit = getCashSplit(bulkBucket?.configuration?.totalCashback, bulkBucket?.configuration);
   const availablePackingSizes = useMemo(
     () => [...new Set([
       ...catalog.flatMap((product) => Object.keys(product.buckets || {})),
@@ -271,16 +268,6 @@ const TokenManagement = ({ configOnly = false }) => {
   }, [catalog, bulkBucket, bulkBucketSize, bulkProduct, bulkProductKey]);
 
   useEffect(() => {
-    const totalCashback = manualBucket?.configuration?.totalCashback;
-    setManualTokenCash(totalCashback === undefined ? "" : Number(totalCashback || 0).toFixed(2));
-  }, [manualBucket?.configuration?.totalCashback, manualProductKey, manualBucketSize]);
-
-  useEffect(() => {
-    const totalCashback = bulkBucket?.configuration?.totalCashback;
-    setBulkTokenCash(totalCashback === undefined ? "" : Number(totalCashback || 0).toFixed(2));
-  }, [bulkBucket?.configuration?.totalCashback, bulkProductKey, bulkBucketSize]);
-
-  useEffect(() => {
     if (activeTab === "tokens") {
       loadTokens(1).catch((error) => toast.error(error.message));
     }
@@ -327,11 +314,9 @@ const TokenManagement = ({ configOnly = false }) => {
   const submitTokenGeneration = async (event, {
     product,
     bucketSize: tokenBucketSize,
-    tokenCash,
     expiryDate: tokenExpiry,
     count,
     tokenId,
-    cashSplit,
   }) => {
     event.preventDefault();
     const selectedBucket = product?.buckets?.[tokenBucketSize];
@@ -341,15 +326,6 @@ const TokenManagement = ({ configOnly = false }) => {
     }
     if (!selectedBucket.configuration) {
       toast.error(`No active point configuration exists for ${product.productName} (${formatPackingSize(selectedBucket.packingSize)}). Configure points and cashback before generating a token.`);
-      return;
-    }
-    if (!String(tokenCash).trim() || !Number.isFinite(Number(tokenCash)) || Number(tokenCash) < 0 ||
-      Math.abs(Number(tokenCash) * 100 - Math.round(Number(tokenCash) * 100)) >= 1e-8) {
-      toast.error("Enter Token Cash with up to two decimal places");
-      return;
-    }
-    if (!cashSplit.valid) {
-      toast.error("Configure a non-zero Painter or Dealer cashback ratio before assigning Token Cash");
       return;
     }
     if (!Number.isInteger(Number(count)) || Number(count) < 1 || Number(count) > 5000) {
@@ -369,7 +345,6 @@ const TokenManagement = ({ configOnly = false }) => {
           productId: selectedBucket.productId,
           packingSize: selectedBucket.packingSize,
           expiryDate: tokenExpiry,
-          tokenCash: Number(tokenCash),
           count: Number(count),
           ...(normalizedTokenId ? { tokenId: normalizedTokenId } : {}),
         }),
@@ -810,9 +785,9 @@ const TokenManagement = ({ configOnly = false }) => {
         <div><span>Painter points</span><strong>{configuration ? numberFormat(configuration.painterPoints) : "-"}</strong></div>
         <div><span>Dealer points</span><strong>{configuration ? numberFormat(configuration.dealerPoints) : "-"}</strong></div>
         <div><span>Total points</span><strong>{configuration ? numberFormat(configuration.totalPoints) : "-"}</strong></div>
-        <div><span>Painter cash share</span><strong>{configuration ? moneyFormat(cashSplit.painterCashback) : "-"}</strong></div>
-        <div><span>Dealer cash share</span><strong>{configuration ? moneyFormat(cashSplit.dealerCashback) : "-"}</strong></div>
-        <div><span>Total Token Cash</span><strong>{configuration ? moneyFormat(cashSplit.totalCashback) : "-"}</strong></div>
+        <div><span>Painter cash</span><strong>{configuration ? moneyFormat(cashSplit.painterCashback) : "-"}</strong></div>
+        <div><span>Dealer cash</span><strong>{configuration ? moneyFormat(cashSplit.dealerCashback) : "-"}</strong></div>
+        <div><span>Total cash</span><strong>{configuration ? moneyFormat(cashSplit.totalCashback) : "-"}</strong></div>
       </div>
     );
   };
@@ -829,11 +804,9 @@ const TokenManagement = ({ configOnly = false }) => {
         <form className="token-generation-card" onSubmit={(event) => submitTokenGeneration(event, {
           product: manualProduct,
           bucketSize: manualBucketSize,
-          tokenCash: manualTokenCash,
           expiryDate: manualExpiryDate,
           count: 1,
           tokenId: manualTokenId,
-          cashSplit: manualCashSplit,
         })}>
           <h3>Token List Page (Manual)</h3>
           <label>
@@ -858,10 +831,6 @@ const TokenManagement = ({ configOnly = false }) => {
             </span>
           </label>
           <label>
-            Token Cash (₹) *
-            <input required type="number" min="0" step="0.01" value={manualTokenCash} onChange={(event) => setManualTokenCash(event.target.value)} placeholder="Enter Token Cash" />
-          </label>
-          <label>
             Token Expiry *
             <input required type="date" min={TODAY} value={manualExpiryDate} onChange={(event) => setManualExpiryDate(event.target.value)} />
           </label>
@@ -872,7 +841,7 @@ const TokenManagement = ({ configOnly = false }) => {
               <Link to="/product-point-configuration">Product Point Configuration</Link> before generating tokens.
             </p>
           )}
-          <p className="token-cash-hint">Token Cash is split using the configured Painter/Dealer cashback ratio.</p>
+          <p className="token-cash-hint">Token Cash and cashback shares are taken from the selected product's point configuration.</p>
           <button type="submit" className="token-primary-button" disabled={saving || !manualBucket?.configuration}>
             {saving ? <RefreshCw size={16} className="token-spin" /> : <Plus size={16} />}
             Save Single Token
@@ -882,10 +851,8 @@ const TokenManagement = ({ configOnly = false }) => {
         <form className="token-generation-card" onSubmit={(event) => submitTokenGeneration(event, {
           product: bulkProduct,
           bucketSize: bulkBucketSize,
-          tokenCash: bulkTokenCash,
           expiryDate: bulkExpiryDate,
           count: bulkTokenCount,
-          cashSplit: bulkCashSplit,
         })}>
           <h3>Token Point Auto Generation (Bulk)</h3>
           <label>
@@ -907,10 +874,6 @@ const TokenManagement = ({ configOnly = false }) => {
             <input required type="number" min="1" max="5000" step="1" value={bulkTokenCount} onChange={(event) => setBulkTokenCount(event.target.value)} placeholder="Enter number of tokens" />
           </label>
           <label>
-            Token Cash (₹) *
-            <input required type="number" min="0" step="0.01" value={bulkTokenCash} onChange={(event) => setBulkTokenCash(event.target.value)} placeholder="Enter Token Cash per token" />
-          </label>
-          <label>
             Token Expiry *
             <input required type="date" min={TODAY} value={bulkExpiryDate} onChange={(event) => setBulkExpiryDate(event.target.value)} />
           </label>
@@ -921,7 +884,7 @@ const TokenManagement = ({ configOnly = false }) => {
               <Link to="/product-point-configuration">Product Point Configuration</Link> before generating tokens.
             </p>
           )}
-          <p className="token-cash-hint">Token Cash is the amount for each token; the configured ratio determines both cashback shares.</p>
+          <p className="token-cash-hint">Token Cash and cashback shares are taken from the selected product's point configuration.</p>
           <button type="submit" className="token-primary-button" disabled={saving || !bulkBucket?.configuration}>
             {saving ? <RefreshCw size={16} className="token-spin" /> : <Plus size={16} />}
             Save & Generate Tokens

@@ -321,7 +321,8 @@
 .token-reward-snapshot {
   display: grid;
   grid-column: 1 / -1;
-  grid-template-columns: repeat(6, minmax(110px, 1fr));
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   padding: 14px;
   border: 1px solid var(--token-accent-border);
@@ -331,17 +332,22 @@
 
 .token-reward-snapshot div {
   display: grid;
+  min-width: 0;
   gap: 6px;
 }
 
 .token-reward-snapshot span {
+  min-width: 0;
   color: #667085;
   font-size: 12px;
+  line-height: 1.35;
 }
 
 .token-reward-snapshot strong {
+  min-width: 0;
   color: #9a4314;
   font-size: 16px;
+  overflow-wrap: anywhere;
 }
 
 .token-generation-result {
