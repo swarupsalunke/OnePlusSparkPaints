@@ -1072,6 +1072,29 @@
     text-decoration: none;
 }
 
+.document-section .document-download-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    color: #e87524;
+    background-color: #fff4eb;
+    border: 1px solid #f2c49f;
+    padding: 4px 9px;
+    border-radius: 5px;
+    font-size: 9px;
+    font-weight: 500;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.document-section .document-download-button:hover {
+    color: #ffffff;
+    background-color: #e87524;
+    border-color: #e87524;
+}
+
 .document-section strong {
     color: #dc3545;
     font-size: 13px;

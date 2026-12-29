@@ -228,35 +228,6 @@
   text-align: right;
 }
 
-.painter-view-benefits-btn {
-  display: flex;
-  width: fit-content;
-  min-height: 46px;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 25px;
-  padding: 0 17px;
-  border: 0;
-  border-radius: 10px;
-  background: #ff861f;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 750;
-  cursor: pointer;
-  transition: background 0.2s ease, transform 0.2s ease;
-}
-
-.painter-view-benefits-btn:hover {
-  transform: translateY(-1px);
-  background: #f1740d;
-}
-
-.painter-view-benefits-btn:focus-visible {
-  outline: 3px solid rgba(255, 174, 99, 0.75);
-  outline-offset: 3px;
-}
-
 .painter-tier-overview-card {
   min-width: 0;
   padding: clamp(22px, 2.6vw, 32px);
@@ -616,10 +587,6 @@
     font-size: 13px;
   }
 
-  .painter-view-benefits-btn {
-    width: 100%;
-  }
-
   .painter-tier-overview-card {
     padding: 19px 14px;
     border-radius: 15px;
@@ -689,7 +656,6 @@
   }
 
   .painter-tier-progress-fill,
-  .painter-view-benefits-btn,
   .painter-tier-item {
     transition: none;
   }

@@ -145,16 +145,8 @@ const DealerProfileManagement = () => {
 
     const handleKycSubmit = async (event) => {
         event.preventDefault();
-        const requiredFiles = [
-            ["aadhaar", "Aadhaar"],
-            ["shopPhotograph", "Shop Photograph"],
-            ["bankPassbook", "Bank Passbook"],
-        ];
-        const missing = requiredFiles
-            .filter(([name]) => !kycDocuments[name] && !kycFiles[name])
-            .map(([, label]) => label);
-        if (missing.length) {
-            alert(`Upload all required documents: ${missing.join(", ")}`);
+        if (!kycDocuments.aadhaar && !kycFiles.aadhaar) {
+            alert("Upload an Aadhaar image or PDF");
             return;
         }
 
@@ -389,12 +381,12 @@ const DealerProfileManagement = () => {
                 <form className="dealer-kyc-form" onSubmit={handleKycSubmit}>
                         <div className="dealer-kyc-form-grid">
                             {[
-                                ["aadhaarNumber", "Aadhaar Number", "text"],
+                                ["aadhaarNumber", "Aadhaar Number (optional)", "text"],
                                 ["panNumber", "PAN Number (optional)", "text"],
                                 ["gstNumber", "GST Number (optional)", "text"],
                                 ["shopActLicenceNumber", "Shop Licence Number (optional)", "text"],
-                                ["bankAccountNumber", "Bank Account Number", "text"],
-                                ["ifscCode", "IFSC Code", "text"],
+                                ["bankAccountNumber", "Bank Account Number (optional)", "text"],
+                                ["ifscCode", "IFSC Code (optional)", "text"],
                             ].map(([name, label, type]) => (
                                 <label className="dealer-kyc-field" key={name}>
                                     {label}
@@ -403,7 +395,6 @@ const DealerProfileManagement = () => {
                                         name={name}
                                         value={kycDetails[name] || ""}
                                         onChange={handleKycDetailChange}
-                                        required={["aadhaarNumber", "bankAccountNumber", "ifscCode"].includes(name)}
                                         maxLength={name === "aadhaarNumber" ? 12 : name === "panNumber" ? 10 : name === "ifscCode" ? 11 : undefined}
                                     />
                                 </label>
@@ -411,18 +402,19 @@ const DealerProfileManagement = () => {
                         </div>
                         <div className="dealer-kyc-documents">
                             {[
-                                ["aadhaar", "Aadhaar Document", kycDocuments.aadhaar],
+                                ["aadhaar", "Aadhaar Document *", kycDocuments.aadhaar],
                                 ["panCard", "PAN Card (optional)", kycDocuments.panCard],
                                 ["gstCertificate", "GST Certificate (optional)", kycDocuments.gstCertificate],
-                                ["shopPhotograph", "Shop Photograph", kycDocuments.shopPhotograph],
-                                ["bankPassbook", "Bank Passbook", kycDocuments.bankPassbook],
+                                ["shopPhotograph", "Shop Photograph (optional)", kycDocuments.shopPhotograph],
+                                ["bankPassbook", "Bank Passbook (optional)", kycDocuments.bankPassbook],
                             ].map(([name, label, uploaded]) => (
                                 <label className="dealer-kyc-document" key={name}>
                                     <span><Upload size={15} />{label}</span>
                                     <input
                                         type="file"
                                         name={name}
-                                        accept={name === "shopPhotograph" ? ".jpg,.jpeg,.png,.webp" : ".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"}
+                                        accept={name === "aadhaar" ? ".pdf,.jpg,.jpeg,.png,.webp" : name === "shopPhotograph" ? ".jpg,.jpeg,.png,.webp" : ".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"}
+                                        required={name === "aadhaar" && !uploaded && !kycFiles.aadhaar}
                                         onChange={handleKycFileChange}
                                     />
                                     <small>{kycFiles[name]?.name || (uploaded ? "Already submitted" : "No document submitted")}</small>

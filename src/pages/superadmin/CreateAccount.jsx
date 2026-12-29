@@ -1,18 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Building2, Paintbrush, Store } from "lucide-react";
-import {
-  getRegistrationChannels,
-  registerAccount,
-} from "../../services/authService";
+import { registerAccount } from "../../services/authService";
 import SearchableStateSelect from "../../components/SearchableStateSelect";
 import "../../css/superadmin/login.css";
 
 const INITIAL_FORM = {
   name: "",
   mobile: "",
-  channelType: "",
-  channelId: "",
+  captainId: "",
   businessName: "",
   ownerName: "",
   email: "",
@@ -25,59 +21,16 @@ const INITIAL_FORM = {
   confirmPassword: "",
 };
 
-const CHANNEL_TYPES = [
-  ["STORE", "Company-owned Store"],
-  ["DEALER", "Dealer"],
-  ["FRANCHISE", "Franchise"],
-  ["SALES_EXECUTIVE", "Sales Executive"],
-];
-
 const CreateAccount = () => {
   const [accountType, setAccountType] = useState("");
   const [form, setForm] = useState(INITIAL_FORM);
-  const [channels, setChannels] = useState([]);
-  const [channelsLoading, setChannelsLoading] = useState(false);
-  const [channelsError, setChannelsError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(null);
 
-  useEffect(() => {
-    if (accountType !== "PAINTER" || !form.channelType) {
-      setChannels([]);
-      setChannelsError("");
-      setChannelsLoading(false);
-      return undefined;
-    }
-
-    let active = true;
-    setChannelsLoading(true);
-    setChannelsError("");
-    getRegistrationChannels(form.channelType)
-      .then((result) => {
-        if (active) setChannels(result.channels || []);
-      })
-      .catch((requestError) => {
-        if (active) {
-          setChannels([]);
-          setChannelsError(
-            requestError.response?.data?.message || "Could not load channel names. Please try again."
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setChannelsLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [accountType, form.channelType]);
-
   const selectAccountType = (type) => {
     setAccountType(type);
     setForm(INITIAL_FORM);
-    setChannels([]);
     setError("");
     setSuccess(null);
   };
@@ -89,7 +42,6 @@ const CreateAccount = () => {
       [name]: name === "mobile" || name === "pinCode"
         ? value.replace(/\D/g, "")
         : value,
-      ...(name === "channelType" ? { channelId: "" } : {}),
     }));
     setError("");
   };
@@ -102,8 +54,8 @@ const CreateAccount = () => {
       setError("Password and confirmation do not match.");
       return;
     }
-    if (accountType === "PAINTER" && !form.channelId) {
-      setError("Select a channel name.");
+    if (accountType === "PAINTER" && !form.captainId.trim()) {
+      setError("Enter a Captain ID.");
       return;
     }
     if (["DEALER", "FRANCHISE_MANAGER"].includes(accountType) && !form.state.trim()) {
@@ -264,36 +216,10 @@ const CreateAccount = () => {
                         type: "email",
                         autoComplete: "email",
                       })}
-                      <label className="registration-field">
-                        <span>Channel Type</span>
-                        <select name="channelType" value={form.channelType} onChange={handleChange} required>
-                          <option value="">Select channel type</option>
-                          {CHANNEL_TYPES.map(([value, label]) => (
-                            <option key={value} value={value}>{label}</option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="registration-field">
-                        <span>Channel Name</span>
-                        <select
-                          name="channelId"
-                          value={form.channelId}
-                          onChange={handleChange}
-                          required
-                          disabled={!form.channelType || channelsLoading || channels.length === 0}
-                        >
-                          <option value="">
-                            {channelsLoading ? "Loading channels..." : "Select channel name"}
-                          </option>
-                          {channels.map((channel) => (
-                            <option value={channel.id} key={channel.id}>{channel.name}</option>
-                          ))}
-                        </select>
-                        {channelsError && <small className="registration-field-error">{channelsError}</small>}
-                        {!channelsLoading && form.channelType && !channelsError && channels.length === 0 && (
-                          <small className="registration-field-hint">No active channels are available for this type.</small>
-                        )}
-                      </label>
+                      {renderField("captainId", "Captain ID", {
+                        placeholder: "Enter your captain user ID",
+                        autoComplete: "off",
+                      })}
                     </>
                   ) : accountType === "DEALER" ? (
                     <>

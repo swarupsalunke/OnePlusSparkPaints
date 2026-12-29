@@ -13,6 +13,7 @@ const SOURCE_TYPES = [
   ["DEALER", "Dealer"],
   ["FRANCHISE", "Franchise"],
   ["SALES_EXECUTIVE", "Sales Executive"],
+  ["CAPTAIN", "Captain"],
 ];
 const PRIMARY_CHANNEL_TYPES = [
   ["STORE", "Store"],

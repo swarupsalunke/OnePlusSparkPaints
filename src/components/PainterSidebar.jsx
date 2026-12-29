@@ -72,7 +72,7 @@ const menuItems = [
     label: "Loyalty Tier",
     icon: Trophy,
     path: "/painter/loyalty-dashboard",
-    activePaths: ["/painter/tier-progress", "/painter/tier-benefits"],
+    activePaths: ["/painter/tier-progress"],
   },
   // {
   //   label: "Schemes",

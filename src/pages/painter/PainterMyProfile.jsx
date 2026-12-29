@@ -132,10 +132,6 @@ const PainterMyProfile = () => {
 
   const submitPersonalInfo = async (event) => {
     event.preventDefault();
-    if (!personalPhoto && !personalPhotoPreview) {
-      toast.error("Upload a profile photo before continuing to KYC");
-      return;
-    }
     if (addressFieldsStarted && !personalDetails.state.trim()) {
       toast.error("Select a state");
       return;
@@ -175,15 +171,7 @@ const PainterMyProfile = () => {
     }
     const docs = profile.kycDocuments || {};
     if (!docs.aadhaar && !kycFiles.aadhaar) {
-      toast.error("Upload your Aadhaar document");
-      return;
-    }
-    if (!docs.profilePhoto && !kycFiles.profilePhoto) {
-      toast.error("Upload a profile photo");
-      return;
-    }
-    if (!docs.bankPassbook && !kycFiles.bankPassbook) {
-      toast.error("Upload a bank passbook");
+      toast.error("Upload an Aadhaar image or PDF");
       return;
     }
 
@@ -266,7 +254,7 @@ const PainterMyProfile = () => {
         <div className="painter-kyc-heading">
           <div>
             <h2>Personal Information</h2>
-            <p>Save your contact details and profile photo before submitting KYC.</p>
+            <p>Save your contact details before submitting KYC. Profile photo is optional.</p>
           </div>
         </div>
         <form onSubmit={submitPersonalInfo}>
@@ -275,7 +263,7 @@ const PainterMyProfile = () => {
               {personalPhotoPreview ? <img src={personalPhotoPreview} alt={personalDetails.name || "Painter"} /> : <User size={42} />}
             </div>
             <label className="painter-personal-photo-upload">
-              <span><Upload size={15} /> Profile Photo *</span>
+              <span><Upload size={15} /> Profile Photo (optional)</span>
               <input type="file" accept=".jpg,.jpeg,.png,.webp" onChange={handlePersonalPhotoChange} />
               <small>{personalPhoto?.name || (personalPhotoPreview ? "Photo selected" : "Upload a profile photo (max 5MB)")}</small>
             </label>
@@ -360,7 +348,7 @@ const PainterMyProfile = () => {
         <div className="painter-kyc-heading">
           <div>
             <h2>KYC Documents</h2>
-            <p>Submit your identity and bank details for verification. KYC is not required to log in.</p>
+            <p>Only an Aadhaar image or PDF is required. Other KYC details and documents are optional.</p>
           </div>
           <span className={`painter-profile-kyc ${(profile.kycStatus || "NOT_SUBMITTED").toLowerCase()}`}>
             <ShieldCheck size={15} />
@@ -381,24 +369,24 @@ const PainterMyProfile = () => {
         <form className="painter-kyc-form" onSubmit={submitKyc}>
             <div className="painter-kyc-fields">
               <label>
-                Aadhaar Number
-                <input name="aadhaarNumber" value={kycDetails.aadhaarNumber || ""} onChange={updateKycDetail} inputMode="numeric" maxLength={12} required />
+                Aadhaar Number (optional)
+                <input name="aadhaarNumber" value={kycDetails.aadhaarNumber || ""} onChange={updateKycDetail} inputMode="numeric" maxLength={12} />
               </label>
               <label>
-                Account Holder
-                <input name="accountHolder" value={kycDetails.accountHolder || ""} onChange={updateKycDetail} required />
+                Account Holder (optional)
+                <input name="accountHolder" value={kycDetails.accountHolder || ""} onChange={updateKycDetail} />
               </label>
               <label>
-                Bank Name
-                <input name="bankName" value={kycDetails.bankName || ""} onChange={updateKycDetail} required />
+                Bank Name (optional)
+                <input name="bankName" value={kycDetails.bankName || ""} onChange={updateKycDetail} />
               </label>
               <label>
-                Bank Account Number
-                <input name="bankAccountNumber" value={kycDetails.bankAccountNumber || ""} onChange={updateKycDetail} required />
+                Bank Account Number (optional)
+                <input name="bankAccountNumber" value={kycDetails.bankAccountNumber || ""} onChange={updateKycDetail} />
               </label>
               <label>
-                IFSC Code
-                <input name="ifscCode" value={kycDetails.ifscCode || ""} onChange={updateKycDetail} maxLength={11} required />
+                IFSC Code (optional)
+                <input name="ifscCode" value={kycDetails.ifscCode || ""} onChange={updateKycDetail} maxLength={11} />
               </label>
               <label>
                 PAN Number (optional)
@@ -419,8 +407,8 @@ const PainterMyProfile = () => {
             )}
             <div className="painter-kyc-files">
               {[
-                ["aadhaar", "Aadhaar Document", profile.kycDocuments?.aadhaar],
-                ["bankPassbook", "Bank Passbook", profile.kycDocuments?.bankPassbook],
+                ["aadhaar", "Aadhaar Document *", profile.kycDocuments?.aadhaar],
+                ["bankPassbook", "Bank Passbook (optional)", profile.kycDocuments?.bankPassbook],
                 ["panCard", "PAN Card (optional)", profile.kycDocuments?.panCard],
               ].map(([name, label, uploaded]) => (
                 <label className="painter-kyc-file" key={name}>
@@ -430,6 +418,7 @@ const PainterMyProfile = () => {
                     name={name}
                     accept=".pdf,.jpg,.jpeg,.png,.webp"
                     onChange={updateKycFile}
+                    required={name === "aadhaar" && !uploaded && !kycFiles.aadhaar}
                   />
                   <small>{kycFiles[name]?.name || (uploaded ? "Already submitted" : "No document submitted")}</small>
                 </label>

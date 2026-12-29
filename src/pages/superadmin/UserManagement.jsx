@@ -551,6 +551,29 @@ const UserManagement = () => {
         return `${SERVER_URL}/${imagePath.replace(/^\/+/, "")}`;
     };
 
+    const handleKycDocumentDownload = async (filePath, label) => {
+        try {
+            const documentUrl = getProfileImageUrl(filePath);
+            const response = await fetch(documentUrl);
+            if (!response.ok) {
+                throw new Error(`Download failed with status ${response.status}`);
+            }
+
+            const blobUrl = window.URL.createObjectURL(await response.blob());
+            const anchor = document.createElement("a");
+            const extension = new URL(documentUrl).pathname.match(/\.[^/.]+$/)?.[0] || "";
+            anchor.href = blobUrl;
+            anchor.download = `${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}${extension}`;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
+        } catch (error) {
+            console.error("Download KYC document error:", error);
+            alert("Unable to download this KYC document. Please try again.");
+        }
+    };
+
     const getInitials = (name = "") => {
         return name
             .split(" ")
@@ -2790,9 +2813,19 @@ const UserManagement = () => {
                                                 <div className="document-section" key={label}>
                                                     <label>{label}</label>
                                                     {filePath ? (
-                                                        <a href={getProfileImageUrl(filePath)} target="_blank" rel="noopener noreferrer">
-                                                            View Document
-                                                        </a>
+                                                        <>
+                                                            <a href={getProfileImageUrl(filePath)} target="_blank" rel="noopener noreferrer">
+                                                                View Document
+                                                            </a>
+                                                            <button
+                                                                type="button"
+                                                                className="document-download-button"
+                                                                onClick={() => handleKycDocumentDownload(filePath, label)}
+                                                            >
+                                                                <Download size={12} />
+                                                                Download
+                                                            </button>
+                                                        </>
                                                     ) : (
                                                         <strong>Not uploaded</strong>
                                                     )}
@@ -2844,13 +2877,23 @@ const UserManagement = () => {
                                                 <div className="document-section" key={label}>
                                                     <label>{label}</label>
                                                     {filePath ? (
-                                                        <a
-                                                            href={`${SERVER_URL}/${String(filePath).replace(/^\/+/, "")}`}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                        >
-                                                            View Document
-                                                        </a>
+                                                       <>
+                                                           <a
+                                                               href={getProfileImageUrl(String(filePath))}
+                                                               target="_blank"
+                                                               rel="noopener noreferrer"
+                                                           >
+                                                               View Document
+                                                           </a>
+                                                           <button
+                                                               type="button"
+                                                               className="document-download-button"
+                                                               onClick={() => handleKycDocumentDownload(String(filePath), label)}
+                                                           >
+                                                               <Download size={12} />
+                                                               Download
+                                                           </button>
+                                                       </>
                                                     ) : (
                                                         <strong>Not uploaded</strong>
                                                     )}

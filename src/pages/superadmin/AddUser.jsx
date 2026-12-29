@@ -60,8 +60,6 @@ const AddUser = () => {
   const [profilePreview, setProfilePreview] =
     useState("");
 
-  const [passwordStatus, setPasswordStatus] = useState("new");
-
   const [dealerUsers, setDealerUsers] = useState([]);
 
   // ==========================================
@@ -336,14 +334,6 @@ const AddUser = () => {
       if (!user) {
         throw new Error("User data not found");
       }
-
-      setPasswordStatus(
-        typeof user.hasPassword === "boolean"
-          ? user.hasPassword
-            ? "set"
-            : "not-set"
-          : "unavailable"
-      );
 
       // ==========================================
       // FORMAT DATE FOR INPUT
@@ -2050,28 +2040,6 @@ const AddUser = () => {
 
                   </div>
 
-                </div>
-
-                {/* PASSWORD STATUS */}
-                <div className="add-user-field full">
-                  <label htmlFor="password-status">Password Status</label>
-                  <input
-                    id="password-status"
-                    type="text"
-                    readOnly
-                    value={
-                      passwordStatus === "set"
-                        ? "Set (hidden for security)"
-                        : passwordStatus === "not-set"
-                          ? "Not set"
-                          : passwordStatus === "unavailable"
-                            ? "Not available"
-                            : "Set a password in Other Details"
-                    }
-                  />
-                  <p className="password-status-hint">
-                    Existing passwords cannot be viewed. Set a new password in Other Details.
-                  </p>
                 </div>
 
                 {/* PROFILE PHOTO */}

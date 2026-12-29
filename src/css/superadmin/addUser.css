@@ -210,13 +210,6 @@
   color: #e92c2c;
 }
 
-.password-status-hint {
-  margin: 7px 0 0;
-  color: #69728e;
-  font-size: 12px;
-  line-height: 1.4;
-}
-
 .add-user-field input,
 .add-user-field select,
 .notes-wrapper textarea {

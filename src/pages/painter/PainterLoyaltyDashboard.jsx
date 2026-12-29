@@ -1,14 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { ArrowRight, BadgeCheck, Gift, Sparkles, Trophy, Wallet } from "lucide-react";
+import { BadgeCheck, Gift, Sparkles, Trophy, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import "../../css/painter/PainterLoyaltyDashboard.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "https://oneplussparkpaintsserver.onrender.com";
 
 const PainterLoyaltyDashboard = () => {
-  const navigate = useNavigate();
-
   const [loyalty, setLoyalty] = useState(null);
   const [tiers, setTiers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -161,14 +158,6 @@ const PainterLoyaltyDashboard = () => {
             </div>
           </div>
 
-          <button
-            type="button"
-            className="painter-view-benefits-btn"
-            onClick={() => navigate("/painter/tier-benefits")}
-          >
-            <span>Explore tier benefits</span>
-            <ArrowRight size={17} aria-hidden="true" />
-          </button>
         </div>
 
         {/* Tier Overview */}
