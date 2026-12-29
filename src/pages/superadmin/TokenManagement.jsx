@@ -78,22 +78,10 @@ const exportWorkbook = (rows, filename, sheetName) => {
 
 const numberFormat = (value) => Number(value || 0).toLocaleString("en-IN");
 const moneyFormat = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
-const getCashSplit = (cashValue, configuration) => {
-  const tokenCashCents = Math.round(Number(cashValue || 0) * 100);
-  const painterRatio = Math.round(Number(configuration?.painterCashback || 0) * 100);
-  const dealerRatio = Math.round(Number(configuration?.dealerCashback || 0) * 100);
-  const ratioTotal = painterRatio + dealerRatio;
-  const painterCashCents = ratioTotal
-    ? Math.round((tokenCashCents * painterRatio) / ratioTotal)
-    : 0;
-  return {
-    painterCashback: painterCashCents / 100,
-    dealerCashback: (tokenCashCents - painterCashCents) / 100,
-    totalCashback: tokenCashCents / 100,
-  };
-};
 const dateFormat = (value) =>
   value ? new Date(value).toLocaleDateString("en-IN") : "-";
+const timeFormat = (value) =>
+  value ? new Date(value).toLocaleTimeString("en-IN") : "-";
 const dateTimeFormat = (value) =>
   value ? new Date(value).toLocaleString("en-IN") : "-";
 
@@ -107,6 +95,13 @@ const emptyConfiguration = {
   dealerCashback: "0",
   aliases: "",
 };
+
+const getRewardValues = (configuration) => ({
+  painterPoints: configuration ? String(configuration.painterPoints) : "",
+  dealerPoints: configuration ? String(configuration.dealerPoints) : "",
+  painterCashback: configuration ? String(configuration.painterCashback) : "",
+  dealerCashback: configuration ? String(configuration.dealerCashback) : "",
+});
 
 const TokenManagement = ({ configOnly = false }) => {
   const [activeTab, setActiveTab] = useState(configOnly ? "configuration" : "generate");
@@ -123,14 +118,17 @@ const TokenManagement = ({ configOnly = false }) => {
   const [manualBucketSize, setManualBucketSize] = useState("");
   const [manualTokenId, setManualTokenId] = useState("");
   const [manualExpiryDate, setManualExpiryDate] = useState("");
+  const [manualRewards, setManualRewards] = useState(getRewardValues(null));
   const [bulkProductKey, setBulkProductKey] = useState("");
   const [bulkBucketSize, setBulkBucketSize] = useState("");
   const [bulkTokenCount, setBulkTokenCount] = useState(10);
   const [bulkExpiryDate, setBulkExpiryDate] = useState("");
+  const [bulkRewards, setBulkRewards] = useState(getRewardValues(null));
   const [generatedTokens, setGeneratedTokens] = useState([]);
   const [configurationForm, setConfigurationForm] = useState(emptyConfiguration);
   const [editingConfiguration, setEditingConfiguration] = useState(null);
   const [selectedTokenIds, setSelectedTokenIds] = useState([]);
+  const [selectedTransactionIds, setSelectedTransactionIds] = useState([]);
   const [viewingToken, setViewingToken] = useState(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -154,8 +152,6 @@ const TokenManagement = ({ configOnly = false }) => {
     [catalog, configurationForm.productKey]
   );
   const configurationPackingSizes = Object.keys(configurationProduct?.buckets || {});
-  const manualCashSplit = getCashSplit(manualBucket?.configuration?.totalCashback, manualBucket?.configuration);
-  const bulkCashSplit = getCashSplit(bulkBucket?.configuration?.totalCashback, bulkBucket?.configuration);
   const availablePackingSizes = useMemo(
     () => [...new Set([
       ...catalog.flatMap((product) => Object.keys(product.buckets || {})),
@@ -215,6 +211,7 @@ const TokenManagement = ({ configOnly = false }) => {
     const data = await request(`/transactions?${query}`);
     setTransactions(data.transactions || []);
     setTransactionPagination(data.pagination || { page: 1, pages: 1, total: 0 });
+    setSelectedTransactionIds([]);
   }, [search, productFilter, bucketFilter, fromDate, toDate]);
 
   const loadInitialData = useCallback(async () => {
@@ -280,18 +277,32 @@ const TokenManagement = ({ configOnly = false }) => {
     setManualProductKey(key);
     const product = catalog.find((item) => item.productKey === key);
     const packingSizes = Object.keys(product?.buckets || {});
-    if (!packingSizes.includes(manualBucketSize)) {
-      setManualBucketSize(packingSizes[0] || "");
-    }
+    const bucketSize = packingSizes.includes(manualBucketSize)
+      ? manualBucketSize
+      : packingSizes[0] || "";
+    setManualBucketSize(bucketSize);
+    setManualRewards(getRewardValues(product?.buckets?.[bucketSize]?.configuration));
   };
 
   const chooseBulkProduct = (key) => {
     setBulkProductKey(key);
     const product = catalog.find((item) => item.productKey === key);
     const packingSizes = Object.keys(product?.buckets || {});
-    if (!packingSizes.includes(bulkBucketSize)) {
-      setBulkBucketSize(packingSizes[0] || "");
-    }
+    const bucketSize = packingSizes.includes(bulkBucketSize)
+      ? bulkBucketSize
+      : packingSizes[0] || "";
+    setBulkBucketSize(bucketSize);
+    setBulkRewards(getRewardValues(product?.buckets?.[bucketSize]?.configuration));
+  };
+
+  const chooseManualBucket = (bucketSize) => {
+    setManualBucketSize(bucketSize);
+    setManualRewards(getRewardValues(manualProduct?.buckets?.[bucketSize]?.configuration));
+  };
+
+  const chooseBulkBucket = (bucketSize) => {
+    setBulkBucketSize(bucketSize);
+    setBulkRewards(getRewardValues(bulkProduct?.buckets?.[bucketSize]?.configuration));
   };
 
   const generateManualId = () => {
@@ -317,6 +328,7 @@ const TokenManagement = ({ configOnly = false }) => {
     expiryDate: tokenExpiry,
     count,
     tokenId,
+    rewards,
   }) => {
     event.preventDefault();
     const selectedBucket = product?.buckets?.[tokenBucketSize];
@@ -346,6 +358,10 @@ const TokenManagement = ({ configOnly = false }) => {
           packingSize: selectedBucket.packingSize,
           expiryDate: tokenExpiry,
           count: Number(count),
+          painterPoints: Number(rewards.painterPoints),
+          dealerPoints: Number(rewards.dealerPoints),
+          painterCashback: Number(rewards.painterCashback),
+          dealerCashback: Number(rewards.dealerCashback),
           ...(normalizedTokenId ? { tokenId: normalizedTokenId } : {}),
         }),
       });
@@ -487,7 +503,8 @@ const TokenManagement = ({ configOnly = false }) => {
         "Total Cashback": token.totalCashback,
         "Token Expiry": dateFormat(token.expiresAt),
         Status: token.status,
-        "Created Date": dateTimeFormat(token.createdAt),
+        "Created Date": dateFormat(token.createdAt),
+        "Created Time": timeFormat(token.createdAt),
       })), "token-list.xlsx", "Tokens");
     } catch (error) {
       toast.error(error.message || "Could not export tokens");
@@ -497,23 +514,27 @@ const TokenManagement = ({ configOnly = false }) => {
   const exportTransactions = async () => {
     try {
       const allRows = [];
-      let page = 1;
-      let pages = 1;
-      do {
-        const query = new URLSearchParams({
-          page: String(page),
-          limit: "100",
-          search,
-          product: productFilter,
-          bucketSize: bucketFilter,
-          from: fromDate,
-          to: toDate,
-        });
-        const data = await request(`/transactions?${query}`);
-        allRows.push(...(data.transactions || []));
-        pages = data.pagination?.pages || 1;
-        page += 1;
-      } while (page <= pages);
+      if (selectedTransactionIds.length) {
+        allRows.push(...transactions.filter((item) => selectedTransactionIds.includes(item._id)));
+      } else {
+        let page = 1;
+        let pages = 1;
+        do {
+          const query = new URLSearchParams({
+            page: String(page),
+            limit: "100",
+            search,
+            product: productFilter,
+            bucketSize: bucketFilter,
+            from: fromDate,
+            to: toDate,
+          });
+          const data = await request(`/transactions?${query}`);
+          allRows.push(...(data.transactions || []));
+          pages = data.pagination?.pages || 1;
+          page += 1;
+        } while (page <= pages);
+      }
       exportWorkbook(allRows.map((item) => ({
         "Token ID": item.tokenId,
         Product: item.productName,
@@ -527,7 +548,8 @@ const TokenManagement = ({ configOnly = false }) => {
         "Token Cash": item.tokenCash || Number(item.painterCashback || 0) + Number(item.dealerCashback || 0),
         "Painter Cashback": item.painterCashback,
         "Dealer Cashback": item.dealerCashback,
-        "Scan Date": dateTimeFormat(item.scannedAt),
+        "Scan Date": dateFormat(item.scannedAt),
+        "Scan Time": timeFormat(item.scannedAt),
         Status: item.status,
       })), "token-transactions.xlsx", "Transactions");
     } catch (error) {
@@ -631,6 +653,10 @@ const TokenManagement = ({ configOnly = false }) => {
 
   const selectCurrentPage = (checked) => {
     setSelectedTokenIds(checked ? tokens.map((token) => token._id) : []);
+  };
+
+  const selectCurrentTransactionPage = (checked) => {
+    setSelectedTransactionIds(checked ? transactions.map((item) => item._id) : []);
   };
 
   const exportConfiguration = () => exportWorkbook(configurations.map((item) => ({
@@ -778,16 +804,33 @@ const TokenManagement = ({ configOnly = false }) => {
     </section>
   );
 
-  const renderRewardSnapshot = (bucket, cashSplit) => {
+  const renderRewardInputs = (rewards, setRewards, disabled) => (
+    <div className="token-reward-fields">
+      <label>
+        Painter points
+        <input required disabled={disabled} type="number" min="0" step="1" value={rewards.painterPoints} onChange={(event) => setRewards({ ...rewards, painterPoints: event.target.value })} />
+      </label>
+      <label>
+        Dealer points
+        <input required disabled={disabled} type="number" min="0" step="1" value={rewards.dealerPoints} onChange={(event) => setRewards({ ...rewards, dealerPoints: event.target.value })} />
+      </label>
+      <label>
+        Painter cashback (₹)
+        <input required disabled={disabled} type="number" min="0" step="0.01" value={rewards.painterCashback} onChange={(event) => setRewards({ ...rewards, painterCashback: event.target.value })} />
+      </label>
+      <label>
+        Dealer cashback (₹)
+        <input required disabled={disabled} type="number" min="0" step="0.01" value={rewards.dealerCashback} onChange={(event) => setRewards({ ...rewards, dealerCashback: event.target.value })} />
+      </label>
+    </div>
+  );
+
+  const renderRewardSnapshot = (bucket, rewards) => {
     const configuration = bucket?.configuration;
     return (
       <div className="token-reward-snapshot">
-        <div><span>Painter points</span><strong>{configuration ? numberFormat(configuration.painterPoints) : "-"}</strong></div>
-        <div><span>Dealer points</span><strong>{configuration ? numberFormat(configuration.dealerPoints) : "-"}</strong></div>
-        <div><span>Total points</span><strong>{configuration ? numberFormat(configuration.totalPoints) : "-"}</strong></div>
-        <div><span>Painter cash</span><strong>{configuration ? moneyFormat(cashSplit.painterCashback) : "-"}</strong></div>
-        <div><span>Dealer cash</span><strong>{configuration ? moneyFormat(cashSplit.dealerCashback) : "-"}</strong></div>
-        <div><span>Total cash</span><strong>{configuration ? moneyFormat(cashSplit.totalCashback) : "-"}</strong></div>
+        <div><span>Total points</span><strong>{configuration ? numberFormat(Number(rewards.painterPoints || 0) + Number(rewards.dealerPoints || 0)) : "-"}</strong></div>
+        <div><span>Total cashback</span><strong>{configuration ? moneyFormat(Number(rewards.painterCashback || 0) + Number(rewards.dealerCashback || 0)) : "-"}</strong></div>
       </div>
     );
   };
@@ -807,6 +850,7 @@ const TokenManagement = ({ configOnly = false }) => {
           expiryDate: manualExpiryDate,
           count: 1,
           tokenId: manualTokenId,
+          rewards: manualRewards,
         })}>
           <h3>Token List Page (Manual)</h3>
           <label>
@@ -818,7 +862,7 @@ const TokenManagement = ({ configOnly = false }) => {
           </label>
           <label>
             Packing size
-            <select required value={manualBucketSize} onChange={(event) => setManualBucketSize(event.target.value)} disabled={!manualProduct}>
+            <select required value={manualBucketSize} onChange={(event) => chooseManualBucket(event.target.value)} disabled={!manualProduct}>
               <option value="">Select packing size</option>
               {Object.keys(manualProduct?.buckets || {}).map((packingSize) => <option key={packingSize} value={packingSize}>{formatPackingSize(packingSize)}</option>)}
             </select>
@@ -834,14 +878,15 @@ const TokenManagement = ({ configOnly = false }) => {
             Token Expiry *
             <input required type="date" min={TODAY} value={manualExpiryDate} onChange={(event) => setManualExpiryDate(event.target.value)} />
           </label>
-          {renderRewardSnapshot(manualBucket, manualCashSplit)}
+          {renderRewardInputs(manualRewards, setManualRewards, !manualBucket?.configuration)}
+          {renderRewardSnapshot(manualBucket, manualRewards)}
           {manualBucket && !manualBucket.configuration && (
             <p className="token-config-missing" role="alert">
               No active point configuration exists for {manualBucket.productName} ({formatPackingSize(manualBucket.packingSize)}). Add or activate one in{" "}
               <Link to="/product-point-configuration">Product Point Configuration</Link> before generating tokens.
             </p>
           )}
-          <p className="token-cash-hint">Token Cash and cashback shares are taken from the selected product's point configuration.</p>
+          <p className="token-cash-hint">Reward values are prefilled from the selected product's point configuration and can be edited for this generation.</p>
           <button type="submit" className="token-primary-button" disabled={saving || !manualBucket?.configuration}>
             {saving ? <RefreshCw size={16} className="token-spin" /> : <Plus size={16} />}
             Save Single Token
@@ -853,6 +898,7 @@ const TokenManagement = ({ configOnly = false }) => {
           bucketSize: bulkBucketSize,
           expiryDate: bulkExpiryDate,
           count: bulkTokenCount,
+          rewards: bulkRewards,
         })}>
           <h3>Token Point Auto Generation (Bulk)</h3>
           <label>
@@ -864,7 +910,7 @@ const TokenManagement = ({ configOnly = false }) => {
           </label>
           <label>
             Packing size
-            <select required value={bulkBucketSize} onChange={(event) => setBulkBucketSize(event.target.value)} disabled={!bulkProduct}>
+            <select required value={bulkBucketSize} onChange={(event) => chooseBulkBucket(event.target.value)} disabled={!bulkProduct}>
               <option value="">Select packing size</option>
               {Object.keys(bulkProduct?.buckets || {}).map((packingSize) => <option key={packingSize} value={packingSize}>{formatPackingSize(packingSize)}</option>)}
             </select>
@@ -877,14 +923,15 @@ const TokenManagement = ({ configOnly = false }) => {
             Token Expiry *
             <input required type="date" min={TODAY} value={bulkExpiryDate} onChange={(event) => setBulkExpiryDate(event.target.value)} />
           </label>
-          {renderRewardSnapshot(bulkBucket, bulkCashSplit)}
+          {renderRewardInputs(bulkRewards, setBulkRewards, !bulkBucket?.configuration)}
+          {renderRewardSnapshot(bulkBucket, bulkRewards)}
           {bulkBucket && !bulkBucket.configuration && (
             <p className="token-config-missing" role="alert">
               No active point configuration exists for {bulkBucket.productName} ({formatPackingSize(bulkBucket.packingSize)}). Add or activate one in{" "}
               <Link to="/product-point-configuration">Product Point Configuration</Link> before generating tokens.
             </p>
           )}
-          <p className="token-cash-hint">Token Cash and cashback shares are taken from the selected product's point configuration.</p>
+          <p className="token-cash-hint">Reward values are prefilled from the selected product's point configuration and can be edited for this generation.</p>
           <button type="submit" className="token-primary-button" disabled={saving || !bulkBucket?.configuration}>
             {saving ? <RefreshCw size={16} className="token-spin" /> : <Plus size={16} />}
             Save & Generate Tokens
@@ -920,9 +967,12 @@ const TokenManagement = ({ configOnly = false }) => {
     </section>
   );
 
-  const renderFilters = (includeStatus = false) => (
+  const renderFilters = (
+    includeStatus = false,
+    searchPlaceholder = "Search token, product, or name/mobile"
+  ) => (
     <div className="token-table-tools token-filter-tools">
-      <label className="token-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search token, product, or name/mobile" /></label>
+      <label className="token-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={searchPlaceholder} /></label>
       <select value={productFilter} onChange={(event) => setProductFilter(event.target.value)} aria-label="Filter product">
         <option value="">All products</option>
         {catalog.flatMap((product) => Object.values(product.buckets).map((bucket) => (
@@ -946,8 +996,10 @@ const TokenManagement = ({ configOnly = false }) => {
   const renderTokens = () => (
     <section className="token-panel">
       <div className="token-panel-header">
-        <div><h2>Token List</h2><p>Manage generated tokens, status, expiry, and QR downloads.</p></div>
-        <button type="button" className="token-secondary-button" onClick={exportTokens}><FileSpreadsheet size={16} /> Export Excel</button>
+        <div><h2>Token List</h2><p>Select rows to export only those tokens, or export all matching tokens when none are selected.</p></div>
+        <button type="button" className="token-secondary-button" onClick={exportTokens}>
+          <FileSpreadsheet size={16} /> {selectedTokenIds.length ? `Export selected (${selectedTokenIds.length})` : "Export Excel"}
+        </button>
       </div>
       {renderFilters(true)}
       <div className="token-table-wrap">
@@ -955,7 +1007,7 @@ const TokenManagement = ({ configOnly = false }) => {
           <thead><tr>
             <th><input type="checkbox" checked={tokens.length > 0 && selectedTokenIds.length === tokens.length} onChange={(event) => selectCurrentPage(event.target.checked)} aria-label="Select current page" /></th>
             <th>ID</th><th>Token ID</th><th>Product</th><th>Packing size</th><th>Painter points</th><th>Dealer points</th><th>Total points</th><th>Token Cash</th>
-            <th>Painter cashback</th><th>Dealer cashback</th><th>Total cashback</th><th>Expiry</th><th>Status</th><th>Created</th><th>Actions</th>
+            <th>Painter cashback</th><th>Dealer cashback</th><th>Total cashback</th><th>Expiry</th><th>Status</th><th>Created date</th><th>Created time</th><th>Actions</th>
           </tr></thead>
           <tbody>
             {tokens.map((token) => (
@@ -965,7 +1017,7 @@ const TokenManagement = ({ configOnly = false }) => {
                 <td>{numberFormat(token.painterPoints)}</td><td>{numberFormat(token.dealerPoints)}</td><td>{numberFormat(token.totalPoints)}</td><td>{moneyFormat(token.tokenCash || token.totalCashback)}</td>
                 <td>{moneyFormat(token.painterCashback)}</td><td>{moneyFormat(token.dealerCashback)}</td><td>{moneyFormat(token.totalCashback)}</td>
                 <td>{dateFormat(token.expiresAt)}</td><td><span className={`token-status status-${token.status.toLowerCase().replace(/\s/g, "-")}`}>{token.status}</span></td>
-                <td>{dateTimeFormat(token.createdAt)}</td>
+                <td>{dateFormat(token.createdAt)}</td><td>{timeFormat(token.createdAt)}</td>
                 <td className="token-actions">
                   <button type="button" title="View details" onClick={() => setViewingToken(token)}><Eye size={15} /></button>
                   <button type="button" title="Download QR" onClick={() => downloadQr(token)}><Download size={15} /></button>
@@ -975,7 +1027,7 @@ const TokenManagement = ({ configOnly = false }) => {
                 </td>
               </tr>
             ))}
-            {!tokens.length && <tr><td colSpan="16" className="token-empty">{loading ? "Loading tokens…" : "No tokens match the selected filters."}</td></tr>}
+            {!tokens.length && <tr><td colSpan="17" className="token-empty">{loading ? "Loading tokens…" : "No tokens match the selected filters."}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -986,28 +1038,32 @@ const TokenManagement = ({ configOnly = false }) => {
   const renderTransactions = () => (
     <section className="token-panel">
       <div className="token-panel-header">
-        <div><h2>Token Transaction History</h2><p>Successful scans credit both the painter and their linked dealer.</p></div>
-        <button type="button" className="token-secondary-button" onClick={exportTransactions}><FileSpreadsheet size={16} /> Export Excel</button>
+        <div><h2>Token Transaction History</h2><p>Select rows to export only those transactions, or export all matching transactions when none are selected.</p></div>
+        <button type="button" className="token-secondary-button" onClick={exportTransactions}>
+          <FileSpreadsheet size={16} /> {selectedTransactionIds.length ? `Export selected (${selectedTransactionIds.length})` : "Export Excel"}
+        </button>
       </div>
-      {renderFilters(false)}
+      {renderFilters(false, "Search token, product, name/mobile, or painter/dealer User ID (USR…)")}
       <div className="token-table-wrap">
         <table>
           <thead><tr>
+            <th><input type="checkbox" checked={transactions.length > 0 && selectedTransactionIds.length === transactions.length} onChange={(event) => selectCurrentTransactionPage(event.target.checked)} aria-label="Select current transaction page" /></th>
             <th>Token ID</th><th>Product</th><th>Packing size</th><th>Painter</th><th>Painter mobile</th><th>Linked dealer</th><th>Dealer mobile</th>
-            <th>Painter points</th><th>Dealer points</th><th>Token Cash</th><th>Painter cashback</th><th>Dealer cashback</th><th>Scan date</th><th>Status</th>
+            <th>Painter points</th><th>Dealer points</th><th>Token Cash</th><th>Painter cashback</th><th>Dealer cashback</th><th>Scan date</th><th>Scan time</th><th>Status</th>
           </tr></thead>
           <tbody>
             {transactions.map((item) => (
               <tr key={item._id}>
+                <td><input type="checkbox" checked={selectedTransactionIds.includes(item._id)} onChange={(event) => setSelectedTransactionIds((selected) => event.target.checked ? [...selected, item._id] : selected.filter((id) => id !== item._id))} aria-label={`Select transaction ${item.tokenId}`} /></td>
                 <td><code>{item.tokenId}</code></td><td>{item.productName}</td><td>{formatPackingSize(item.bucketSize)}</td>
                 <td>{item.painterName || item.painter?.name || "-"}</td><td>{item.painterMobile || item.painter?.mobile || "-"}</td>
                 <td>{item.dealerName || item.dealer?.name || "-"}</td><td>{item.dealerMobile || item.dealer?.mobile || "-"}</td>
                 <td>{numberFormat(item.painterPoints)}</td><td>{numberFormat(item.dealerPoints)}</td><td>{moneyFormat(item.tokenCash || Number(item.painterCashback || 0) + Number(item.dealerCashback || 0))}</td>
                 <td>{moneyFormat(item.painterCashback)}</td><td>{moneyFormat(item.dealerCashback)}</td>
-                <td>{dateTimeFormat(item.scannedAt)}</td><td><span className="token-status is-active">{item.status}</span></td>
+                <td>{dateFormat(item.scannedAt)}</td><td>{timeFormat(item.scannedAt)}</td><td><span className="token-status is-active">{item.status}</span></td>
               </tr>
             ))}
-            {!transactions.length && <tr><td colSpan="14" className="token-empty">{loading ? "Loading history…" : "No completed token transactions found."}</td></tr>}
+            {!transactions.length && <tr><td colSpan="16" className="token-empty">{loading ? "Loading history…" : "No completed token transactions found."}</td></tr>}
           </tbody>
         </table>
       </div>

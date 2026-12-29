@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Building2, Paintbrush, Store } from "lucide-react";
-import { getRegistrationChannels, registerAccount } from "../../services/authService";
+import {
+  getRegistrationChannels,
+  registerAccount,
+} from "../../services/authService";
 import SearchableStateSelect from "../../components/SearchableStateSelect";
 import "../../css/superadmin/login.css";
 
@@ -103,7 +106,7 @@ const CreateAccount = () => {
       setError("Select a channel name.");
       return;
     }
-    if (accountType === "DEALER" && !form.state.trim()) {
+    if (["DEALER", "FRANCHISE_MANAGER"].includes(accountType) && !form.state.trim()) {
       setError("Select a state.");
       return;
     }
@@ -156,7 +159,7 @@ const CreateAccount = () => {
           <p className="welcome-small">Join the</p>
           <h1><span>Oneplus Spark</span> network</h1>
           <p className="welcome-description">
-            Create a Painter or Dealer account to access your Spark Club services.
+            Join the Oneplus Spark network as a Painter, Dealer or Franchise Owner.
           </p>
           <div className="registration-benefit">
             <Paintbrush size={20} />
@@ -181,7 +184,11 @@ const CreateAccount = () => {
           {success ? (
             <div className="registration-success">
               <span className="registration-success-icon">
-                {success.role === "PAINTER" ? <Paintbrush size={25} /> : <Store size={25} />}
+                {success.role === "PAINTER"
+                  ? <Paintbrush size={25} />
+                  : success.role === "FRANCHISE_MANAGER"
+                      ? <Building2 size={25} />
+                      : <Store size={25} />}
               </span>
               <h2>Account created</h2>
               <p>{success.message}</p>
@@ -189,6 +196,11 @@ const CreateAccount = () => {
                 <p className="registration-hint">
                   Sign in with your email and password, then submit Dealer KYC from Profile.
                   Other Dealer portal features become available after Admin approval.
+                </p>
+              )}
+              {success.role === "FRANCHISE_MANAGER" && (
+                <p className="registration-hint">
+                  Your Franchise Owner account is pending Admin approval. Admin will create the Franchise and link it to your account before access is enabled.
                 </p>
               )}
               {success.role === "PAINTER" && (
@@ -220,11 +232,24 @@ const CreateAccount = () => {
                   <Store size={23} />
                   <span><strong>Dealer</strong><small>Register your business</small></span>
                 </button>
+                <button
+                  type="button"
+                  className={`registration-type-card ${accountType === "FRANCHISE_MANAGER" ? "selected" : ""}`}
+                  onClick={() => selectAccountType("FRANCHISE_MANAGER")}
+                  aria-pressed={accountType === "FRANCHISE_MANAGER"}
+                >
+                  <Building2 size={23} />
+                  <span><strong>Franchise Owner</strong><small>Create owner account</small></span>
+                </button>
               </div>
 
               {accountType && (
                 <form className="registration-form" onSubmit={handleSubmit}>
-                  <h3>{accountType === "PAINTER" ? "Painter Registration" : "Dealer Registration"}</h3>
+                  <h3>{{
+                    PAINTER: "Painter Registration",
+                    DEALER: "Dealer Registration",
+                    FRANCHISE_MANAGER: "Franchise Owner Registration",
+                  }[accountType]}</h3>
                   {accountType === "PAINTER" ? (
                     <>
                       {renderField("name", "Painter Name", { autoComplete: "name" })}
@@ -270,7 +295,7 @@ const CreateAccount = () => {
                         )}
                       </label>
                     </>
-                  ) : (
+                  ) : accountType === "DEALER" ? (
                     <>
                       {renderField("businessName", "Dealer / Firm Name", { autoComplete: "organization" })}
                       {renderField("ownerName", "Dealer Full Name", { autoComplete: "name" })}
@@ -292,6 +317,34 @@ const CreateAccount = () => {
                       {renderField("district", "District", { autoComplete: "address-level2" })}
                       {renderField("city", "City / Taluka", { autoComplete: "address-level2" })}
                       {renderField("address", "Complete Business Address", { autoComplete: "street-address" })}
+                      {renderField("pinCode", "Pincode", {
+                        inputMode: "numeric",
+                        maxLength: 6,
+                        pattern: "[0-9]{6}",
+                        autoComplete: "postal-code",
+                      })}
+                    </>
+                  ) : (
+                    <>
+                      {renderField("name", "Franchise Owner Name", { autoComplete: "name" })}
+                      {renderField("mobile", "Mobile Number", {
+                        inputMode: "numeric",
+                        maxLength: 10,
+                        pattern: "[0-9]{10}",
+                        placeholder: "10-digit mobile number",
+                        autoComplete: "tel",
+                      })}
+                      {renderField("email", "Email Address", { type: "email", autoComplete: "email" })}
+                      <label className="registration-field">
+                        <span>State</span>
+                        <SearchableStateSelect
+                          value={form.state}
+                          onChange={(state) => setForm((current) => ({ ...current, state }))}
+                        />
+                      </label>
+                      {renderField("district", "District", { autoComplete: "address-level2" })}
+                      {renderField("city", "City / Taluka", { autoComplete: "address-level2" })}
+                      {renderField("address", "Complete Address", { autoComplete: "street-address" })}
                       {renderField("pinCode", "Pincode", {
                         inputMode: "numeric",
                         maxLength: 6,

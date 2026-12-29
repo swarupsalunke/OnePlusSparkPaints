@@ -290,9 +290,21 @@
 }
 
 .token-generation-card .token-reward-snapshot,
+.token-generation-card .token-reward-fields,
 .token-generation-card .token-cash-hint,
 .token-generation-card > .token-primary-button {
   grid-column: 1 / -1;
+}
+
+.token-reward-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.token-reward-fields input:disabled {
+  background: #f0f3f8;
+  cursor: not-allowed;
 }
 
 .token-cash-hint {
@@ -322,7 +334,7 @@
   display: grid;
   grid-column: 1 / -1;
   min-width: 0;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   padding: 14px;
   border: 1px solid var(--token-accent-border);
@@ -685,7 +697,7 @@
   }
 
   .token-reward-snapshot {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -763,6 +775,10 @@
 
   .token-reward-snapshot {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .token-reward-fields {
+    grid-template-columns: 1fr;
   }
 
   .token-generated-list {

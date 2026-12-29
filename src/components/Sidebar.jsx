@@ -213,8 +213,6 @@ const Sidebar = () => {
             <UsersRound size={19} />
             <span>User Management</span>
           </NavLink>
-
-
           {/* Product Management */}
           <NavLink
             to="/products"
@@ -296,7 +294,7 @@ const Sidebar = () => {
             <span>Token Management</span>
           </NavLink>
 
-          <NavLink
+          {/* <NavLink
             to="/product-point-configuration"
             className={({ isActive }) =>
               `dashboard-nav-item ${isActive ? "active" : ""}`
@@ -304,7 +302,7 @@ const Sidebar = () => {
           >
             <Award size={19} />
             <span>Product Point Configuration</span>
-          </NavLink>
+          </NavLink> */}
 
 
           {/* Rewards Management */}
