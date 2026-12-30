@@ -19,6 +19,7 @@ const PRIMARY_CHANNEL_TYPES = [
   ["STORE", "Store"],
   ["DEALER", "Dealer"],
   ["FRANCHISE", "Franchise"],
+  ["SALES_EXECUTIVE", "Sales Executive"],
 ];
 
 const getToken = () => localStorage.getItem("token") || localStorage.getItem("authToken") || "";
@@ -103,6 +104,7 @@ const PainterCRM = () => {
   const [channelOutletFilter, setChannelOutletFilter] = useState("ALL");
   const [showMappedPainters, setShowMappedPainters] = useState(false);
   const [kycFilter, setKycFilter] = useState("ALL");
+  const [tierFilter, setTierFilter] = useState("ALL");
   const [scanFilter, setScanFilter] = useState("ALL");
   const [sortBy, setSortBy] = useState("NAME_ASC");
   const [asOfDate, setAsOfDate] = useState(localDate);
@@ -202,6 +204,9 @@ const PainterCRM = () => {
         painter.registrationSource?.name,
       ].some((value) => String(value || "").toLowerCase().includes(query));
       const matchesKyc = kycFilter === "ALL" || painter.kycStatus === kycFilter;
+      const painterTier = painter.metrics?.tierStatus || "-";
+      const matchesTier = tierFilter === "ALL" ||
+        (tierFilter === "NO_TIER" ? painterTier === "-" : painterTier === tierFilter);
       const cashDays = daysSinceDate(painter.metrics?.lastCashScanAt, asOfDate);
       const matchesScan = scanFilter === "ALL"
         ? true
@@ -213,7 +218,7 @@ const PainterCRM = () => {
               (customScanRange.max === "" || cashDays <= Number(customScanRange.max))
             : Boolean(painter.metrics?.lastCashScanAt) && cashDays !== null && cashDays >= Number(scanFilter);
       return matchesChannelType && matchesChannelName && matchesChannelOutlet &&
-        matchesMapped && matchesSearch && matchesKyc && matchesScan;
+        matchesMapped && matchesSearch && matchesKyc && matchesTier && matchesScan;
     });
     return filteredPainters.sort((left, right) => {
       if (sortBy === "NAME_DESC") return String(right.name || "").localeCompare(String(left.name || ""));
@@ -233,6 +238,7 @@ const PainterCRM = () => {
     channelOutletFilter,
     showMappedPainters,
     kycFilter,
+    tierFilter,
     scanFilter,
     asOfDate,
     customScanRange,
@@ -263,6 +269,9 @@ const PainterCRM = () => {
     sourceOptions.dealers.forEach((dealer) =>
       addChannel("DEALER", String(dealer._id), `${dealer.name}${dealer.userId ? ` · ${dealer.userId}` : ""}`)
     );
+    sourceOptions.salesExecutives.forEach((executive) =>
+      addChannel("SALES_EXECUTIVE", String(executive._id), `${executive.name}${executive.userId ? ` · ${executive.userId}` : ""}`)
+    );
     painters.forEach((painter) => {
       const source = painter.registrationSource || {};
       addChannel(source.type, source.referenceId, source.name);
@@ -277,6 +286,10 @@ const PainterCRM = () => {
       (!query || channel.name.toLowerCase().includes(query))
     );
   }, [channelOptions, channelSearch, channelTypeFilter]);
+
+  const tierOptions = useMemo(() => [...new Set(
+    painters.map((painter) => painter.metrics?.tierStatus).filter((tier) => tier && tier !== "-")
+  )].sort((left, right) => left.localeCompare(right)), [painters]);
 
   const listCounts = useMemo(() => ({
     pendingKyc: painters.filter((painter) => ["PENDING", "NOT_SUBMITTED", "CORRECTION_REQUIRED"].includes(painter.kycStatus)).length,
@@ -294,6 +307,7 @@ const PainterCRM = () => {
     setChannelOutletFilter("ALL");
     setShowMappedPainters(false);
     setKycFilter("ALL");
+    setTierFilter("ALL");
     setScanFilter("ALL");
     setSortBy("NAME_ASC");
     setCustomScanRange({ min: "", max: "" });
@@ -631,6 +645,15 @@ const PainterCRM = () => {
               <option value="PENDING">Pending</option>
               <option value="CORRECTION_REQUIRED">Correction required</option>
               <option value="REJECTED">Rejected</option>
+            </select>
+          </label>
+          <label className="painter-crm-filter-label">Tier
+            <select value={tierFilter} onChange={(event) => setTierFilter(event.target.value)}>
+              <option value="ALL">All tiers</option>
+              {tierOptions.map((tier) => <option key={tier} value={tier}>{tier}</option>)}
+              {painters.some((painter) => !painter.metrics?.tierStatus || painter.metrics.tierStatus === "-") && (
+                <option value="NO_TIER">No Tier</option>
+              )}
             </select>
           </label>
           <label className="painter-crm-filter-label">Sort By
