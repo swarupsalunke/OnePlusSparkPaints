@@ -24,6 +24,8 @@ const LOCATION_TRACKING_INTERVAL_MS = Math.max(
   10000,
   Number(import.meta.env.VITE_LOCATION_TRACKING_INTERVAL_MS) || 30000
 );
+const CHECK_IN_MAX_ACCURACY_METERS = 200;
+const GPS_FIX_WAIT_MS = 20000;
 
 const SalesExecutiveAttendance = () => {
   const [todayAttendance, setTodayAttendance] = useState(null);
@@ -40,6 +42,7 @@ const SalesExecutiveAttendance = () => {
 
   const [latitude, setLatitude] = useState(null);
   const [longitude, setLongitude] = useState(null);
+  const [gpsAccuracy, setGpsAccuracy] = useState(null);
 
   const [remarks, setRemarks] = useState("");
   const [selfie, setSelfie] = useState(null);
@@ -257,45 +260,73 @@ const SalesExecutiveAttendance = () => {
       }
 
       setLocationLoading(true);
+      let bestPosition = null;
+      let watchId = null;
+      let settled = false;
+      let timerId;
 
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const currentLatitude = position.coords.latitude;
-          const currentLongitude = position.coords.longitude;
+      const finish = (position, error) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timerId);
+        if (watchId != null) navigator.geolocation.clearWatch(watchId);
+        setLocationLoading(false);
 
-          setLatitude(currentLatitude);
-          setLongitude(currentLongitude);
-          setLocationLoading(false);
-
-          resolve({
-            latitude: currentLatitude,
-            longitude: currentLongitude,
-            accuracy: position.coords.accuracy,
-            speed: position.coords.speed,
-            timestamp: position.timestamp,
-          });
-        },
-        (error) => {
-          setLocationLoading(false);
-
-          let message = "Unable to get your location.";
-
-          if (error.code === error.PERMISSION_DENIED) {
-            message = "Location permission is required for attendance.";
-          } else if (error.code === error.POSITION_UNAVAILABLE) {
-            message = "Location information is unavailable.";
-          } else if (error.code === error.TIMEOUT) {
-            message = "Location request timed out.";
-          }
-
-          reject(new Error(message));
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 15000,
-          maximumAge: 0,
+        if (error) {
+          reject(error);
+          return;
         }
-      );
+        if (!position) {
+          reject(new Error("Could not get a GPS fix. Enable device location and try again."));
+          return;
+        }
+
+        const location = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+          speed: position.coords.speed,
+          timestamp: position.timestamp,
+        };
+        if (location.accuracy > CHECK_IN_MAX_ACCURACY_METERS) {
+          reject(new Error(
+            `GPS accuracy is about ${Math.round(location.accuracy)} m. Move outdoors or enable precise location, then try again. Check-in needs accuracy within ${CHECK_IN_MAX_ACCURACY_METERS} m.`
+          ));
+          return;
+        }
+        resolve(location);
+      };
+
+      timerId = window.setTimeout(() => finish(bestPosition), GPS_FIX_WAIT_MS);
+
+      try {
+        watchId = navigator.geolocation.watchPosition(
+          (position) => {
+            if (!Number.isFinite(position.coords.accuracy) || position.coords.accuracy < 0) return;
+            if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) {
+              bestPosition = position;
+              setLatitude(position.coords.latitude);
+              setLongitude(position.coords.longitude);
+              setGpsAccuracy(position.coords.accuracy);
+            }
+            if (position.coords.accuracy <= 50) finish(position);
+          },
+          (error) => {
+            if (error.code === error.PERMISSION_DENIED) {
+              finish(null, new Error("Location permission is required for attendance."));
+            } else if (error.code === error.POSITION_UNAVAILABLE) {
+              finish(null, new Error("Location information is unavailable. Enable device location and try again."));
+            }
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: GPS_FIX_WAIT_MS + 5000,
+            maximumAge: 0,
+          }
+        );
+      } catch (error) {
+        finish(null, error);
+      }
     });
   };
 
@@ -834,9 +865,12 @@ const SalesExecutiveAttendance = () => {
 
                   <span>
                     {hasCoordinates(latitude, longitude)
-                      ? `${latitude}, ${longitude}`
+                      ? `${latitude}, ${longitude}${gpsAccuracy == null ? "" : ` · accuracy ±${Math.round(gpsAccuracy)} m`}`
                       : "Location will be captured during check-in"}
                   </span>
+                  {gpsAccuracy != null && gpsAccuracy > 50 && (
+                    <small>GPS accuracy above 50 m is approximate; route tracking will record only better-quality points.</small>
+                  )}
                 </div>
 
                 <button
