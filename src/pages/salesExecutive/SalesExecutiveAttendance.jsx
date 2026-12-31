@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
+import { io } from "socket.io-client";
 import {
   Camera,
   MapPin,
@@ -13,6 +14,16 @@ import {
 import "../../css/salesExecutive/SalesExecutiveAttendance.css";
 import { getMediaUrl } from "../../utils/mediaUrl";
 import { API_BASE_URL } from "../../config/api";
+import {
+  isNativeAttendanceTrackingAvailable,
+  startNativeAttendanceTracking,
+  stopNativeAttendanceTracking,
+} from "../../services/attendanceLocation";
+
+const LOCATION_TRACKING_INTERVAL_MS = Math.max(
+  10000,
+  Number(import.meta.env.VITE_LOCATION_TRACKING_INTERVAL_MS) || 30000
+);
 
 const SalesExecutiveAttendance = () => {
   const [todayAttendance, setTodayAttendance] = useState(null);
@@ -45,6 +56,7 @@ const SalesExecutiveAttendance = () => {
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
   const cameraRequestRef = useRef(0);
+  const lastLocationUpdateRef = useRef(0);
 
   const getToken = () =>
     localStorage.getItem("token") ||
@@ -133,6 +145,92 @@ const SalesExecutiveAttendance = () => {
   }, [fetchAttendanceHistory, fetchTodayAttendance]);
 
   useEffect(() => {
+    if (todayAttendance?.status !== "CHECKED_IN") {
+      if (
+        todayAttendance?.status === "CHECKED_OUT" &&
+        isNativeAttendanceTrackingAvailable()
+      ) {
+        stopNativeAttendanceTracking().catch((error) => {
+          console.error("Native background tracking could not stop:", error);
+        });
+      }
+      return undefined;
+    }
+
+    const token = getToken();
+    if (!token) return undefined;
+
+    if (isNativeAttendanceTrackingAvailable()) {
+      let active = true;
+      startNativeAttendanceTracking({
+        token,
+        apiUrl: `${API_BASE_URL}/api/sales-executive/attendance/live-location`,
+        intervalMs: LOCATION_TRACKING_INTERVAL_MS,
+      }).catch((error) => {
+        if (active) {
+          console.error("Native background tracking could not start:", error);
+          setPageError("GPS tracking could not start. Keep the app open and check location permissions.");
+        }
+      });
+      return () => { active = false; };
+    }
+
+    if (!navigator.geolocation) {
+      setPageError("GPS tracking is not available in this browser.");
+      return undefined;
+    }
+
+    let lastAccuracyUpdate = 0;
+    const watchId = navigator.geolocation.watchPosition(
+      async (position) => {
+        const now = Date.now();
+        if (now - lastLocationUpdateRef.current < 30000) return;
+        lastLocationUpdateRef.current = now;
+
+        try {
+          await axios.put(
+            `${API_BASE_URL}/api/sales-executive/attendance/live-location`,
+            {
+              latitude: position.coords.latitude,
+              longitude: position.coords.longitude,
+              accuracy: position.coords.accuracy,
+              speed: position.coords.speed,
+              timestamp: position.timestamp,
+            },
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+        } catch (error) {
+          if (now - lastAccuracyUpdate > 300000) {
+            lastAccuracyUpdate = now;
+            console.error("Automatic live location update error:", error);
+          }
+        }
+      },
+      (error) => {
+        console.error("Automatic GPS tracking error:", error);
+      },
+      {
+        enableHighAccuracy: true,
+        maximumAge: 0,
+        timeout: 15000,
+      }
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [todayAttendance?.status]);
+
+  useEffect(() => {
+    if (todayAttendance?.status !== "CHECKED_IN") return undefined;
+    const token = getToken();
+    if (!token) return undefined;
+    const socket = io(API_BASE_URL, {
+      auth: { token },
+      transports: ["websocket", "polling"],
+    });
+    return () => socket.disconnect();
+  }, [todayAttendance?.status]);
+
+  useEffect(() => {
     let active = true;
     if (cameraOpen && videoRef.current && streamRef.current) {
       videoRef.current.srcObject = streamRef.current;
@@ -172,6 +270,9 @@ const SalesExecutiveAttendance = () => {
           resolve({
             latitude: currentLatitude,
             longitude: currentLongitude,
+            accuracy: position.coords.accuracy,
+            speed: position.coords.speed,
+            timestamp: position.timestamp,
           });
         },
         (error) => {
@@ -341,6 +442,9 @@ const SalesExecutiveAttendance = () => {
 
       formData.append("latitude", location.latitude);
       formData.append("longitude", location.longitude);
+      formData.append("accuracy", location.accuracy);
+      if (location.speed != null) formData.append("speed", location.speed);
+      formData.append("timestamp", location.timestamp);
       formData.append("remarks", remarks);
       formData.append("selfie", selfie);
 
@@ -397,14 +501,19 @@ const SalesExecutiveAttendance = () => {
       const token = getToken();
       if (!token) throw new Error("Please sign in again to check out.");
 
-      const location = await getCurrentLocation();
+      let location = null;
+      try {
+        location = await getCurrentLocation();
+      } catch (locationError) {
+        console.warn("Check-out location unavailable:", locationError);
+        if (!window.confirm("GPS location is unavailable. Check out without saving a final location?")) {
+          return;
+        }
+      }
 
       const response = await axios.post(
         `${API_BASE_URL}/api/sales-executive/attendance/check-out`,
-        {
-          latitude: location.latitude,
-          longitude: location.longitude,
-        },
+        location || {},
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -415,7 +524,18 @@ const SalesExecutiveAttendance = () => {
       if (!response.data?.success) {
         throw new Error(response.data?.message || "Failed to check out.");
       }
-      alert(response.data.message);
+      if (isNativeAttendanceTrackingAvailable()) {
+        try {
+          await stopNativeAttendanceTracking();
+        } catch (trackingError) {
+          console.error("Could not stop native tracking after check-out:", trackingError);
+        }
+      }
+      alert(
+        location
+          ? response.data.message
+          : `${response.data.message} Final GPS location was unavailable.`
+      );
 
       await Promise.all([
         fetchTodayAttendance(),
@@ -498,6 +618,11 @@ const SalesExecutiveAttendance = () => {
         <div>
           <h1>Attendance Management</h1>
           <p>Manage your daily attendance and location.</p>
+          {todayAttendance?.status === "CHECKED_IN" && (
+            <p className="attendance-tracking-active" role="status">
+              GPS tracking is active until you check out. Your location is shared with the Admin.
+            </p>
+          )}
         </div>
 
         <button

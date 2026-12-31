@@ -45,6 +45,7 @@ import FeedbackManagement from "./pages/superadmin/VoiceOfPainter";
 import LoyaltyTierManagement from "./pages/superadmin/LoyaltyTierManagement";
 import FollowUpManagement from "./pages/superadmin/FollowUpManagement";
 import SalesVisitPlanning from "./pages/superadmin/SalesVisitPlanning";
+import LiveLocationTracking from "./pages/superadmin/LiveLocationTracking";
 import BankPaymentSheet from "./pages/superadmin/BankPaymentSheet";
 import ApprovalWorkflow from "./pages/superadmin/ApprovalWorkflow";
 import Directory from "./pages/superadmin/Directory";
@@ -271,6 +272,7 @@ const App = () => {
         <Route path="/store-management/spark-club/painters/:painterId/follow-ups" element={<DashboardLayout><StoreSparkClubManagement /></DashboardLayout>} />
         <Route path="/recovery-management" element={<Navigate to="/store-management?tab=recovery" replace />} />
         <Route path="/sales-visit-planning" element={<DashboardLayout><SalesVisitPlanning /></DashboardLayout>} />
+        <Route path="/live-location-tracking" element={<DashboardLayout><LiveLocationTracking /></DashboardLayout>} />
         <Route path="/bank-payment-sheet" element={<DashboardLayout><BankPaymentSheet /></DashboardLayout>} />
         <Route path="/approval-workflow" element={<DashboardLayout><ApprovalWorkflow /></DashboardLayout>} />
         <Route path="/directory" element={<DashboardLayout><Directory /></DashboardLayout>} />

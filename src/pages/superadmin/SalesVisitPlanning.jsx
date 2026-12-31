@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import * as XLSX from "xlsx";
 import {
   CalendarDays,
   CheckCircle2,
@@ -10,7 +11,9 @@ import {
   Search,
   Users,
   X,
-  Image as ImageIcon,
+  Download,
+  Eye,
+  Route as RouteIcon,
 } from "lucide-react";
 import "../../css/superadmin/salesVisitPlanning.css";
 import { API_BASE_URL } from "../../config/api";
@@ -47,7 +50,7 @@ const openMap = (latitude, longitude) => {
     return;
   }
   window.open(
-    `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`,
+    `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=18/${latitude}/${longitude}`,
     "_blank",
     "noopener,noreferrer"
   );
@@ -66,6 +69,8 @@ export default function SalesVisitPlanning() {
     search: "",
   });
   const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [selectedSelfie, setSelectedSelfie] = useState(null);
   const pageSize = 10;
 
   const load = async () => {
@@ -136,6 +141,125 @@ export default function SalesVisitPlanning() {
   const resetFilters = () =>
     setFilters({ from: "", to: "", salesExecutive: "", status: "", search: "" });
 
+  const toggleSelection = (id) => {
+    setSelectedIds((current) =>
+      current.includes(id)
+        ? current.filter((selectedId) => selectedId !== id)
+        : [...current, id]
+    );
+  };
+
+  const toggleAllVisible = () => {
+    const visibleIds = paginatedAttendance.map((record) => record._id);
+    const allVisibleSelected =
+      visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+    setSelectedIds((current) =>
+      allVisibleSelected
+        ? current.filter((id) => !visibleIds.includes(id))
+        : [...new Set([...current, ...visibleIds])]
+    );
+  };
+
+  const exportExcel = () => {
+    const exportRows = (selectedIds.length
+      ? filteredAttendance.filter((record) => selectedIds.includes(record._id))
+      : filteredAttendance
+    ).map((record) => {
+      const executive = record.salesExecutive || {};
+      const history = record.locationHistory || [];
+      return {
+        "Sales Executive": executive.name || "-",
+        "Executive ID": executive.userId || "-",
+        "Mobile": executive.mobile || "-",
+        Date: record.date || "-",
+        Status: record.status === "CHECKED_OUT" ? "Checked Out" : "Checked In",
+        "Check-in Time": formatTime(record.checkIn?.timestamp),
+        "Check-in Latitude": record.checkIn?.latitude ?? "-",
+        "Check-in Longitude": record.checkIn?.longitude ?? "-",
+        "Check-out Time": formatTime(record.checkOut?.timestamp),
+        "Check-out Latitude": record.checkOut?.latitude ?? "-",
+        "Check-out Longitude": record.checkOut?.longitude ?? "-",
+        "Live Latitude": record.liveLocation?.latitude ?? "-",
+        "Live Longitude": record.liveLocation?.longitude ?? "-",
+        "Location Updates": history.length,
+        "Traveled Distance (KM)": Number(record.traveledDistanceKm || 0).toFixed(2),
+        Remarks: record.checkIn?.remarks || "-",
+        "Route History": history.map((point) =>
+          `${point.latitude},${point.longitude} (${formatTime(point.updatedAt)})`
+        ).join(" | "),
+      };
+    });
+
+    if (!exportRows.length) {
+      alert("No attendance records available to export.");
+      return;
+    }
+
+    const worksheet = XLSX.utils.json_to_sheet(exportRows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Attendance");
+    const filename = `sales-executive-attendance-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    XLSX.writeFile(workbook, filename);
+  };
+
+  const openRouteMap = (record) => {
+    const points = (record.locationHistory || []).filter(
+      (point) => point.latitude != null && point.longitude != null
+    );
+    const checkIn = record.checkIn?.latitude != null
+      ? [record.checkIn.latitude, record.checkIn.longitude]
+      : null;
+    const checkOut = record.checkOut?.latitude != null
+      ? [record.checkOut.latitude, record.checkOut.longitude]
+      : null;
+
+    if (!checkIn && points.length === 0) {
+      alert("No location route is available for this attendance record.");
+      return;
+    }
+
+    const origin = checkIn || [points[0].latitude, points[0].longitude];
+    const destination = checkOut || (
+      points.length ? [points[points.length - 1].latitude, points[points.length - 1].longitude] : origin
+    );
+    const waypoints = points
+      .filter((point) => {
+        const coordinate = `${point.latitude},${point.longitude}`;
+        return coordinate !== origin.join(",") && coordinate !== destination.join(",");
+      })
+      .slice(0, 23)
+      .map((point) => `${point.latitude},${point.longitude}`);
+
+    const url = new URL("https://www.openstreetmap.org/directions");
+    url.searchParams.set("engine", "fossgis_osrm_car");
+    url.searchParams.set(
+      "route",
+      [origin.join(","), ...waypoints, destination.join(",")].join(";")
+    );
+    window.open(url.toString(), "_blank", "noopener,noreferrer");
+  };
+
+  const downloadSelfie = async (record) => {
+    const url = getMediaUrl(record.checkIn?.selfie);
+    if (!url) return;
+
+    try {
+      const response = await fetch(url);
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `attendance-${record.salesExecutive?.name || "executive"}-${record.date || "record"}.jpg`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (downloadError) {
+      console.error("Selfie download error:", downloadError);
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  };
+
   return (
     <main className="sales-visit-attendance-page">
       <div className="sales-visit-attendance-heading">
@@ -144,9 +268,15 @@ export default function SalesVisitPlanning() {
           <h1>Sales Visit Planning</h1>
           <p>View sales executive check-in, check-out and live location records</p>
         </div>
-        <button type="button" className="attendance-refresh-btn" onClick={load} disabled={loading}>
-          <RefreshCw size={16} /> Refresh
-        </button>
+        <div className="attendance-heading-actions">
+          <button type="button" className="attendance-export-btn" onClick={exportExcel}>
+            <Download size={16} />
+            Export {selectedIds.length ? `selected (${selectedIds.length})` : "all"} Excel
+          </button>
+          <button type="button" className="attendance-refresh-btn" onClick={load} disabled={loading}>
+            <RefreshCw size={16} /> Refresh
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -227,6 +357,17 @@ export default function SalesVisitPlanning() {
             <table className="attendance-table">
               <thead>
                 <tr>
+                  <th className="attendance-checkbox-column">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all visible attendance rows"
+                      checked={
+                        paginatedAttendance.length > 0 &&
+                        paginatedAttendance.every((record) => selectedIds.includes(record._id))
+                      }
+                      onChange={toggleAllVisible}
+                    />
+                  </th>
                   <th>#</th>
                   <th>Sales Executive</th>
                   <th>Date</th>
@@ -253,6 +394,14 @@ export default function SalesVisitPlanning() {
 
                   return (
                     <tr key={record._id}>
+                      <td className="attendance-checkbox-column">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select attendance for ${executive.name || "sales executive"}`}
+                          checked={selectedIds.includes(record._id)}
+                          onChange={() => toggleSelection(record._id)}
+                        />
+                      </td>
                       <td>{(page - 1) * pageSize + index + 1}</td>
                       <td>
                         <strong>{executive.name || "-"}</strong>
@@ -283,28 +432,45 @@ export default function SalesVisitPlanning() {
                       <td>{record.checkIn?.remarks || "-"}</td>
                       <td>
                         {record.checkIn?.selfie ? (
-                          <a
-                            className="attendance-selfie-link"
-                            href={getMediaUrl(record.checkIn.selfie)}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            <ImageIcon size={14} /> View
-                          </a>
+                          <div className="attendance-selfie-actions">
+                            <button
+                              type="button"
+                              className="attendance-selfie-link"
+                              onClick={() => setSelectedSelfie({ record, url: getMediaUrl(record.checkIn.selfie) })}
+                            >
+                              <Eye size={14} /> View
+                            </button>
+                            <button type="button" className="attendance-selfie-link" onClick={() => downloadSelfie(record)}>
+                              <Download size={14} /> Download
+                            </button>
+                          </div>
                         ) : "-"}
                       </td>
                       <td>
-                        {liveLocation ? (
-                          <button type="button" className="attendance-map-link" onClick={() => openMap(...liveLocation)}>
-                            <MapPin size={13} /> Live map
-                          </button>
-                        ) : "-"}
+                        <div className="attendance-location-actions">
+                          {record.traveledDistanceKm > 0 && (
+                            <span className="attendance-distance">
+                              {Number(record.traveledDistanceKm).toFixed(2)} km traveled
+                            </span>
+                          )}
+                          {liveLocation && (
+                            <button type="button" className="attendance-map-link" onClick={() => openMap(...liveLocation)}>
+                              <MapPin size={13} /> Live map
+                            </button>
+                          )}
+                          {(record.locationHistory?.length || checkInLocation) && (
+                            <button type="button" className="attendance-map-link" onClick={() => openRouteMap(record)}>
+                              <RouteIcon size={13} /> View full route
+                            </button>
+                          )}
+                          {!liveLocation && !record.locationHistory?.length && !checkInLocation && "-"}
+                        </div>
                       </td>
                     </tr>
                   );
                 }) : (
                   <tr>
-                    <td colSpan="9" className="attendance-empty">No sales executive attendance records found.</td>
+                    <td colSpan="10" className="attendance-empty">No sales executive attendance records found.</td>
                   </tr>
                 )}
               </tbody>
@@ -325,6 +491,32 @@ export default function SalesVisitPlanning() {
           </div>
         </div>
       </section>
+
+      {selectedSelfie && (
+        <div className="attendance-selfie-modal" role="dialog" aria-modal="true" aria-label="Attendance selfie">
+          <button
+            type="button"
+            className="attendance-selfie-modal-backdrop"
+            aria-label="Close selfie"
+            onClick={() => setSelectedSelfie(null)}
+          />
+          <div className="attendance-selfie-modal-content">
+            <div className="attendance-selfie-modal-header">
+              <div>
+                <strong>{selectedSelfie.record.salesExecutive?.name || "Sales Executive"}</strong>
+                <small>{formatDate(selectedSelfie.record.date)}</small>
+              </div>
+              <button type="button" aria-label="Close" onClick={() => setSelectedSelfie(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <img src={selectedSelfie.url} alt="Sales executive attendance selfie" />
+            <button type="button" className="attendance-selfie-modal-download" onClick={() => downloadSelfie(selectedSelfie.record)}>
+              <Download size={16} /> Download selfie
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

@@ -38,6 +38,11 @@
   line-height: 1.5;
 }
 
+.sales-executive-attendance-header .attendance-tracking-active {
+  color: #17633a;
+  font-weight: 600;
+}
+
 .sales-executive-attendance-refresh {
   display: inline-flex;
   align-items: center;

@@ -121,6 +121,7 @@ const Sidebar = () => {
     "/social-media-activities": "Marketing",
     "/loyalty-tier-management": "Loyalty Tier Management",
     "/sales-visit-planning": "Sales Visit Planning",
+    "/live-location-tracking": "Live Location Tracking",
     "/notification-management": "Notification Management",
     "/notifications": "Notifications",
     "/system-settings": "System Settings",
@@ -527,6 +528,16 @@ const Sidebar = () => {
           >
             <Map size={19} />
             <span>Sales Visit Planning</span>
+          </NavLink>
+
+          <NavLink
+            to="/live-location-tracking"
+            className={({ isActive }) =>
+              `dashboard-nav-item ${isActive ? "active" : ""}`
+            }
+          >
+            <Map size={19} />
+            <span>Live Location Tracking</span>
           </NavLink>
 
           <NavLink
