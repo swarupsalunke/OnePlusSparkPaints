@@ -86,6 +86,7 @@ const SalesExecutiveAttendance = () => {
       }
       setTodayAttendance(response.data.attendance);
       setPageError("");
+      return response.data.attendance;
     } catch (error) {
       console.error("Today's attendance error:", error);
       setTodayAttendance(null);
@@ -94,6 +95,7 @@ const SalesExecutiveAttendance = () => {
           error.message ||
           "Unable to load today's attendance."
       );
+      return null;
     } finally {
       setTodayLoading(false);
     }
@@ -316,6 +318,10 @@ const SalesExecutiveAttendance = () => {
               finish(null, new Error("Location permission is required for attendance."));
             } else if (error.code === error.POSITION_UNAVAILABLE) {
               finish(null, new Error("Location information is unavailable. Enable device location and try again."));
+            } else if (error.code === error.TIMEOUT) {
+              if (!bestPosition) {
+                finish(null, new Error("Location request timed out. Enable precise location and try again."));
+              }
             }
           },
           {
@@ -505,12 +511,15 @@ const SalesExecutiveAttendance = () => {
       ]);
     } catch (error) {
       console.error("Check-in error:", error);
-
-      alert(
-        error.response?.data?.message ||
-          error.message ||
-          "Failed to check-in."
-      );
+      if (error.response?.status === 409 || !error.response) {
+        const latestAttendance = await fetchTodayAttendance();
+        await fetchAttendanceHistory(historyFilters);
+        if (latestAttendance) {
+          alert("Check-in was already completed. Your attendance has been refreshed.");
+          return;
+        }
+      }
+      alert(error.response?.data?.message || error.message || "Failed to check-in.");
     } finally {
       setLoading(false);
     }
@@ -574,12 +583,20 @@ const SalesExecutiveAttendance = () => {
       ]);
     } catch (error) {
       console.error("Check-out error:", error);
-
-      alert(
-        error.response?.data?.message ||
-          error.message ||
-          "Failed to check-out."
-      );
+      if (error.response?.status === 409 || !error.response) {
+        const latestAttendance = await fetchTodayAttendance();
+        await fetchAttendanceHistory(historyFilters);
+        if (latestAttendance?.status === "CHECKED_OUT" && isNativeAttendanceTrackingAvailable()) {
+          await stopNativeAttendanceTracking().catch((trackingError) => {
+            console.error("Could not stop native tracking after refreshing checkout:", trackingError);
+          });
+        }
+        if (latestAttendance?.status === "CHECKED_OUT") {
+          alert("Check-out was already completed. Your attendance has been refreshed.");
+          return;
+        }
+      }
+      alert(error.response?.data?.message || error.message || "Failed to check-out.");
     } finally {
       setLoading(false);
     }
@@ -633,6 +650,17 @@ const SalesExecutiveAttendance = () => {
     return new Date(`${value}T00:00:00`).toLocaleDateString("en-IN", {
       dateStyle: "medium",
     });
+  };
+
+  const formatWorkingDuration = (attendance) => {
+    const startedAt = attendance.checkIn?.timestamp
+      ? new Date(attendance.checkIn.timestamp).getTime()
+      : null;
+    if (startedAt == null || Number.isNaN(startedAt)) return "-";
+    const seconds = attendance.workingTimeSeconds ||
+      (attendance.status === "CHECKED_IN" ? Math.max(0, (Date.now() - startedAt) / 1000) : 0);
+    const minutes = Math.floor(seconds / 60);
+    return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   };
 
   const isCheckedIn =
@@ -1052,6 +1080,10 @@ const SalesExecutiveAttendance = () => {
                         )}
                       </strong>
                     </div>
+                    <div>
+                      <span>Working Hours</span>
+                      <strong>{formatWorkingDuration(attendance)}</strong>
+                    </div>
                   </div>
 
                   <div className="attendance-history-location">
@@ -1067,6 +1099,12 @@ const SalesExecutiveAttendance = () => {
                         : "-"}
                     </span>
                   </div>
+                  {attendance.checkIn?.accuracy != null && (
+                    <div className="attendance-history-location">
+                      <MapPin size={16} />
+                      <span>Check-In GPS accuracy: ±{Math.round(attendance.checkIn.accuracy)} m</span>
+                    </div>
+                  )}
                   <div className="attendance-history-location">
                     <LogOut size={16} />
                     <span>
@@ -1079,6 +1117,18 @@ const SalesExecutiveAttendance = () => {
                         : "-"}
                     </span>
                   </div>
+                  {attendance.checkOut?.accuracy != null && (
+                    <div className="attendance-history-location">
+                      <LogOut size={16} />
+                      <span>Check-Out GPS accuracy: ±{Math.round(attendance.checkOut.accuracy)} m</span>
+                    </div>
+                  )}
+                  {attendance.checkIn?.selfie && (
+                    <div className="attendance-history-selfie">
+                      <span>Check-in selfie</span>
+                      <img src={getMediaUrl(attendance.checkIn.selfie)} alt={`Check-in selfie from ${formatDate(attendance.date)}`} loading="lazy" />
+                    </div>
+                  )}
                 </div>
               ))
             )}

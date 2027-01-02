@@ -1044,6 +1044,24 @@
     padding-top: 10px;
   }
 
+  .attendance-history-selfie {
+    display: grid;
+    justify-items: start;
+    gap: 7px;
+    padding-top: 12px;
+    border-top: 1px solid #e5e7eb;
+    color: #6b7280;
+    font-size: 12px;
+  }
+
+  .attendance-history-selfie img {
+    width: 96px;
+    height: 96px;
+    object-fit: cover;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+  }
+
   .attendance-history-location svg {
     width: 15px;
     height: 15px;

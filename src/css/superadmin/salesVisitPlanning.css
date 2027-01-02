@@ -2,6 +2,28 @@
     box-sizing: border-box
 }
 
+.sales-visit-module-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid #e7eaf2;
+}
+
+.sales-visit-module-tabs button {
+    padding: 10px 14px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: #69748f;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.sales-visit-module-tabs button.active {
+    border-bottom-color: #4c63ba;
+    color: #273e93;
+}
+
 .sales-visit-attendance-page {
     width: 100%;
     min-width: 0;

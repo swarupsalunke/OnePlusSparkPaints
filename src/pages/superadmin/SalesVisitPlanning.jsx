@@ -18,6 +18,7 @@ import {
 import "../../css/superadmin/salesVisitPlanning.css";
 import { API_BASE_URL } from "../../config/api";
 import { getMediaUrl } from "../../utils/mediaUrl";
+import SalesVisitMonitoring from "./SalesVisitMonitoring";
 
 const ATTENDANCE_API = `${API_BASE_URL}/api/hr/attendance/sales-executives`;
 const USERS_API = `${API_BASE_URL}/api/users`;
@@ -44,6 +45,20 @@ const formatTime = (value) => {
   });
 };
 
+const formatDuration = (seconds) => {
+  const minutes = Math.max(0, Math.floor(Number(seconds || 0) / 60));
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+};
+
+const getWorkingSeconds = (record) => {
+  if (Number(record.workingTimeSeconds) > 0) return Number(record.workingTimeSeconds);
+  if (!record.checkIn?.timestamp) return 0;
+  const end = record.checkOut?.timestamp
+    ? new Date(record.checkOut.timestamp).getTime()
+    : record.status === "CHECKED_IN" ? Date.now() : 0;
+  return end > 0 ? Math.max(0, (end - new Date(record.checkIn.timestamp).getTime()) / 1000) : 0;
+};
+
 const openMap = (latitude, longitude) => {
   if (latitude == null || longitude == null) {
     alert("Location is not available for this attendance record.");
@@ -57,6 +72,7 @@ const openMap = (latitude, longitude) => {
 };
 
 export default function SalesVisitPlanning() {
+  const [activeView, setActiveView] = useState("attendance");
   const [attendance, setAttendance] = useState([]);
   const [salesExecutives, setSalesExecutives] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -79,7 +95,7 @@ export default function SalesVisitPlanning() {
     try {
       const [attendanceResponse, usersResponse] = await Promise.all([
         axios.get(ATTENDANCE_API, auth()),
-        axios.get(USERS_API, auth()).catch(() => ({ data: { users: [] } })),
+        axios.get(USERS_API, auth()),
       ]);
 
       setAttendance(attendanceResponse.data.attendance || []);
@@ -260,8 +276,24 @@ export default function SalesVisitPlanning() {
     }
   };
 
+  if (activeView === "visits") {
+    return (
+      <main className="sales-visit-attendance-page">
+        <nav className="sales-visit-module-tabs" aria-label="Sales visit planning modules">
+          <button type="button" onClick={() => setActiveView("attendance")}>Executive Attendance</button>
+          <button type="button" className="active" onClick={() => setActiveView("visits")}>Visit Monitoring & Beat Plan</button>
+        </nav>
+        <SalesVisitMonitoring />
+      </main>
+    );
+  }
+
   return (
     <main className="sales-visit-attendance-page">
+      <nav className="sales-visit-module-tabs" aria-label="Sales visit planning modules">
+        <button type="button" className="active" onClick={() => setActiveView("attendance")}>Executive Attendance</button>
+        <button type="button" onClick={() => setActiveView("visits")}>Visit Monitoring & Beat Plan</button>
+      </nav>
       <div className="sales-visit-attendance-heading">
         <div>
           <span className="sales-visit-breadcrumb">Dashboard / Sales Visit Planning / Attendance</span>
@@ -374,6 +406,7 @@ export default function SalesVisitPlanning() {
                   <th>Status</th>
                   <th>Check In</th>
                   <th>Check Out</th>
+                  <th>Working Hours</th>
                   <th>Remarks</th>
                   <th>Selfie</th>
                   <th>Location</th>
@@ -429,6 +462,9 @@ export default function SalesVisitPlanning() {
                           </button>
                         )}
                       </td>
+                      <td>
+                        {formatDuration(getWorkingSeconds(record))}
+                      </td>
                       <td>{record.checkIn?.remarks || "-"}</td>
                       <td>
                         {record.checkIn?.selfie ? (
@@ -470,7 +506,7 @@ export default function SalesVisitPlanning() {
                   );
                 }) : (
                   <tr>
-                    <td colSpan="10" className="attendance-empty">No sales executive attendance records found.</td>
+                    <td colSpan="11" className="attendance-empty">No sales executive attendance records found.</td>
                   </tr>
                 )}
               </tbody>
